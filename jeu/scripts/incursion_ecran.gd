@@ -311,9 +311,13 @@ class Decor extends Control:
 	## ANIMATIONS[zone] : masque d'animation, couleur de lueur, cascades (bouches d'où tombent
 	## des gouttes, en pixels de l'image) et éclaboussures.
 	const ANIMATIONS := {
-		1: {"masque": "fonds/egouts_masque.png", "lueur": Color(0.7, 0.05, 0.05), "clignement": 1.0,
+		1: {"masque": "fonds/egouts_masque.png", "lueur": Color(0.7, 0.05, 0.05), "mode_lueur": 1, "force_lueur": 0.6,
 			"cascades": [[330, 400, 150], [1060, 440, 60]], "eclaboussures": [[470, 690, 120], [1060, 625, 50]],
-			"couleur_eau": Color(0.65, 0.95, 0.3, 0.8)},
+			"couleur_eau": Color(0.65, 0.95, 0.3, 0.8), "gouttes_voute": true},
+		2: {"masque": "fonds/catacombes_masque.png", "lueur": Color(1.0, 0.55, 0.15), "mode_lueur": 2, "force_lueur": 0.35,
+			"braises": [[429, 268], [718, 458]]},
+		3: {"masque": "fonds/underdark_masque.png", "lueur": Color(0.75, 0.3, 1.0), "mode_lueur": 0, "force_lueur": 0.45,
+			"force_eau": 0.7, "spores": true},
 	}
 	var ecran
 	var zone_affichee := -1
@@ -374,7 +378,9 @@ class Decor extends Control:
 		bruit.noise.frequency = 0.02
 		mat.set_shader_parameter("bruit", bruit)
 		mat.set_shader_parameter("couleur_lueur", anim["lueur"])
-		mat.set_shader_parameter("clignement", anim.get("clignement", 0.0))
+		mat.set_shader_parameter("mode_lueur", anim.get("mode_lueur", 0))
+		mat.set_shader_parameter("force_lueur", anim.get("force_lueur", 0.6))
+		mat.set_shader_parameter("force_eau", anim.get("force_eau", 1.0))
 		image.material = mat
 		var s := maxf(size.x / fond.get_width(), size.y / fond.get_height())
 		# gouttes qui tombent des bouches des tuyaux
@@ -415,6 +421,54 @@ class Decor extends Control:
 			add_child(p)
 			move_child(p, voile.get_index())
 			particules.append(p)
+		# braises qui s'élèvent des torches
+		for t in anim.get("braises", []):
+			var p := CPUParticles2D.new()
+			p.position = _vers_ecran(fond, Vector2(t[0], t[1]))
+			p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+			p.emission_rect_extents = Vector2(10 * s, 6 * s)
+			p.amount = 16
+			p.lifetime = 1.6
+			p.gravity = Vector2(0, -40)
+			p.direction = Vector2(0, -1)
+			p.spread = 25
+			p.initial_velocity_min = 15
+			p.initial_velocity_max = 45
+			p.scale_amount_min = 1.5
+			p.scale_amount_max = 3.0
+			var degrade := Gradient.new()
+			degrade.set_color(0, Color(1, 0.8, 0.3, 1))
+			degrade.set_color(1, Color(1, 0.3, 0.05, 0))
+			p.color_ramp = degrade
+			add_child(p)
+			move_child(p, voile.get_index())
+			particules.append(p)
+		# spores lumineuses qui flottent (Underdark)
+		if anim.get("spores", false):
+			var p := CPUParticles2D.new()
+			p.position = Vector2(size.x / 2.0, size.y * 0.75)
+			p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+			p.emission_rect_extents = Vector2(size.x / 2.0, size.y * 0.25)
+			p.amount = 40
+			p.lifetime = 6.0
+			p.gravity = Vector2(0, -6)
+			p.direction = Vector2(0, -1)
+			p.spread = 60
+			p.initial_velocity_min = 4
+			p.initial_velocity_max = 16
+			p.scale_amount_min = 1.5
+			p.scale_amount_max = 3.5
+			var degrade := Gradient.new()
+			degrade.set_color(0, Color(0.85, 0.55, 1, 0))
+			degrade.add_point(0.3, Color(0.85, 0.6, 1, 0.9))
+			degrade.set_color(1, Color(0.7, 0.4, 1, 0))
+			p.color_ramp = degrade
+			p.preprocess = 6.0
+			add_child(p)
+			move_child(p, voile.get_index())
+			particules.append(p)
+		if not anim.get("gouttes_voute", false):
+			return
 		# gouttes isolées qui tombent de la voûte
 		var g := CPUParticles2D.new()
 		g.position = Vector2(size.x / 2.0, 0)
