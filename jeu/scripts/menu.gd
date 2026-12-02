@@ -15,8 +15,8 @@ func _ready() -> void:
 	var boite := VBoxContainer.new()
 	boite.set_anchors_preset(Control.PRESET_CENTER)
 	boite.custom_minimum_size = Vector2(420, 0)
-	boite.position = Vector2(-210, -330)
-	boite.add_theme_constant_override("separation", 14)
+	boite.position = Vector2(-210, -350)
+	boite.add_theme_constant_override("separation", 10)
 	add_child(boite)
 
 	var titre := Label.new()
@@ -31,6 +31,8 @@ func _ready() -> void:
 	sous.add_theme_color_override("font_color", Color(0.65, 0.65, 0.6))
 	boite.add_child(sous)
 
+	var bi := _bouton(boite, "Incursion (cartes JCJ)", func(): get_tree().change_scene_to_file("res://scenes/incursion.tscn"))
+	bi.add_theme_color_override("font_color", Color(0.6, 0.85, 0.5))
 	var bb := _bouton(boite, "Base des Hommes-rats", func(): get_tree().change_scene_to_file("res://scenes/base.tscn"))
 	bb.add_theme_color_override("font_color", Color(0.85, 0.6, 0.45))
 	_bouton(boite, "Jouer les Hommes-rats", func(): _lancer("G"))
@@ -63,7 +65,7 @@ func _ready() -> void:
 func _bouton(parent: Control, texte: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = texte
-	b.custom_minimum_size = Vector2(0, 64)
+	b.custom_minimum_size = Vector2(0, 58)
 	b.pressed.connect(action)
 	parent.add_child(b)
 	return b

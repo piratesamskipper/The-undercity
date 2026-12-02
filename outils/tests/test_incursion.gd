@@ -1,0 +1,40 @@
+# Test : 300 incursions jouées automatiquement (premier choix, on continue toujours).
+# Lancer depuis la racine : godot --headless --path jeu --script ../outils/tests/test_incursion.gd
+extends SceneTree
+
+
+func _initialize():
+	var defs := {}
+	for d in JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes.json")):
+		defs[d["id"]] = d
+	var franchis := {}
+	var issues := {}
+	var butin := 0
+	var duree := 0.0
+	var combats := 0
+	var victoires := 0
+	for n in 300:
+		var inc := Incursion.new(defs)
+		var garde := 0
+		while inc.phase != "fin" and garde < 100:
+			garde += 1
+			match inc.phase:
+				"evenement":
+					inc.choisir_option(0)
+				"preparation_pve", "preparation_jcj":
+					var pve: bool = inc.phase == "preparation_pve"
+					var d := inc.nouveau_duel(pve)
+					d.resoudre()
+					duree += d.temps
+					combats += 1
+					victoires += 1 if d.vainqueur == 0 else 0
+					inc.fin_combat(d, pve)
+				"palier":
+					inc.continuer()
+		franchis[inc.etages_franchis()] = franchis.get(inc.etages_franchis(), 0) + 1
+		issues[inc.issue] = issues.get(inc.issue, 0) + 1
+		butin += inc.butin_final()
+	print("étages franchis : ", franchis)
+	print("issues : ", issues, " · butin moyen ", butin / 300.0)
+	print("combats gagnés : %d %% · durée moyenne d'un combat %.1f s" % [victoires * 100 / combats, duree / combats])
+	quit()

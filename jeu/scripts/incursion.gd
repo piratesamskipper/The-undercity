@@ -1,0 +1,214 @@
+class_name Incursion
+extends RefCounted
+## Déroulement d'une incursion (prototype) : 9 étages (3 égouts, 3 catacombes, 3 Underdark).
+## Chaque étage : un événement, un combat PvE, un combat JCJ (plateau généré en attendant les vrais joueurs).
+
+const ETAGES := 9
+const ZONES := ["Égouts", "Catacombes", "Underdark"]
+const EFFECTIFS_DEPART := 10
+const RESERVE_MAX := 4
+const PART_SI_ELIMINE := 0.75
+const DEPART := {"HR": ["esclaves", "surineur", "detritus"], "G": ["bleusaille", "arbalete", "pavois"]}
+
+var defs: Dictionary            # id -> définition de carte
+var faction := "HR"
+var adverse := "G"
+var etage := 1
+var phase := "evenement"        # evenement, preparation_pve, preparation_jcj, palier, fin
+var effectifs := EFFECTIFS_DEPART
+var butin := 0
+var plateau: Array = []         # [{id, niveau, ancre}]
+var reserve: Array = []         # [{id, niveau}]
+var options: Array = []         # choix de l'événement en cours
+var issue := ""                 # abri, elimine, complete
+var dernier := ""               # texte du dernier résultat
+var franchis := 0               # étages entièrement franchis
+var rng := RandomNumberGenerator.new()
+
+
+func _init(definitions: Dictionary, camp := "HR") -> void:
+	rng.randomize()
+	defs = definitions
+	faction = camp
+	adverse = "G" if camp == "HR" else "HR"
+	for id in DEPART[faction]:
+		var a = Cartes.place_libre(plateau, defs, id)
+		if a != null:
+			plateau.append({"id": id, "niveau": 1, "ancre": a})
+	generer_options()
+
+
+func zone() -> int:
+	return (etage - 1) / 3 + 1
+
+
+func nom_zone() -> String:
+	return ZONES[zone() - 1]
+
+
+func pv_combat() -> int:
+	return 80 + 10 * (etage - 1)
+
+
+func mort_subite() -> bool:
+	return effectifs <= 0
+
+
+# --- Événements --------------------------------------------------------------
+
+func _cartes_disponibles(camp: String) -> Array:
+	var res := []
+	for id in defs:
+		if defs[id]["faction"] == camp and int(defs[id]["rang"]) <= zone():
+			res.append(id)
+	return res
+
+
+func generer_options() -> void:
+	options.clear()
+	var pool := _cartes_disponibles(faction)
+	pool.shuffle()
+	for id in pool.slice(0, 2):
+		options.append({"type": "carte", "id": id, "texte": "Recruter : %s\n%s" % [defs[id]["nom"], Cartes.resume(defs[id], 1)]})
+	var ameliorables := []
+	for i in plateau.size():
+		if int(plateau[i]["niveau"]) < 3:
+			ameliorables.append(i)
+	if not ameliorables.is_empty():
+		var i: int = ameliorables[rng.randi() % ameliorables.size()]
+		var c: Dictionary = plateau[i]
+		options.append({"type": "amelioration", "index": i,
+			"texte": "Améliorer : %s (niveau %d → %d)" % [defs[c["id"]]["nom"], c["niveau"], c["niveau"] + 1]})
+	if effectifs < EFFECTIFS_DEPART and rng.randf() < 0.5:
+		options.append({"type": "effectif", "texte": "Recueillir des survivants : +1 effectif"})
+	else:
+		var n := 3 * zone()
+		options.append({"type": "butin", "n": n, "texte": "Fouiller les décombres : +%d butin" % n})
+
+
+func choisir_option(i: int) -> void:
+	var o: Dictionary = options[i]
+	match o["type"]:
+		"carte":
+			var a = Cartes.place_libre(plateau, defs, o["id"])
+			if a != null:
+				plateau.append({"id": o["id"], "niveau": 1, "ancre": a})
+			elif reserve.size() < RESERVE_MAX:
+				reserve.append({"id": o["id"], "niveau": 1})
+		"amelioration":
+			plateau[o["index"]]["niveau"] += 1
+		"effectif":
+			effectifs = mini(EFFECTIFS_DEPART, effectifs + 1)
+		"butin":
+			butin += int(o["n"])
+	options.clear()
+	phase = "preparation_pve"
+
+
+# --- Placement (hors combat) -------------------------------------------------
+
+func deplacer(i: int, ancre: Vector2i) -> bool:
+	if not Cartes.peut_placer(plateau, defs, plateau[i]["id"], ancre, i):
+		return false
+	plateau[i]["ancre"] = ancre
+	return true
+
+
+func poser_depuis_reserve(r: int, ancre: Vector2i) -> bool:
+	var c: Dictionary = reserve[r]
+	if not Cartes.peut_placer(plateau, defs, c["id"], ancre):
+		return false
+	plateau.append({"id": c["id"], "niveau": c["niveau"], "ancre": ancre})
+	reserve.remove_at(r)
+	return true
+
+
+func ranger(i: int) -> bool:
+	if reserve.size() >= RESERVE_MAX:
+		return false
+	reserve.append({"id": plateau[i]["id"], "niveau": plateau[i]["niveau"]})
+	plateau.remove_at(i)
+	return true
+
+
+# --- Combats -----------------------------------------------------------------
+
+## Plateau adverse généré : plus de cartes et de meilleurs niveaux en profondeur.
+func generer_adversaire(pve: bool) -> Array:
+	var p := []
+	var pool := _cartes_disponibles(adverse)
+	var n := clampi(2 + (etage + 1) / 2 - (1 if pve else 0), 2, 7)
+	var niveau := clampi(1 + (etage - 1) / 3 - (1 if pve and etage > 3 else 0), 1, 3)
+	for essai in 30:
+		if p.size() >= n:
+			break
+		var id: String = pool[rng.randi() % pool.size()]
+		var a = Cartes.place_libre(p, defs, id)
+		if a != null:
+			p.append({"id": id, "niveau": niveau, "ancre": a})
+	return p
+
+
+func nouveau_duel(pve: bool) -> DuelCartes:
+	return DuelCartes.new(defs, plateau, generer_adversaire(pve), pv_combat())
+
+
+## Applique le résultat d'un combat terminé.
+func fin_combat(duel: DuelCartes, pve: bool) -> void:
+	var base := (5 if pve else 10) * zone()
+	var quoi := "Combat PvE" if pve else "Combat JCJ"
+	if duel.vainqueur == 0:
+		butin += base
+		dernier = "%s gagné : +%d butin." % [quoi, base]
+	else:
+		var partiel := roundi(base * 0.5 * duel.entame_adverse())
+		butin += partiel
+		if mort_subite():
+			issue = "elimine"
+			phase = "fin"
+			dernier = "%s perdu en mort subite : incursion terminée." % quoi
+			return
+		effectifs = maxi(0, effectifs - zone())
+		dernier = "%s perdu : −%d effectifs, +%d butin (adversaire entamé à %d %%).%s" % [
+			quoi, zone(), partiel, roundi(duel.entame_adverse() * 100),
+			" Mort subite : la prochaine défaite vous élimine !" if mort_subite() else ""]
+	if pve:
+		phase = "preparation_jcj"
+		return
+	franchis = etage
+	if etage >= ETAGES:
+		issue = "complete"
+		phase = "fin"
+	else:
+		phase = "palier"
+
+
+func continuer() -> void:
+	etage += 1
+	phase = "evenement"
+	generer_options()
+
+
+func rentrer_a_l_abri() -> void:
+	issue = "abri"
+	phase = "fin"
+
+
+func butin_final() -> int:
+	return butin if issue != "elimine" else int(floor(butin * PART_SI_ELIMINE))
+
+
+## Étages entièrement franchis.
+func etages_franchis() -> int:
+	return franchis
+
+
+func niveau_victoire() -> String:
+	var f := etages_franchis()
+	if f >= 9:
+		return "Underdark conquis"
+	if f >= 6:
+		return "Catacombes franchies"
+	if f >= 3:
+		return "Égouts franchis"
+	return "Aucun palier"
