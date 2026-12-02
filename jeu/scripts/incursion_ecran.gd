@@ -312,7 +312,9 @@ class Decor extends Control:
 	## des gouttes, en pixels de l'image) et éclaboussures.
 	const ANIMATIONS := {
 		1: {"masque": "fonds/egouts_masque.png", "lueur": Color(0.7, 0.05, 0.05), "mode_lueur": 1, "force_lueur": 0.6,
-			"cascades": [[330, 400, 150], [1060, 440, 60]], "eclaboussures": [[470, 690, 120], [1060, 625, 50]],
+			"cascades": [[330, 400, 150], [1060, 440, 60]],
+			# [x, y, largeur, nombre, force] : la cascade de devant éclabousse beaucoup plus
+			"eclaboussures": [[480, 688, 150, 90, 1.6], [1060, 625, 50, 25, 0.8]],
 			"couleur_eau": Color(0.65, 0.95, 0.3, 0.8), "gouttes_voute": true},
 		2: {"masque": "fonds/catacombes_masque.png", "lueur": Color(1.0, 0.55, 0.15), "mode_lueur": 2, "force_lueur": 0.35,
 			"braises": [[429, 268], [718, 458]]},
@@ -390,10 +392,10 @@ class Decor extends Control:
 			p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 			p.emission_rect_extents = Vector2(c[2] * s / 2.0, 4)
 			p.amount = 40
-			p.lifetime = 1.1
-			p.gravity = Vector2(0, 520)
-			p.initial_velocity_min = 10
-			p.initial_velocity_max = 60
+			p.lifetime = 1.4
+			p.gravity = Vector2(0, 347)
+			p.initial_velocity_min = 7
+			p.initial_velocity_max = 40
 			p.direction = Vector2(0.3, 1)
 			p.spread = 15
 			p.scale_amount_min = 2.0
@@ -404,23 +406,46 @@ class Decor extends Control:
 			particules.append(p)
 		# éclaboussures au pied des cascades
 		for e in anim.get("eclaboussures", []):
+			var force: float = e[4] if e.size() > 4 else 1.0
 			var p := CPUParticles2D.new()
 			p.position = _vers_ecran(fond, Vector2(e[0], e[1]))
 			p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-			p.emission_rect_extents = Vector2(e[2] * s / 2.0, 3)
-			p.amount = 30
-			p.lifetime = 0.6
-			p.gravity = Vector2(0, 400)
+			p.emission_rect_extents = Vector2(e[2] * s / 2.0, 4)
+			p.amount = int(e[3]) if e.size() > 3 else 30
+			p.lifetime = 0.7
+			p.gravity = Vector2(0, 420)
 			p.direction = Vector2(0, -1)
-			p.spread = 40
-			p.initial_velocity_min = 60
-			p.initial_velocity_max = 140
+			p.spread = 55
+			p.initial_velocity_min = 50 * force
+			p.initial_velocity_max = 140 * force
 			p.scale_amount_min = 1.5
-			p.scale_amount_max = 3.0
+			p.scale_amount_max = 2.0 + 1.5 * force
 			p.color = anim["couleur_eau"].lightened(0.2)
 			add_child(p)
 			move_child(p, voile.get_index())
 			particules.append(p)
+			if force > 1.0:
+				# écume : une brume claire et lente au pied de la cascade
+				var b := CPUParticles2D.new()
+				b.position = p.position
+				b.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+				b.emission_rect_extents = Vector2(e[2] * s / 2.0, 6)
+				b.amount = 40
+				b.lifetime = 1.2
+				b.gravity = Vector2(0, -10)
+				b.direction = Vector2(0, -1)
+				b.spread = 70
+				b.initial_velocity_min = 10
+				b.initial_velocity_max = 35
+				b.scale_amount_min = 4.0
+				b.scale_amount_max = 8.0
+				var d := Gradient.new()
+				d.set_color(0, Color(0.85, 1, 0.7, 0.35))
+				d.set_color(1, Color(0.85, 1, 0.7, 0))
+				b.color_ramp = d
+				add_child(b)
+				move_child(b, voile.get_index())
+				particules.append(b)
 		# braises qui s'élèvent des torches
 		for t in anim.get("braises", []):
 			var p := CPUParticles2D.new()
