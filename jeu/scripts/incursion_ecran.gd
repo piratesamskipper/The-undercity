@@ -96,6 +96,7 @@ func _process(delta: float) -> void:
 		_animer_evenements()
 		if duel.fini:
 			inc.fin_combat(duel, duel_pve)
+			Sons.jouer("victoire" if duel.vainqueur == 0 else "defaite", 0.0, 0.0)
 			rafraichir()
 		vue_centre.queue_redraw()
 
@@ -110,17 +111,22 @@ func _animer_evenements() -> void:
 		var k: int = e["camp"]
 		match t:
 			"degats":
+				Sons.jouer("coup")
 				_flotter(1 - k, "-%d" % v, Color(1, 0.35, 0.3), 30)
 				_vue(1 - k).secouer(0.25)
 			"tic_poison":
 				_flotter(1 - k, "-%d" % v, Color(0.65, 0.85, 0.2), 20)
 			"bouclier":
+				Sons.jouer("bouclier", -4.0)
 				_flotter(k, "+%d" % v, Color(0.55, 0.75, 1), 24)
 			"soin":
+				Sons.jouer("soin", -4.0)
 				_flotter(k, "+%d" % v, Color(0.45, 0.95, 0.5), 24)
 			"poison":
+				Sons.jouer("poison", -4.0)
 				_flotter(1 - k, "☠%d" % v, Color(0.65, 0.85, 0.2), 20)
 			"eboulement":
+				Sons.jouer("eboulement")
 				for c in 2:
 					_flotter(c, "-%d" % v, Color(1, 0.6, 0.25), 26)
 					_vue(c).secouer(0.35)
@@ -176,6 +182,7 @@ func _bouton(t: String, action: Callable, hauteur := 56) -> Button:
 	var b := Button.new()
 	b.text = t
 	b.custom_minimum_size = Vector2(0, hauteur)
+	b.pressed.connect(func(): Sons.jouer("clic", -6.0, 0.03))
 	b.pressed.connect(action)
 	panneau.add_child(b)
 	return b
@@ -255,6 +262,7 @@ func _lancer(pve: bool) -> void:
 func toucher_case(c: Vector2i) -> void:
 	if duel != null or not inc.phase.begins_with("preparation"):
 		return
+	Sons.jouer("carte", -3.0)
 	var occ := Cartes.occupation(inc.plateau, defs)
 	if selection.has("plateau"):
 		var i: int = selection["plateau"]
@@ -283,6 +291,7 @@ func toucher_case(c: Vector2i) -> void:
 func toucher_reserve(r: int) -> void:
 	if duel != null or not inc.phase.begins_with("preparation"):
 		return
+	Sons.jouer("carte", -3.0)
 	if selection.has("plateau"):
 		if inc.ranger(selection["plateau"]):
 			message = ""
@@ -592,6 +601,7 @@ class OptionCarte extends Control:
 
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			Sons.jouer("clic", -6.0, 0.03)
 			action.call()
 			accept_event()
 

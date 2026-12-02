@@ -31,7 +31,8 @@ var file: Array = []          # ordre normal du round
 var attente: Array = []       # piles qui ont choisi Attendre
 var bonus: Array = []         # piles qui rejouent grâce au moral
 var debut_round := {}         # id de pile -> nombre au début du round
-var journal: Array = []       # messages pour le joueur
+var journal: Array = []
+var nb_messages := 0          # nombre total de messages (le journal n'en garde que 60)       # messages pour le joueur
 var vainqueur := ""
 var rng := RandomNumberGenerator.new()
 var camps_gauche_droite: Array = []
@@ -546,6 +547,7 @@ func _frapper(att: Dictionary, cible: Dictionary, mult: float, verbe: String) ->
 
 
 func _log(m: String) -> void:
+	nb_messages += 1
 	journal.append(m)
 	if journal.size() > 60:
 		journal.pop_front()

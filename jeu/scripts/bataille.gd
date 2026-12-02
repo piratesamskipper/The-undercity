@@ -53,7 +53,27 @@ func _ready() -> void:
 	nouvelle_bataille()
 
 
+var messages_lus := 0
+
+
+## Sons de la grille tactique : un coup par message de dégâts, victoire ou défaite à la fin.
+func _sons_combat() -> void:
+	var nouveaux := combat.nb_messages - messages_lus
+	if nouveaux <= 0:
+		return
+	messages_lus = combat.nb_messages
+	var debut := maxi(0, combat.journal.size() - nouveaux)
+	for i in range(debut, combat.journal.size()):
+		var m: String = combat.journal[i]
+		if m.contains("dégâts"):
+			Sons.jouer("coup")
+		elif m.begins_with("Victoire") or m.begins_with("Égalité"):
+			var gagne := (combat.vainqueur != camp_ia) and combat.vainqueur != "nul"
+			Sons.jouer("victoire" if gagne else "defaite", 0.0, 0.0)
+
+
 func _process(delta: float) -> void:
+	_sons_combat()
 	if campagne and combat.vainqueur != "" and not campagne_appliquee:
 		campagne_appliquee = true
 		Donnees.fin_bataille_campagne(combat)
