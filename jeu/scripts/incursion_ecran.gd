@@ -312,7 +312,8 @@ class Decor extends Control:
 	## des gouttes, en pixels de l'image) et éclaboussures.
 	const ANIMATIONS := {
 		1: {"masque": "fonds/egouts_masque.png", "lueur": Color(0.7, 0.05, 0.05), "mode_lueur": 1, "force_lueur": 0.6,
-			"cascades": [[330, 400, 150], [1060, 440, 60]],
+			# [x, y, largeur, hauteur de chute jusqu'à la surface] (pixels de l'illustration)
+			"cascades": [[330, 400, 150, 290], [1060, 440, 60, 180]],
 			# [x, y, largeur, nombre, force] : la cascade de devant éclabousse beaucoup plus
 			"eclaboussures": [[480, 688, 150, 90, 1.6], [1060, 625, 50, 25, 0.8]],
 			"couleur_eau": Color(0.65, 0.95, 0.3, 0.8), "gouttes_voute": true},
@@ -392,8 +393,10 @@ class Decor extends Control:
 			p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 			p.emission_rect_extents = Vector2(c[2] * s / 2.0, 4)
 			p.amount = 40
-			p.lifetime = 1.4
 			p.gravity = Vector2(0, 347)
+			# les gouttes disparaissent en touchant la surface de l'eau
+			var chute: float = (c[3] if c.size() > 3 else 250) * s
+			p.lifetime = sqrt(2.0 * chute / 347.0) * 0.95
 			p.initial_velocity_min = 7
 			p.initial_velocity_max = 40
 			p.direction = Vector2(0.3, 1)

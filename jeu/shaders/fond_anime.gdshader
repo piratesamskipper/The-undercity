@@ -11,7 +11,7 @@ uniform float force_eau = 1.0;
 uniform vec3 couleur_lueur = vec3(0.6, 0.1, 0.1);
 uniform int mode_lueur = 0;
 uniform vec2 point_de_fuite = vec2(0.48, 0.47);   // la rivière coule vers le fond de l'image
-uniform float vitesse_riviere = 0.03;
+uniform float vitesse_riviere = 0.05;
 uniform float force_lueur = 0.6;
 
 void fragment() {
@@ -25,7 +25,7 @@ void fragment() {
 	vec2 vers_fond = normalize(point_de_fuite - UV + vec2(0.0001));
 	vec2 p_riv = UV * vec2(2.5, 5.0) - vers_fond * t * vitesse_riviere * vec2(2.5, 5.0);
 	vec2 nr = texture(bruit, p_riv).rg - 0.5;
-	decalage += m.a * nr * 0.008;
+	decalage += m.a * nr * 0.011;
 	// flamme : ondulation qui monte
 	vec2 nf = texture(bruit, UV * vec2(8.0, 4.0) + vec2(0.0, t * 0.9)).rg - 0.5;
 	decalage += m.b * vec2(nf.x * 0.006, nf.y * 0.004 + 0.002);
@@ -33,7 +33,7 @@ void fragment() {
 	float reflet = texture(bruit, UV * vec2(5.0, 8.0) + vec2(t * 0.04, -t * 0.267)).r;
 	c.rgb += m.r * force_eau * smoothstep(0.55, 0.8, reflet) * 0.18 * vec3(0.7, 1.0, 0.4);
 	float reflet_riv = texture(bruit, UV * vec2(5.0, 10.0) - vers_fond * t * vitesse_riviere * vec2(5.0, 10.0)).r;
-	c.rgb += m.a * smoothstep(0.58, 0.82, reflet_riv) * 0.15 * vec3(0.7, 1.0, 0.4);
+	c.rgb += m.a * smoothstep(0.56, 0.8, reflet_riv) * 0.2 * vec3(0.7, 1.0, 0.4);
 	// lueur
 	float puls = 0.55 + 0.45 * sin(t * 1.7 + UV.x * 6.0 + UV.y * 3.0);
 	if (mode_lueur == 1) {
