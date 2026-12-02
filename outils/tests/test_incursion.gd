@@ -13,6 +13,7 @@ func _initialize():
 	var duree := 0.0
 	var combats := 0
 	var victoires := 0
+	var niveaux := 0
 	for n in 300:
 		var inc := Incursion.new(defs)
 		var garde := 0
@@ -31,9 +32,13 @@ func _initialize():
 					inc.fin_combat(d, pve)
 				"palier":
 					inc.continuer()
+				"niveau":
+					inc.choisir_niveau(0)
 		franchis[inc.etages_franchis()] = franchis.get(inc.etages_franchis(), 0) + 1
 		issues[inc.issue] = issues.get(inc.issue, 0) + 1
 		butin += inc.butin_final()
+		niveaux += inc.niveau
+	print("niveau moyen du seigneur : %.1f" % (niveaux / 300.0))
 	print("étages franchis : ", franchis)
 	print("issues : ", issues, " · butin moyen ", butin / 300.0)
 	print("combats gagnés : %d %% · durée moyenne d'un combat %.1f s" % [victoires * 100 / combats, duree / combats])

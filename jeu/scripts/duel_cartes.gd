@@ -18,15 +18,17 @@ var _seconde_poison := 0.0
 var _seconde_eboul := 0.0
 
 
-func _init(definitions: Dictionary, plateau_joueur: Array, plateau_adverse: Array, pv: int) -> void:
+## talents : liste des effets de talents de chaque camp ([[{effet}, …], [{effet}, …]]).
+func _init(definitions: Dictionary, plateau_joueur: Array, plateau_adverse: Array, pv: int, talents := [[], []]) -> void:
 	defs = definitions
-	for p in [plateau_joueur, plateau_adverse]:
-		camps.append(_preparer(p, pv))
+	var plateaux := [plateau_joueur, plateau_adverse]
+	for k in 2:
+		camps.append(_preparer(plateaux[k], pv, talents[k] if k < talents.size() else []))
 	for k in 2:
 		_appliquer_passifs(k)
 
 
-func _preparer(plateau: Array, pv: int) -> Dictionary:
+func _preparer(plateau: Array, pv: int, talents: Array) -> Dictionary:
 	var cartes := []
 	for i in plateau.size():
 		var c: Dictionary = plateau[i]
@@ -34,8 +36,29 @@ func _preparer(plateau: Array, pv: int) -> Dictionary:
 		var eff := Cartes.valeurs(d, c)
 		cartes.append({"id": c["id"], "recharge": float(d["recharge"]), "temps": 0.0, "effets": eff, "flash": 0.0,
 			"familles": Cartes.familles(d), "famille": Cartes.famille(d)})
-	return {"plateau": plateau, "cartes": cartes, "pv": float(pv), "pv_max": float(pv),
-		"bouclier": 0.0, "poison": 0.0}
+	var camp := {"plateau": plateau, "cartes": cartes, "pv": float(pv), "pv_max": float(pv),
+		"bouclier": 0.0, "poison": 0.0, "frenesie": 0.0}
+	for t in talents:
+		_appliquer_talent(camp, t)
+	return camp
+
+
+## Talent du seigneur : bonus de PV, bouclier de départ, valeurs des cartes, vitesse d'une famille, frénésie.
+func _appliquer_talent(camp: Dictionary, t: Dictionary) -> void:
+	camp["pv"] += float(t.get("pv_plus", 0))
+	camp["pv_max"] += float(t.get("pv_plus", 0))
+	camp["bouclier"] += float(t.get("bouclier_depart", 0))
+	camp["frenesie"] += float(t.get("frenesie", 0))
+	var fam: String = t.get("famille", "")
+	for carte in camp["cartes"]:
+		if fam != "" and not fam in carte["familles"]:
+			continue
+		var e: Dictionary = carte["effets"]
+		for cle in ["degats", "bouclier", "soin", "poison"]:
+			if e.has(cle) and t.has(cle + "_plus"):
+				e[cle] += float(t[cle + "_plus"])
+		if t.has("vitesse") and carte["recharge"] > 0.0:
+			carte["recharge"] *= 1.0 - float(t["vitesse"])
 
 
 ## Renforts passifs : +dégâts aux voisines (côtés, ou diagonales si en biais).
@@ -117,6 +140,7 @@ func _declencher(k: int, i: int) -> void:
 		lui["bouclier"] -= absorbe
 		lui["pv"] -= d - absorbe
 		_log(k, i, "%s : %d dégâts" % [nom, d], "degats", d)
+		e["degats"] += moi["frenesie"]
 	if e.has("bouclier"):
 		moi["bouclier"] += e["bouclier"]
 		_log(k, i, "%s : +%d bouclier" % [nom, e["bouclier"]], "bouclier", e["bouclier"])

@@ -14,7 +14,7 @@ var defs: Dictionary            # id -> définition de carte
 var faction := "HR"
 var adverse := "G"
 var etage := 1
-var phase := "evenement"        # evenement, preparation_pve, preparation_jcj, palier, fin
+var phase := "evenement"        # evenement, preparation_pve, preparation_jcj, niveau, palier, fin
 var effectifs := EFFECTIFS_DEPART
 var butin := 0
 var plateau: Array = []         # [{id, niveau, ancre}]
@@ -23,13 +23,23 @@ var options: Array = []         # choix de l'événement en cours
 var issue := ""                 # abri, elimine, complete
 var dernier := ""               # texte du dernier résultat
 var franchis := 0               # étages entièrement franchis
-var annonce := ""               # dernière fusion (affichée par l'écran puis effacée)
+var annonce := ""
+# expérience et talents du seigneur
+var xp := 0
+var niveau := 1
+var talents: Array = []         # ids des talents choisis
+var talents_defs := {}          # id -> définition (jeu/donnees/talents.json)
+var niveaux_a_choisir := 0
+var phase_apres := ""           # phase à reprendre après le choix de niveau
+var choix_niveau: Array = []               # dernière fusion (affichée par l'écran puis effacée)
 var rng := RandomNumberGenerator.new()
 
 
 func _init(definitions: Dictionary, camp := "HR") -> void:
 	rng.randomize()
 	defs = definitions
+	for t in JSON.parse_string(FileAccess.get_file_as_string("res://donnees/talents.json")):
+		talents_defs[t["id"]] = t
 	faction = camp
 	adverse = "G" if camp == "HR" else "HR"
 	var depart: Array = DEPART[faction].filter(func(id): return defs.has(id))
@@ -240,11 +250,93 @@ func generer_adversaire(pve: bool) -> Array:
 
 
 func nouveau_duel(pve: bool) -> DuelCartes:
-	return DuelCartes.new(defs, plateau, generer_adversaire(pve), pv_combat())
+	# l'adversaire a lui aussi des talents, de plus en plus nombreux en profondeur (un de plus en JCJ)
+	var talents_adverses := []
+	var pool := talents_defs.values().filter(func(t): return t["faction"] == adverse)
+	pool.shuffle()
+	for t in pool.slice(0, talents_adverses_nombre(pve)):
+		talents_adverses.append(t["effet"])
+	return DuelCartes.new(defs, plateau, generer_adversaire(pve), pv_combat(), [effets_talents(), talents_adverses])
 
 
-## Applique le résultat d'un combat terminé.
+# --- Expérience et talents ---------------------------------------------------
+
+func talents_adverses_nombre(pve: bool) -> int:
+	return (etage - 1) / 2 + (0 if pve else 1)
+
+## XP nécessaire pour passer au niveau suivant.
+func seuil() -> int:
+	return 4 + 2 * niveau
+
+
+func gagner_xp(n: int) -> void:
+	xp += n
+	while xp >= seuil():
+		xp -= seuil()
+		niveau += 1
+		niveaux_a_choisir += 1
+
+
+func effets_talents() -> Array:
+	return talents.map(func(id): return talents_defs[id]["effet"])
+
+
+## Trois choix à chaque niveau : deux talents (s'il en reste) et une amélioration de carte ou un bonus.
+func generer_choix_niveau() -> void:
+	choix_niveau.clear()
+	var pool := talents_defs.values().filter(func(t): return t["faction"] == faction and not t["id"] in talents)
+	pool.shuffle()
+	for t in pool.slice(0, 2):
+		choix_niveau.append({"type": "talent", "id": t["id"], "texte": "%s : %s" % [t["nom"], t["texte"]]})
+	var ameliorables := []
+	for i in plateau.size():
+		if int(plateau[i]["niveau"]) < NIVEAU_MAX:
+			ameliorables.append(i)
+	if not ameliorables.is_empty():
+		var i: int = ameliorables[rng.randi() % ameliorables.size()]
+		choix_niveau.append({"type": "amelioration", "index": i,
+			"texte": "Améliorer : %s" % defs[plateau[i]["id"]]["nom"]})
+	while choix_niveau.size() < 3:
+		if effectifs < EFFECTIFS_DEPART and not choix_niveau.any(func(o): return o["type"] == "effectif"):
+			choix_niveau.append({"type": "effectif", "texte": "+1 effectif"})
+		else:
+			choix_niveau.append({"type": "butin", "n": 4 * zone(), "texte": "+%d butin" % (4 * zone())})
+
+
+func choisir_niveau(i: int) -> void:
+	var o: Dictionary = choix_niveau[i]
+	match o["type"]:
+		"talent":
+			talents.append(o["id"])
+		"amelioration":
+			plateau[o["index"]]["niveau"] += 1
+		"effectif":
+			effectifs = mini(EFFECTIFS_DEPART, effectifs + 1)
+		"butin":
+			butin += int(o["n"])
+	niveaux_a_choisir -= 1
+	if niveaux_a_choisir > 0:
+		generer_choix_niveau()
+	else:
+		choix_niveau.clear()
+		phase = phase_apres
+
+
+## Applique le résultat d'un combat terminé, puis propose les montées de niveau éventuelles.
 func fin_combat(duel: DuelCartes, pve: bool) -> void:
+	_fin_combat(duel, pve)
+	var gain := (3 if pve else 5) if duel.vainqueur == 0 else 1
+	gagner_xp(gain)
+	dernier += " +%d XP." % gain
+	if niveaux_a_choisir > 0 and phase != "fin":
+		dernier += " Niveau %d !" % niveau
+	if phase != "fin" and niveaux_a_choisir > 0:
+		phase_apres = phase
+		phase = "niveau"
+		generer_choix_niveau()
+
+
+func _fin_combat(duel: DuelCartes, pve: bool) -> void:
 	var base := (5 if pve else 10) * zone()
 	var quoi := "Combat PvE" if pve else "Combat JCJ"
 	if duel.vainqueur == 0:

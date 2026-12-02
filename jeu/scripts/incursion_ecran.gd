@@ -214,9 +214,9 @@ func _flotter_carte(k: int, i: int, texte: String, couleur: Color, taille: int) 
 
 
 func rafraichir() -> void:
-	info.text = "Étage %d / %d — %s  ·  Effectifs %d / %d%s  ·  Butin %d" % [
+	info.text = "Étage %d / %d — %s  ·  Effectifs %d / %d%s  ·  Butin %d  ·  Niv. %d (%d / %d XP)" % [
 		inc.etage, Incursion.ETAGES, inc.nom_zone(), inc.effectifs, Incursion.EFFECTIFS_DEPART,
-		" (mort subite !)" if inc.mort_subite() else "", inc.butin]
+		" (mort subite !)" if inc.mort_subite() else "", inc.butin, inc.niveau, inc.xp, inc.seuil()]
 	var en_combat := duel != null
 	var arrangement: bool = not en_combat and (inc.phase == "evenement" or inc.phase.begins_with("preparation"))
 	if not arrangement:
@@ -320,6 +320,7 @@ func _remplir_panneau() -> void:
 			_texte("Touche une carte puis une case pour la déplacer. Pose-la sur une carte identique de même niveau pour les fusionner. Ouvre la réserve (en haut à droite) pour y ranger des cartes ou en sortir.")
 			if inc.dernier != "":
 				_texte(inc.dernier, Color(0.95, 0.8, 0.3))
+			_texte_talents()
 			if not selection.is_empty():
 				var liste: Array = inc.plateau if selection["grille"] == "plateau" else inc.reserve
 				var c: Dictionary = liste[selection["i"]]
@@ -332,6 +333,18 @@ func _remplir_panneau() -> void:
 					Cartes.texte_familles(d), Cartes.resume(d, c["niveau"]), croiss], Color.WHITE, h)
 				l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				panneau.add_child(h)
+		"niveau":
+			_titre("Niveau %d !" % inc.niveau)
+			_texte("Ton seigneur gagne en expérience. Choisis une récompense :")
+			var ligne := HBoxContainer.new()
+			ligne.add_theme_constant_override("separation", 10)
+			var larg := (zone_droite.size.x - 20 - 20) / 3.0
+			for i in inc.choix_niveau.size():
+				var k := i
+				ligne.add_child(OptionCarte.new(self, inc.choix_niveau[i], func(): inc.choisir_niveau(k); rafraichir(),
+					Vector2(larg, minf(zone_droite.size.y - 160, larg * 1.75))))
+			panneau.add_child(ligne)
+			_texte_talents()
 		"palier":
 			_titre("Étage %d franchi" % inc.etage)
 			_texte(inc.dernier, Color(0.95, 0.8, 0.3))
@@ -348,6 +361,13 @@ func _remplir_panneau() -> void:
 			_texte("Butin conservé : %d%s" % [inc.butin_final(), " (3/4 de %d)" % inc.butin if inc.issue == "elimine" else ""],
 					Color(0.95, 0.8, 0.3))
 			_bouton(panneau, "Nouvelle incursion", nouvelle_incursion, 0, 64)
+
+
+func _texte_talents() -> void:
+	if inc.talents.is_empty():
+		return
+	var noms: Array = inc.talents.map(func(id): return inc.talents_defs[id]["nom"])
+	_texte("Talents : " + ", ".join(noms), Color(0.75, 0.85, 1.0))
 
 
 ## Bandeau de résultat au centre de l'écran, à la fin d'un combat.
@@ -908,6 +928,25 @@ class OptionCarte extends Control:
 				RenduCarte.dessiner(self, [zone], d, int(c["niveau"]) + 1, -1.0, 0.0, false, Cartes.valeurs(d, futur))
 				titre = "Améliorer"
 				detail = "%s\nniveau %d → %d" % [d["nom"], c["niveau"], c["niveau"] + 1]
+			"talent":
+				var t: Dictionary = ecran.inc.talents_defs[option["id"]]
+				draw_rect(zone, Color(0.12, 0.14, 0.22))
+				var s = Donnees.unite(Donnees.seigneur_de(ecran.inc.faction))
+				var tex: Texture2D = Donnees.texture(s.get("image", "")) if s != null else null
+				if tex != null:
+					var cote := minf(zone.size.x, zone.size.y)
+					var r_img := Rect2(zone.get_center() - Vector2(cote, cote) / 2.0, Vector2(cote, cote))
+					draw_texture_rect_region(tex, r_img, Rect2(0, 0, tex.get_width(), mini(tex.get_width(), tex.get_height())),
+						Color(1, 1, 1, 0.55))
+				draw_rect(zone, Color(0.55, 0.7, 1.0), false, 2.0)
+				var tp := 20
+				while tp > 11 and police.get_string_size(t["nom"], HORIZONTAL_ALIGNMENT_LEFT, -1, tp).x > zone.size.x - 8:
+					tp -= 1
+				draw_rect(Rect2(zone.position + Vector2(0, zone.size.y - 36), Vector2(zone.size.x, 36)), Color(0, 0, 0, 0.55))
+				draw_string(police, zone.position + Vector2(0, zone.size.y - 12), t["nom"], HORIZONTAL_ALIGNMENT_CENTER,
+					zone.size.x, tp, Color.WHITE)
+				titre = "Talent"
+				detail = t["texte"]
 			"effectif":
 				draw_rect(zone, Color(0.2, 0.12, 0.1))
 				for i in 5:
