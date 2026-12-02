@@ -375,10 +375,10 @@ class Decor extends Control:
 		mat.set_shader_parameter("masque", Donnees.texture(anim["masque"]))
 		var bruit := NoiseTexture2D.new()
 		bruit.seamless = true
-		bruit.width = 256
-		bruit.height = 256
+		bruit.width = 512
+		bruit.height = 512
 		bruit.noise = FastNoiseLite.new()
-		bruit.noise.frequency = 0.02
+		bruit.noise.frequency = 0.008   # motifs larges, moins de répétition
 		mat.set_shader_parameter("bruit", bruit)
 		mat.set_shader_parameter("couleur_lueur", anim["lueur"])
 		mat.set_shader_parameter("mode_lueur", anim.get("mode_lueur", 0))

@@ -11,7 +11,7 @@ uniform float force_eau = 1.0;
 uniform vec3 couleur_lueur = vec3(0.6, 0.1, 0.1);
 uniform int mode_lueur = 0;
 uniform vec2 point_de_fuite = vec2(0.48, 0.47);   // la rivière coule vers le fond de l'image
-uniform float vitesse_riviere = 0.05;
+uniform float vitesse_riviere = 0.025;
 uniform float force_lueur = 0.6;
 
 void fragment() {
@@ -23,17 +23,20 @@ void fragment() {
 	vec2 decalage = m.r * force_eau * (n1 * 0.007 + n2 * 0.004);
 	// rivière : le motif glisse vers le point de fuite (le fond du tunnel)
 	vec2 vers_fond = normalize(point_de_fuite - UV + vec2(0.0001));
-	vec2 p_riv = UV * vec2(2.5, 5.0) - vers_fond * t * vitesse_riviere * vec2(2.5, 5.0);
-	vec2 nr = texture(bruit, p_riv).rg - 0.5;
-	decalage += m.a * nr * 0.011;
+	// deux couches à des échelles et vitesses différentes pour casser la répétition
+	vec2 depl = vers_fond * t * vitesse_riviere;
+	vec2 nr = texture(bruit, UV * vec2(1.1, 2.2) - depl * vec2(1.1, 2.2)).rg - 0.5;
+	vec2 nr2 = texture(bruit, (UV + vec2(0.37, 0.11)) * vec2(0.7, 1.6) - depl * 0.6 * vec2(0.7, 1.6)).rg - 0.5;
+	decalage += m.a * (nr * 0.008 + nr2 * 0.006);
 	// flamme : ondulation qui monte
 	vec2 nf = texture(bruit, UV * vec2(8.0, 4.0) + vec2(0.0, t * 0.9)).rg - 0.5;
 	decalage += m.b * vec2(nf.x * 0.006, nf.y * 0.004 + 0.002);
 	vec4 c = texture(TEXTURE, UV + decalage);
 	float reflet = texture(bruit, UV * vec2(5.0, 8.0) + vec2(t * 0.04, -t * 0.267)).r;
 	c.rgb += m.r * force_eau * smoothstep(0.55, 0.8, reflet) * 0.18 * vec3(0.7, 1.0, 0.4);
-	float reflet_riv = texture(bruit, UV * vec2(5.0, 10.0) - vers_fond * t * vitesse_riviere * vec2(5.0, 10.0)).r;
-	c.rgb += m.a * smoothstep(0.56, 0.8, reflet_riv) * 0.2 * vec3(0.7, 1.0, 0.4);
+	float reflet_riv = texture(bruit, UV * vec2(2.2, 4.5) - depl * vec2(2.2, 4.5)).r
+		* texture(bruit, (UV + vec2(0.61, 0.29)) * vec2(1.3, 2.6) - depl * 0.7 * vec2(1.3, 2.6)).g * 1.8;
+	c.rgb += m.a * smoothstep(0.5, 0.85, reflet_riv) * 0.18 * vec3(0.7, 1.0, 0.4);
 	// lueur
 	float puls = 0.55 + 0.45 * sin(t * 1.7 + UV.x * 6.0 + UV.y * 3.0);
 	if (mode_lueur == 1) {
