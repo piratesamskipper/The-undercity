@@ -5,6 +5,7 @@ extends Control
 const CASE := 112.0
 const POS_JOUEUR := Vector2(36, 118)
 const POS_ADVERSE := Vector2(904, 118)
+const FONDS := {1: "egouts", 2: "catacombes", 3: "underdark"}   # jeu/images/fonds/<nom>.jpg
 const AMBIANCES := {
 	1: {"fond": Color(0.07, 0.09, 0.06), "pierre": Color(0.2, 0.24, 0.16), "lueur": Color(0.35, 0.45, 0.15)},   # égouts
 	2: {"fond": Color(0.1, 0.09, 0.08), "pierre": Color(0.3, 0.27, 0.22), "lueur": Color(0.6, 0.5, 0.3)},       # catacombes
@@ -313,8 +314,18 @@ class Decor extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		var amb: Dictionary = AMBIANCES[ecran.inc.zone() if ecran.inc != null else 1]
+		var zone: int = ecran.inc.zone() if ecran.inc != null else 1
+		var amb: Dictionary = AMBIANCES[zone]
 		var t := size
+		var fond: Texture2D = Donnees.texture("fonds/%s.jpg" % FONDS[zone])
+		if fond != null:
+			# illustration de la zone, cadrée pour couvrir l'écran, assombrie pour lire le jeu
+			var s := maxf(t.x / fond.get_width(), t.y / fond.get_height())
+			var taille := Vector2(fond.get_width(), fond.get_height()) * s
+			draw_texture_rect(fond, Rect2((t - taille) / 2.0, taille), false)
+			draw_rect(Rect2(Vector2.ZERO, t), Color(0, 0, 0, 0.42))
+			_vignettage(t)
+			return
 		# dégradé vertical
 		for i in 24:
 			var f := float(i) / 23.0
@@ -340,7 +351,9 @@ class Decor extends Control:
 			var c: Color = amb["lueur"]
 			c.a = 0.035
 			draw_circle(POS_JOUEUR + Vector2(CASE * 1.5, CASE * 1.5), 330 - i * 28, c)
-		# vignettage
+		_vignettage(t)
+
+	func _vignettage(t: Vector2) -> void:
 		for i in 14:
 			var a := 0.05
 			draw_rect(Rect2(Vector2.ZERO, Vector2(t.x, i * 7)), Color(0, 0, 0, a))

@@ -91,9 +91,11 @@ func images_disponibles() -> Array:
 	var res := []
 	var dossiers := DirAccess.get_directories_at("res://images")
 	for d in dossiers:
+		if d == "fonds":   # décors, pas des portraits
+			continue
 		for f in DirAccess.get_files_at("res://images/" + d):
 			f = f.trim_suffix(".import").trim_suffix(".remap")
-			if f.ends_with(".png") and not res.has(d + "/" + f):
+			if (f.ends_with(".png") or f.ends_with(".jpg")) and not res.has(d + "/" + f):
 				res.append(d + "/" + f)
 	res.sort()
 	return res
