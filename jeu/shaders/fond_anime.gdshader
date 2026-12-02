@@ -1,0 +1,35 @@
+shader_type canvas_item;
+// Fond animé par masque :
+//   rouge = eau qui coule (ondulation + reflets qui défilent)
+//   vert  = lueur qui pulse (cristaux) ou yeux qui clignent (clignement > 0)
+//   bleu  = flamme qui vacille (torches)
+
+uniform sampler2D masque : filter_linear;
+uniform sampler2D bruit : repeat_enable, filter_linear;
+uniform float force_eau = 1.0;
+uniform vec3 couleur_lueur = vec3(0.6, 0.1, 0.1);
+uniform float clignement = 0.0;   // 0 : pulsation douce ; > 0 : clignements rapides (yeux)
+
+void fragment() {
+	vec4 m = texture(masque, UV);
+	float t = TIME;
+	// eau : deux couches de bruit, l'une descend (cascades), l'autre glisse (surface)
+	vec2 n1 = texture(bruit, UV * vec2(3.0, 1.2) + vec2(0.0, -t * 0.35)).rg - 0.5;
+	vec2 n2 = texture(bruit, UV * vec2(2.0, 5.0) + vec2(t * 0.04, t * 0.02)).rg - 0.5;
+	vec2 decalage = m.r * force_eau * (n1 * 0.007 + n2 * 0.004);
+	vec4 c = texture(TEXTURE, UV + decalage);
+	float reflet = texture(bruit, UV * vec2(5.0, 8.0) + vec2(t * 0.06, -t * 0.4)).r;
+	c.rgb += m.r * force_eau * smoothstep(0.55, 0.8, reflet) * 0.18 * vec3(0.7, 1.0, 0.4);
+	// lueur
+	float puls = 0.55 + 0.45 * sin(t * 1.7 + UV.x * 6.0);
+	if (clignement > 0.0) {
+		float cycle = fract(t / 4.5);
+		puls = 1.0 - step(0.93, cycle) * step(cycle, 0.97);   // les yeux se ferment brièvement
+		c.rgb *= mix(1.0, 0.25, m.g * (1.0 - puls));
+	}
+	c.rgb += m.g * couleur_lueur * puls * 0.6;
+	// flamme
+	float fl = texture(bruit, vec2(t * 0.9, 0.37)).r;
+	c.rgb *= 1.0 + m.b * (fl - 0.45) * 0.6;
+	COLOR = c;
+}

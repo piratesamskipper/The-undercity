@@ -307,32 +307,142 @@ func toucher_reserve(r: int) -> void:
 # =============================================================================
 ## Décor de la zone : dégradé, pierres irrégulières, lueur, vignettage.
 class Decor extends Control:
+	## Décor de la zone : illustration animée (shader + masque, particules), sinon décor dessiné.
+	## ANIMATIONS[zone] : masque d'animation, couleur de lueur, cascades (bouches d'où tombent
+	## des gouttes, en pixels de l'image) et éclaboussures.
+	const ANIMATIONS := {
+		1: {"masque": "fonds/egouts_masque.png", "lueur": Color(0.7, 0.05, 0.05), "clignement": 1.0,
+			"cascades": [[330, 400, 150], [1060, 440, 60]], "eclaboussures": [[470, 690, 120], [1060, 625, 50]],
+			"couleur_eau": Color(0.65, 0.95, 0.3, 0.8)},
+	}
 	var ecran
+	var zone_affichee := -1
+	var image: TextureRect
+	var voile: Voile
+	var particules: Array = []
 
 	func _init(e) -> void:
 		ecran = e
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	func _ready() -> void:
+		image = TextureRect.new()
+		image.set_anchors_preset(Control.PRESET_FULL_RECT)
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(image)
+		voile = Voile.new()
+		voile.set_anchors_preset(Control.PRESET_FULL_RECT)
+		voile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(voile)
+
+	func _process(_d: float) -> void:
+		var zone: int = ecran.inc.zone() if ecran.inc != null else 1
+		if zone != zone_affichee and size.x > 0:
+			zone_affichee = zone
+			_installer(zone)
+
+	## Coordonnées d'un point de l'illustration -> écran (image cadrée pour couvrir l'écran).
+	func _vers_ecran(tex: Texture2D, p: Vector2) -> Vector2:
+		var s := maxf(size.x / tex.get_width(), size.y / tex.get_height())
+		var decal := (size - Vector2(tex.get_width(), tex.get_height()) * s) / 2.0
+		return decal + p * s
+
+	func _installer(zone: int) -> void:
+		for p in particules:
+			p.queue_free()
+		particules.clear()
+		var fond: Texture2D = Donnees.texture("fonds/%s.jpg" % FONDS[zone])
+		image.texture = fond
+		image.material = null
+		voile.illustre = fond != null
+		voile.zone = zone
+		voile.queue_redraw()
+		queue_redraw()
+		if fond == null or not ANIMATIONS.has(zone):
+			return
+		var anim: Dictionary = ANIMATIONS[zone]
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://shaders/fond_anime.gdshader")
+		mat.set_shader_parameter("masque", Donnees.texture(anim["masque"]))
+		var bruit := NoiseTexture2D.new()
+		bruit.seamless = true
+		bruit.width = 256
+		bruit.height = 256
+		bruit.noise = FastNoiseLite.new()
+		bruit.noise.frequency = 0.02
+		mat.set_shader_parameter("bruit", bruit)
+		mat.set_shader_parameter("couleur_lueur", anim["lueur"])
+		mat.set_shader_parameter("clignement", anim.get("clignement", 0.0))
+		image.material = mat
+		var s := maxf(size.x / fond.get_width(), size.y / fond.get_height())
+		# gouttes qui tombent des bouches des tuyaux
+		for c in anim.get("cascades", []):
+			var p := CPUParticles2D.new()
+			p.position = _vers_ecran(fond, Vector2(c[0], c[1]))
+			p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+			p.emission_rect_extents = Vector2(c[2] * s / 2.0, 4)
+			p.amount = 40
+			p.lifetime = 1.1
+			p.gravity = Vector2(0, 520)
+			p.initial_velocity_min = 10
+			p.initial_velocity_max = 60
+			p.direction = Vector2(0.3, 1)
+			p.spread = 15
+			p.scale_amount_min = 2.0
+			p.scale_amount_max = 4.0
+			p.color = anim["couleur_eau"]
+			add_child(p)
+			move_child(p, voile.get_index())
+			particules.append(p)
+		# éclaboussures au pied des cascades
+		for e in anim.get("eclaboussures", []):
+			var p := CPUParticles2D.new()
+			p.position = _vers_ecran(fond, Vector2(e[0], e[1]))
+			p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+			p.emission_rect_extents = Vector2(e[2] * s / 2.0, 3)
+			p.amount = 30
+			p.lifetime = 0.6
+			p.gravity = Vector2(0, 400)
+			p.direction = Vector2(0, -1)
+			p.spread = 40
+			p.initial_velocity_min = 60
+			p.initial_velocity_max = 140
+			p.scale_amount_min = 1.5
+			p.scale_amount_max = 3.0
+			p.color = anim["couleur_eau"].lightened(0.2)
+			add_child(p)
+			move_child(p, voile.get_index())
+			particules.append(p)
+		# gouttes isolées qui tombent de la voûte
+		var g := CPUParticles2D.new()
+		g.position = Vector2(size.x / 2.0, 0)
+		g.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+		g.emission_rect_extents = Vector2(size.x / 2.0, 2)
+		g.amount = 6
+		g.lifetime = 2.2
+		g.gravity = Vector2(0, 300)
+		g.scale_amount_min = 1.5
+		g.scale_amount_max = 2.5
+		g.color = Color(0.7, 0.85, 0.6, 0.6)
+		add_child(g)
+		move_child(g, voile.get_index())
+		particules.append(g)
+
 	func _draw() -> void:
+		if image != null and image.texture != null:
+			return
 		var zone: int = ecran.inc.zone() if ecran.inc != null else 1
 		var amb: Dictionary = AMBIANCES[zone]
 		var t := size
-		var fond: Texture2D = Donnees.texture("fonds/%s.jpg" % FONDS[zone])
-		if fond != null:
-			# illustration de la zone, cadrée pour couvrir l'écran, assombrie pour lire le jeu
-			var s := maxf(t.x / fond.get_width(), t.y / fond.get_height())
-			var taille := Vector2(fond.get_width(), fond.get_height()) * s
-			draw_texture_rect(fond, Rect2((t - taille) / 2.0, taille), false)
-			draw_rect(Rect2(Vector2.ZERO, t), Color(0, 0, 0, 0.42))
-			_vignettage(t)
-			return
 		# dégradé vertical
 		for i in 24:
 			var f := float(i) / 23.0
 			draw_rect(Rect2(0, t.y * i / 24.0, t.x, t.y / 24.0 + 1), amb["fond"].lerp(Color.BLACK, f * 0.6))
 		# pierres (motif stable)
 		var rng := RandomNumberGenerator.new()
-		rng.seed = 7 + ecran.inc.zone() if ecran.inc != null else 7
+		rng.seed = 7 + zone
 		var y := 0.0
 		var rangee := 0
 		while y < t.y:
@@ -346,14 +456,21 @@ class Decor extends Control:
 				x += w
 			y += h
 			rangee += 1
-		# lueur derrière le plateau du joueur
 		for i in 10:
 			var c: Color = amb["lueur"]
 			c.a = 0.035
 			draw_circle(POS_JOUEUR + Vector2(CASE * 1.5, CASE * 1.5), 330 - i * 28, c)
-		_vignettage(t)
 
-	func _vignettage(t: Vector2) -> void:
+
+## Voile par-dessus le décor : assombrit l'illustration et fonce les bords, pour lire le jeu.
+class Voile extends Control:
+	var illustre := false
+	var zone := 1
+
+	func _draw() -> void:
+		var t := size
+		if illustre:
+			draw_rect(Rect2(Vector2.ZERO, t), Color(0, 0, 0, 0.42))
 		for i in 14:
 			var a := 0.05
 			draw_rect(Rect2(Vector2.ZERO, Vector2(t.x, i * 7)), Color(0, 0, 0, a))
