@@ -7,6 +7,7 @@ const ETAGES := 9
 const ZONES := ["Égouts", "Catacombes", "Underdark"]
 const EFFECTIFS_DEPART := 10
 const PART_SI_ELIMINE := 0.75
+const NIVEAU_MAX := 3
 const DEPART := {"HR": ["esclaves", "surineur", "detritus"], "G": ["bleusaille", "arbalete", "pavois"]}
 
 var defs: Dictionary            # id -> définition de carte
@@ -22,6 +23,7 @@ var options: Array = []         # choix de l'événement en cours
 var issue := ""                 # abri, elimine, complete
 var dernier := ""               # texte du dernier résultat
 var franchis := 0               # étages entièrement franchis
+var annonce := ""               # dernière fusion (affichée par l'écran puis effacée)
 var rng := RandomNumberGenerator.new()
 
 
@@ -68,17 +70,44 @@ func _cartes_disponibles(camp: String) -> Array:
 	return res
 
 
+## Cartes possédées (plateau puis réserve) : [{grille, i, carte}].
+func possedees() -> Array:
+	var res := []
+	for i in plateau.size():
+		res.append({"grille": "plateau", "i": i, "carte": plateau[i]})
+	for i in reserve.size():
+		res.append({"grille": "reserve", "i": i, "carte": reserve[i]})
+	return res
+
+
+## Exemplaire déjà possédé de cette carte à ce niveau, qui peut encore monter : {grille, i, carte} ou {}.
+func exemplaire(id: String, niveau: int) -> Dictionary:
+	if niveau >= NIVEAU_MAX:
+		return {}
+	for p in possedees():
+		if p["carte"]["id"] == id and int(p["carte"]["niveau"]) == niveau:
+			return p
+	return {}
+
+
 func generer_options() -> void:
 	options.clear()
 	var pool := _cartes_disponibles(faction)
 	pool.shuffle()
-	if pool.is_empty():
+	# un doublon d'une carte possédée (fusion) quand c'est possible
+	var doublons := possedees().filter(func(p): return int(p["carte"]["niveau"]) < NIVEAU_MAX)
+	if not doublons.is_empty():
+		var c: Dictionary = doublons[rng.randi() % doublons.size()]["carte"]
+		options.append(_option_recrue(c["id"], int(c["niveau"])))
+		pool.erase(c["id"])
+	if pool.is_empty() and options.is_empty():
 		options.append({"type": "butin", "n": 1, "texte": "Fouiller les décombres : +1 butin"})
-	for id in pool.slice(0, 2):
-		options.append({"type": "carte", "id": id, "texte": "Recruter : %s\n%s" % [defs[id]["nom"], Cartes.resume(defs[id], 1)]})
+	for id in pool.slice(0, 2 - options.size()):
+		var n := 2 if zone() >= 2 and rng.randf() < 0.3 else 1
+		options.append(_option_recrue(id, n))
 	var ameliorables := []
 	for i in plateau.size():
-		if int(plateau[i]["niveau"]) < 3:
+		if int(plateau[i]["niveau"]) < NIVEAU_MAX:
 			ameliorables.append(i)
 	if not ameliorables.is_empty():
 		var i: int = ameliorables[rng.randi() % ameliorables.size()]
@@ -92,17 +121,37 @@ func generer_options() -> void:
 		options.append({"type": "butin", "n": n, "texte": "Fouiller les décombres : +%d butin" % n})
 
 
+func _option_recrue(id: String, niveau: int) -> Dictionary:
+	var fusion := not exemplaire(id, niveau).is_empty()
+	return {"type": "carte", "id": id, "niveau": niveau, "fusion": fusion,
+		"texte": "%s : %s (niveau %d)" % ["Fusionner" if fusion else "Recruter", defs[id]["nom"], niveau + (1 if fusion else 0)]}
+
+
+## Recrute une carte : fusionne avec un exemplaire de même niveau s'il y en a un, sinon la pose
+## sur le plateau, sinon dans la réserve. Renvoie false si elle n'a trouvé aucune place.
+func recruter(id: String, niveau := 1) -> bool:
+	var ex := exemplaire(id, niveau)
+	if not ex.is_empty():
+		ex["carte"]["niveau"] = niveau + 1
+		annonce = "Fusion ! %s niv. %d" % [defs[id]["nom"], niveau + 1]
+		return true
+	var a = Cartes.place_libre(plateau, defs, id)
+	if a != null:
+		plateau.append({"id": id, "niveau": niveau, "ancre": a})
+		return true
+	var ar = Cartes.place_libre(reserve, defs, id)
+	if ar != null:
+		reserve.append({"id": id, "niveau": niveau, "ancre": ar})
+		return true
+	return false
+
+
 func choisir_option(i: int) -> void:
 	var o: Dictionary = options[i]
 	match o["type"]:
 		"carte":
-			var a = Cartes.place_libre(plateau, defs, o["id"])
-			if a != null:
-				plateau.append({"id": o["id"], "niveau": 1, "ancre": a})
-			else:
-				var ar = Cartes.place_libre(reserve, defs, o["id"])
-				if ar != null:
-					reserve.append({"id": o["id"], "niveau": 1, "ancre": ar})
+			if not recruter(o["id"], int(o.get("niveau", 1))):
+				annonce = "Plus de place : %s est abandonné." % defs[o["id"]]["nom"]
 		"amelioration":
 			plateau[o["index"]]["niveau"] += 1
 		"effectif":
@@ -120,6 +169,15 @@ func deplacer_carte(source: String, i: int, dest: String, ancre: Vector2i) -> bo
 	var src: Array = plateau if source == "plateau" else reserve
 	var dst: Array = plateau if dest == "plateau" else reserve
 	var c: Dictionary = src[i]
+	# poser une carte sur un exemplaire identique de même niveau : fusion
+	var cible: int = Cartes.occupation(dst, defs).get(ancre, -1)
+	if cible >= 0 and not (source == dest and cible == i):
+		var t: Dictionary = dst[cible]
+		if t["id"] == c["id"] and t["niveau"] == c["niveau"] and int(c["niveau"]) < NIVEAU_MAX:
+			t["niveau"] = int(t["niveau"]) + 1
+			src.remove_at(i)
+			annonce = "Fusion ! %s niv. %d" % [defs[c["id"]]["nom"], t["niveau"]]
+			return true
 	var sauf := i if source == dest else -1
 	if not Cartes.peut_placer(dst, defs, c["id"], ancre, sauf):
 		return false

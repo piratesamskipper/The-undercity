@@ -221,6 +221,11 @@ func rafraichir() -> void:
 	decor.queue_redraw()
 	for v in [vue_joueur, vue_adverse, vue_reserve]:
 		v.queue_redraw()
+	if inc.annonce != "":
+		effets.ajouter(vue_joueur.position + Vector2(30, vue_joueur.size.y * 0.5),
+				inc.annonce, Color(1, 0.85, 0.35), 24, 2.2, vue_joueur.size.x - 60)
+		Sons.jouer("soin", -4.0)
+		inc.annonce = ""
 
 
 func _bouton(parent: Control, t: String, action: Callable, largeur := 0.0, hauteur := 56.0) -> Button:
@@ -296,7 +301,7 @@ func _remplir_panneau() -> void:
 		"preparation_pve", "preparation_jcj":
 			var pve: bool = inc.phase == "preparation_pve"
 			_titre("Préparation — " + ("combat contre les monstres" if pve else "combat contre un autre joueur"))
-			_texte("Touche une carte puis une case pour la déplacer. Ouvre la réserve (en haut à droite) pour y ranger des cartes ou en sortir.")
+			_texte("Touche une carte puis une case pour la déplacer. Pose-la sur une carte identique de même niveau pour les fusionner. Ouvre la réserve (en haut à droite) pour y ranger des cartes ou en sortir.")
 			if inc.dernier != "":
 				_texte(inc.dernier, Color(0.95, 0.8, 0.3))
 			if not selection.is_empty():
@@ -812,27 +817,30 @@ class CoucheEffets extends Control:
 	const DUREE := 0.9
 	var items: Array = []
 
-	func ajouter(p: Vector2, texte: String, couleur: Color, taille: int) -> void:
-		items.append({"p": p, "t": 0.0, "texte": texte, "c": couleur, "taille": taille})
+	func ajouter(p: Vector2, texte: String, couleur: Color, taille: int, duree := DUREE, largeur := 120.0) -> void:
+		items.append({"p": p, "t": 0.0, "texte": texte, "c": couleur, "taille": taille, "d": duree, "l": largeur})
 
 	func tick(delta: float) -> void:
 		if items.is_empty():
 			return
 		for it in items:
 			it["t"] += delta
-		items = items.filter(func(it): return it["t"] < DUREE)
+		items = items.filter(func(it): return it["t"] < it["d"])
 		queue_redraw()
 
 	func _draw() -> void:
 		var police := ThemeDB.fallback_font
 		for it in items:
-			var f: float = it["t"] / DUREE
+			var f: float = it["t"] / it["d"]
 			var c: Color = it["c"]
 			c.a = 1.0 - f * f
 			var p: Vector2 = it["p"] - Vector2(0, 50 * f)
 			var taille: int = it["taille"] + int(8 * (1.0 - f))
-			draw_string(police, p + Vector2(2, 2), it["texte"], HORIZONTAL_ALIGNMENT_CENTER, 120, taille, Color(0, 0, 0, c.a * 0.8))
-			draw_string(police, p, it["texte"], HORIZONTAL_ALIGNMENT_CENTER, 120, taille, c)
+			var l: float = it["l"]
+			if l > 120.0:   # annonce : bandeau sombre derrière le texte
+				draw_rect(Rect2(p + Vector2(-10, -taille - 6), Vector2(l + 20, taille + 22)), Color(0, 0, 0, 0.6 * c.a))
+			draw_string(police, p + Vector2(2, 2), it["texte"], HORIZONTAL_ALIGNMENT_CENTER, l, taille, Color(0, 0, 0, c.a * 0.8))
+			draw_string(police, p, it["texte"], HORIZONTAL_ALIGNMENT_CENTER, l, taille, c)
 
 
 # =============================================================================
@@ -859,9 +867,18 @@ class OptionCarte extends Control:
 		match option["type"]:
 			"carte":
 				var d: Dictionary = ecran.defs[option["id"]]
-				RenduCarte.dessiner(self, [zone], d, 1)
-				titre = "Recruter"
-				detail = "%s\n%s" % [Cartes.NOMS_TYPES.get(d["type"], ""), Cartes.resume(d, 1)]
+				var n := int(option.get("niveau", 1))
+				if option.get("fusion", false):
+					# doublon : aperçu de la carte fusionnée, avec un halo doré
+					draw_rect(zone.grow(4), Color(1, 0.8, 0.3, 0.5 + 0.2 * sin(Time.get_ticks_msec() / 250.0)), false, 4.0)
+					RenduCarte.dessiner(self, [zone], d, n + 1)
+					titre = "Fusionner"
+					detail = "%s : niveau %d → %d\n%s" % [d["nom"], n, n + 1, Cartes.resume(d, n + 1)]
+					queue_redraw()
+				else:
+					RenduCarte.dessiner(self, [zone], d, n)
+					titre = "Recruter" if n == 1 else "Recruter (niveau %d)" % n
+					detail = "%s\n%s" % [Cartes.NOMS_TYPES.get(d["type"], ""), Cartes.resume(d, n)]
 			"amelioration":
 				var c: Dictionary = ecran.inc.plateau[option["index"]]
 				var d: Dictionary = ecran.defs[c["id"]]
