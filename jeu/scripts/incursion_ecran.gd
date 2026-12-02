@@ -23,8 +23,7 @@ var vue_centre: VueDuel
 func _ready() -> void:
 	theme = Donnees.theme_tactile()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	for d in JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes.json")):
-		defs[d["id"]] = d
+	defs = Donnees.defs_cartes()
 	var fond := ColorRect.new()
 	fond.color = Color(0.08, 0.07, 0.07)
 	fond.set_anchors_preset(Control.PRESET_FULL_RECT)

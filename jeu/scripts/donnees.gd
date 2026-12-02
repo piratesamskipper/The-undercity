@@ -7,6 +7,7 @@ const FICHIER_UNITES := "user://unites.json"
 const FICHIER_CARTES := "user://cartes.json"
 const FICHIER_ARMEES := "user://armees.json"
 const FICHIER_PARTIE := "user://partie.json"
+const FICHIER_CARTES_JCJ := "user://cartes_jcj.json"
 const SECONDES_PAR_HEURE := 60.0   # prototype : 1 heure de jeu = 1 minute réelle
 const GAIN_VICTOIRE := 1000
 const GAIN_DEFAITE := 300
@@ -42,6 +43,7 @@ var dernier_resultat := ""  # message affiché en revenant à la base
 
 # Partie (base des Hommes-rats)
 var batiments: Array = []  # définitions (res://donnees/batiments.json)
+var cartes_jcj: Array = []  # cartes du mode Incursion (modifiables dans l'éditeur)
 var partie := {}           # {or, temps, batiments: {id: niveau}, armee: [{nom, nombre}]}
 
 
@@ -65,6 +67,8 @@ func charger() -> void:
 		if not armees.has(camp):
 			armees[camp] = ARMEES_DEFAUT[camp].duplicate(true)
 	batiments = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/batiments.json"))
+	var cj = _lire(FICHIER_CARTES_JCJ, null)
+	cartes_jcj = cj if cj is Array and not cj.is_empty() else cartes_jcj_defaut()
 	var pa = _lire(FICHIER_PARTIE, {})
 	partie = pa if pa is Dictionary and pa.has("or") else nouvelle_partie()
 
@@ -346,3 +350,27 @@ func fin_bataille_campagne(combat: Combat) -> void:
 	var issue := "Victoire" if combat.vainqueur == "HR" else ("Égalité" if combat.vainqueur == "nul" else "Défaite")
 	dernier_resultat = "%s : +%d or, %d créatures perdues." % [issue, gain, pertes]
 	mode_campagne = false
+
+
+
+# --- Cartes JCJ ----------------------------------------------------------------
+
+func cartes_jcj_defaut() -> Array:
+	return JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes.json"))
+
+
+## Cartes indexées par id (format attendu par Incursion et DuelCartes).
+func defs_cartes() -> Dictionary:
+	var d := {}
+	for c in cartes_jcj:
+		d[c["id"]] = c
+	return d
+
+
+func sauver_cartes_jcj() -> void:
+	_ecrire(FICHIER_CARTES_JCJ, cartes_jcj)
+
+
+func reinitialiser_cartes_jcj() -> void:
+	cartes_jcj = cartes_jcj_defaut()
+	DirAccess.remove_absolute(FICHIER_CARTES_JCJ)

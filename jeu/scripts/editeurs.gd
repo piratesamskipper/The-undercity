@@ -46,6 +46,9 @@ func _ready() -> void:
 	var ec := EditeurCartes.new(self)
 	ec.name = "Cartes"
 	onglets.add_child(ec)
+	var ecj := EditeurCartesJCJ.new(self)
+	ecj.name = "Cartes JCJ"
+	onglets.add_child(ecj)
 	var ea := EditeurArmees.new(self)
 	ea.name = "Armées"
 	onglets.add_child(ea)
@@ -99,6 +102,247 @@ static func ligne_nombre(parent: Control, libelle: String, valeur: int, mini: in
 	for pas in pas_plus:
 		bouton(h, "+" + str(pas), func(): appliquer.call(int(champ.text) + pas), 56)
 	parent.add_child(h)
+
+
+## Ligne « libellé  [-gros] [-fin] valeur [+fin] [+gros] » pour une valeur décimale.
+static func ligne_decimal(parent: Control, libelle: String, valeur: float, mini: float, maxi: float,
+		changer: Callable, fin := 0.1, gros := 1.0) -> void:
+	var h := HBoxContainer.new()
+	var l := Label.new()
+	l.text = libelle
+	l.custom_minimum_size.x = 210
+	h.add_child(l)
+	var champ := LineEdit.new()
+	champ.text = "%.1f" % valeur
+	champ.custom_minimum_size = Vector2(90, 46)
+	champ.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	champ.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER_DECIMAL
+	var appliquer := func(v: float):
+		v = clampf(snappedf(v, 0.1), mini, maxi)
+		champ.text = "%.1f" % v
+		changer.call(v)
+	var lire := func() -> float: return float(champ.text.replace(",", "."))
+	for pas in [-gros, -fin]:
+		bouton(h, ("%.1f" % pas), func(): appliquer.call(lire.call() + pas), 56)
+	champ.text_submitted.connect(func(_t): appliquer.call(lire.call()))
+	champ.focus_exited.connect(func(): appliquer.call(lire.call()))
+	h.add_child(champ)
+	for pas in [fin, gros]:
+		bouton(h, ("+%.1f" % pas), func(): appliquer.call(lire.call() + pas), 56)
+	parent.add_child(h)
+
+
+# =============================================================================
+class EditeurCartesJCJ extends HBoxContainer:
+	const FORMES := [
+		["1", "1 case"], ["2h", "2 cases en ligne"], ["2v", "2 cases en colonne"],
+		["3h", "3 cases en ligne"], ["3v", "3 cases en colonne"],
+		["L1", "Coin ┌ (3 cases)"], ["L2", "Coin ┐ (3 cases)"], ["L3", "Coin └ (3 cases)"], ["L4", "Coin ┘ (3 cases)"],
+	]
+	const TYPES := ["troupe", "defense", "ravitaillement", "fleau", "soutien"]
+	# [clé, libellé, entier ?, max]
+	const EFFETS := [
+		["degats", "Dégâts", true, 999], ["bouclier", "Bouclier", true, 999], ["soin", "Soin", true, 999],
+		["poison", "Poison (charges)", true, 99], ["renfort", "Renfort (+dégâts voisines, passif)", true, 99],
+		["hate", "Hâte (s gagnées par les voisines)", false, 20.0], ["ralentir", "Ralentir l'ennemi (s)", false, 20.0],
+	]
+
+	var ed
+	var liste: ItemList
+	var fiche: VBoxContainer
+	var apercu: ApercuCarte
+	var choisie := 0
+
+	func _init(editeur) -> void:
+		ed = editeur
+
+	func _ready() -> void:
+		var gauche := VBoxContainer.new()
+		gauche.custom_minimum_size.x = 300
+		liste = ItemList.new()
+		liste.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		liste.item_selected.connect(func(i): choisie = i; _remplir_fiche())
+		gauche.add_child(liste)
+		var b1 := HBoxContainer.new()
+		ed.bouton(b1, "Nouvelle", _nouvelle).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ed.bouton(b1, "Dupliquer", _dupliquer).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ed.bouton(b1, "Supprimer", _supprimer).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gauche.add_child(b1)
+		var b2 := HBoxContainer.new()
+		ed.bouton(b2, "Réinitialiser", _reinitialiser).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ed.bouton(b2, "Exporter", func(): ed.exporter("Cartes JCJ", Donnees.cartes_jcj)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gauche.add_child(b2)
+		add_child(gauche)
+		var defil := ScrollContainer.new()
+		defil.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fiche = VBoxContainer.new()
+		fiche.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		defil.add_child(fiche)
+		add_child(defil)
+		apercu = ApercuCarte.new()
+		add_child(apercu)
+		_remplir_liste()
+
+	func _remplir_liste() -> void:
+		liste.clear()
+		for c in Donnees.cartes_jcj:
+			var i := liste.add_item("%s  (%s, rang %d)" % [c["nom"], c["faction"], c.get("rang", 1)])
+			liste.set_item_custom_fg_color(i, COULEURS.get(c["faction"], Color.WHITE).lightened(0.45))
+		choisie = clampi(choisie, 0, Donnees.cartes_jcj.size() - 1)
+		if not Donnees.cartes_jcj.is_empty():
+			liste.select(choisie)
+		_remplir_fiche()
+
+	func _ligne(libelle: String) -> HBoxContainer:
+		var h := HBoxContainer.new()
+		var l := Label.new()
+		l.text = libelle
+		l.custom_minimum_size.x = 210
+		h.add_child(l)
+		fiche.add_child(h)
+		return h
+
+	func _menu(h: HBoxContainer, items: Array, actuel: String, changer: Callable) -> void:
+		var o := OptionButton.new()
+		o.custom_minimum_size = Vector2(260, 46)
+		for it in items:
+			o.add_item(it[1])
+			o.set_item_metadata(o.item_count - 1, it[0])
+			if it[0] == actuel:
+				o.select(o.item_count - 1)
+		o.item_selected.connect(func(i): changer.call(o.get_item_metadata(i)))
+		h.add_child(o)
+
+	func _remplir_fiche() -> void:
+		for n in fiche.get_children():
+			n.queue_free()
+		if Donnees.cartes_jcj.is_empty():
+			apercu.carte = {}
+			apercu.queue_redraw()
+			return
+		var c: Dictionary = Donnees.cartes_jcj[choisie]
+		apercu.carte = c
+		apercu.queue_redraw()
+		# Nom
+		var nom := LineEdit.new()
+		nom.text = c["nom"]
+		nom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nom.custom_minimum_size.y = 46
+		nom.text_submitted.connect(func(t): _renommer(c, t))
+		nom.focus_exited.connect(func(): _renommer(c, nom.text))
+		_ligne("Nom").add_child(nom)
+		_menu(_ligne("Faction"), [["HR", "Hommes-rats"], ["G", "Garde"]], c["faction"],
+				func(v): c["faction"] = v; _sauver(true))
+		var types := []
+		for t in TYPES:
+			types.append([t, Cartes.NOMS_TYPES[t]])
+		_menu(_ligne("Type"), types, c["type"], func(v): c["type"] = v; _sauver(false))
+		_menu(_ligne("Forme"), FORMES, c["forme"], func(v): c["forme"] = v; _sauver(false))
+		ed.ligne_decimal(fiche, "Recharge (s, 0 = passif)", float(c["recharge"]), 0.0, 30.0,
+				func(v): c["recharge"] = v; _sauver(false), 0.5, 2.0)
+		ed.ligne_nombre(fiche, "Rang (zone d'apparition)", int(c.get("rang", 1)), 1, 3,
+				func(v): c["rang"] = v; _sauver(true), 1)
+		var titre := Label.new()
+		titre.text = "Effets (0 = aucun) — valeurs au niveau 1"
+		titre.add_theme_color_override("font_color", Color(0.95, 0.8, 0.3))
+		fiche.add_child(titre)
+		var eff: Dictionary = c["effets"]
+		for e in EFFETS:
+			var cle: String = e[0]
+			if e[2]:
+				ed.ligne_nombre(fiche, e[1], int(eff.get(cle, 0)), 0, e[3], func(v): _effet(c, cle, v), 5)
+			else:
+				ed.ligne_decimal(fiche, e[1], float(eff.get(cle, 0.0)), 0.0, e[3], func(v): _effet(c, cle, v), 0.5, 2.0)
+		var biais := CheckBox.new()
+		biais.text = "En biais : les effets sur les voisines visent les diagonales"
+		biais.button_pressed = eff.has("en_biais")
+		biais.toggled.connect(func(v): _effet(c, "en_biais", 1 if v else 0))
+		fiche.add_child(biais)
+
+	func _effet(c: Dictionary, cle: String, v) -> void:
+		if float(v) == 0.0:
+			c["effets"].erase(cle)
+		else:
+			c["effets"][cle] = v
+		_sauver(false)
+
+	func _renommer(c: Dictionary, t: String) -> void:
+		t = t.strip_edges()
+		if t != "" and t != c["nom"]:
+			c["nom"] = t
+			_sauver(true)
+
+	func _id_libre(base: String) -> String:
+		var ids := Donnees.defs_cartes()
+		var id := base
+		var n := 2
+		while ids.has(id):
+			id = "%s_%d" % [base, n]
+			n += 1
+		return id
+
+	func _nouvelle() -> void:
+		Donnees.cartes_jcj.append({"id": _id_libre("carte"), "nom": "Nouvelle carte", "faction": "HR",
+			"type": "troupe", "forme": "1", "recharge": 4.0, "rang": 1, "effets": {"degats": 8}})
+		choisie = Donnees.cartes_jcj.size() - 1
+		_sauver(true)
+
+	func _dupliquer() -> void:
+		var c: Dictionary = Donnees.cartes_jcj[choisie].duplicate(true)
+		c["id"] = _id_libre(c["id"])
+		c["nom"] = c["nom"] + " (copie)"
+		Donnees.cartes_jcj.append(c)
+		choisie = Donnees.cartes_jcj.size() - 1
+		_sauver(true)
+
+	func _supprimer() -> void:
+		if Donnees.cartes_jcj.size() <= 1:
+			return
+		var nom: String = Donnees.cartes_jcj[choisie]["nom"]
+		Donnees.cartes_jcj.remove_at(choisie)
+		ed.dire("« %s » supprimée." % nom)
+		_sauver(true)
+
+	func _reinitialiser() -> void:
+		Donnees.reinitialiser_cartes_jcj()
+		choisie = 0
+		_remplir_liste()
+		ed.dire("Cartes JCJ remises aux valeurs du jeu.")
+
+	func _sauver(rafraichir_liste: bool) -> void:
+		Donnees.sauver_cartes_jcj()
+		if rafraichir_liste:
+			_remplir_liste()
+		else:
+			apercu.queue_redraw()
+
+
+## Aperçu d'une carte posée sur une mini-grille 3x3, avec son résumé.
+class ApercuCarte extends Control:
+	const C := 56.0
+	var carte := {}
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(C * 3 + 20, 0)
+
+	func _draw() -> void:
+		var police := ThemeDB.fallback_font
+		draw_string(police, Vector2(10, 22), "Aperçu", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.7, 0.7, 0.65))
+		var o := Vector2(10, 34)
+		for y in 3:
+			for x in 3:
+				draw_rect(Rect2(o + Vector2(x, y) * C + Vector2(1, 1), Vector2.ONE * (C - 2)), Color(0.18, 0.17, 0.16))
+		if carte.is_empty():
+			return
+		var col: Color = Cartes.COULEURS_TYPES.get(carte["type"], Color.GRAY)
+		for k in Cartes.cases(carte, Vector2i.ZERO):
+			draw_rect(Rect2(o + Vector2(k) * C + Vector2(2, 2), Vector2.ONE * (C - 4)), col)
+		var y0 := o.y + C * 3 + 24
+		draw_multiline_string(police, Vector2(10, y0), "%s\n%s" % [carte["nom"], Cartes.NOMS_TYPES.get(carte["type"], "")],
+				HORIZONTAL_ALIGNMENT_LEFT, C * 3, 15, -1, Color.WHITE)
+		for niv in [1, 2, 3]:
+			draw_multiline_string(police, Vector2(10, y0 + 40 + (niv - 1) * 62), "★".repeat(niv) + "  " + Cartes.resume(carte, niv),
+					HORIZONTAL_ALIGNMENT_LEFT, C * 3, 13, -1, Color(0.9, 0.85, 0.7))
 
 
 # =============================================================================

@@ -31,7 +31,12 @@ func _init(definitions: Dictionary, camp := "HR") -> void:
 	defs = definitions
 	faction = camp
 	adverse = "G" if camp == "HR" else "HR"
-	for id in DEPART[faction]:
+	var depart: Array = DEPART[faction].filter(func(id): return defs.has(id))
+	if depart.is_empty():   # cartes de départ supprimées dans l'éditeur : prendre les premières de la faction
+		for id in defs:
+			if defs[id]["faction"] == faction and depart.size() < 3:
+				depart.append(id)
+	for id in depart:
 		var a = Cartes.place_libre(plateau, defs, id)
 		if a != null:
 			plateau.append({"id": id, "niveau": 1, "ancre": a})
@@ -68,6 +73,8 @@ func generer_options() -> void:
 	options.clear()
 	var pool := _cartes_disponibles(faction)
 	pool.shuffle()
+	if pool.is_empty():
+		options.append({"type": "butin", "n": 1, "texte": "Fouiller les décombres : +1 butin"})
 	for id in pool.slice(0, 2):
 		options.append({"type": "carte", "id": id, "texte": "Recruter : %s\n%s" % [defs[id]["nom"], Cartes.resume(defs[id], 1)]})
 	var ameliorables := []
@@ -137,6 +144,8 @@ func ranger(i: int) -> bool:
 func generer_adversaire(pve: bool) -> Array:
 	var p := []
 	var pool := _cartes_disponibles(adverse)
+	if pool.is_empty():
+		return p
 	var n := clampi(2 + (etage + 1) / 2 - (1 if pve else 0), 2, 7)
 	var niveau := clampi(1 + (etage - 1) / 3 - (1 if pve and etage > 3 else 0), 1, 3)
 	for essai in 30:
