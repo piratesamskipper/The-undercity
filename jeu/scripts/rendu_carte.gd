@@ -1,0 +1,139 @@
+class_name RenduCarte
+extends RefCounted
+## Dessin des cartes JCJ : illustration, cadre du type, bandeau du nom, icônes chiffrées,
+## barre de recharge. Utilisé par le plateau, la réserve, les événements et l'éditeur.
+
+const COULEURS_ICONES := {
+	"degats": Color(0.78, 0.2, 0.16), "bouclier": Color(0.3, 0.5, 0.85), "soin": Color(0.25, 0.65, 0.3),
+	"poison": Color(0.45, 0.6, 0.12), "renfort": Color(0.85, 0.5, 0.15), "hate": Color(0.85, 0.75, 0.2),
+	"ralentir": Color(0.3, 0.7, 0.75),
+}
+
+
+## Dessine une carte qui occupe les rectangles `cellules` (une par case).
+## `progression` : avancement de la recharge (0 à 1), -1 si on ne l'affiche pas.
+static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: int,
+		progression := -1.0, flash := 0.0, selectionnee := false) -> void:
+	var police := ThemeDB.fallback_font
+	var type_col: Color = Cartes.COULEURS_TYPES.get(def.get("type", ""), Color.GRAY)
+	var bbox: Rect2 = cellules[0]
+	for r in cellules:
+		bbox = bbox.merge(r)
+	# fond + illustration (cadrée sur le haut : têtes et bustes)
+	var tex: Texture2D = Donnees.texture(def.get("image", ""))
+	# les espaces entre deux cases voisines d'une même carte font partie de la carte
+	var morceaux: Array = cellules.duplicate()
+	for r in cellules:
+		for r2 in cellules:
+			if r2.get_center().distance_to(r.get_center() + Vector2(r.size.x + 4, 0)) < 6.0:
+				morceaux.append(Rect2(Vector2(r.end.x, r.position.y), Vector2(4, r.size.y)))
+			if r2.get_center().distance_to(r.get_center() + Vector2(0, r.size.y + 4)) < 6.0:
+				morceaux.append(Rect2(Vector2(r.position.x, r.end.y), Vector2(r.size.x, 4)))
+	for r in morceaux:
+		ci.draw_rect(r, type_col.darkened(0.55))
+	if tex != null:
+		var s := maxf(bbox.size.x / tex.get_width(), bbox.size.y / tex.get_height())
+		var src_w := bbox.size.x / s
+		var x0 := (tex.get_width() - src_w) / 2.0
+		for r in morceaux:
+			var src := Rect2(x0 + (r.position.x - bbox.position.x) / s, (r.position.y - bbox.position.y) / s,
+				r.size.x / s, r.size.y / s)
+			ci.draw_texture_rect_region(tex, r, src)
+	# assombrir le bas pour lire les chiffres
+	for r in morceaux:
+		ci.draw_rect(Rect2(r.position + Vector2(0, r.size.y * 0.55), Vector2(r.size.x, r.size.y * 0.45)), Color(0, 0, 0, 0.45))
+	if flash > 0.0:
+		for r in morceaux:
+			ci.draw_rect(r, Color(1, 0.95, 0.8, clampf(flash * 2.2, 0.0, 0.6)))
+	var bord := Color(1, 1, 1) if selectionnee else type_col.lightened(0.25)
+	var ep := 4.0 if selectionnee else 3.0
+	# cadre : on ne trace que les bords extérieurs de la forme
+	for r in cellules:
+		var dirs := {"h": Vector2(0, -1), "b": Vector2(0, 1), "g": Vector2(-1, 0), "d": Vector2(1, 0)}
+		for k in dirs:
+			var d: Vector2 = dirs[k]
+			var attendu: Vector2 = r.get_center() + d * (r.size + Vector2(4, 4))
+			var voisin := false
+			for r2 in cellules:
+				if r2.get_center().distance_to(attendu) < 6.0:
+					voisin = true
+			if voisin:
+				continue
+			match k:
+				"h": ci.draw_line(r.position, r.position + Vector2(r.size.x, 0), bord, ep)
+				"b": ci.draw_line(r.position + Vector2(0, r.size.y), r.end, bord, ep)
+				"g": ci.draw_line(r.position, r.position + Vector2(0, r.size.y), bord, ep)
+				"d": ci.draw_line(r.position + Vector2(r.size.x, 0), r.end, bord, ep)
+	# bandeau du nom (sur la première rangée)
+	var r0: Rect2 = cellules[0]
+	var larg := 0.0
+	for r in cellules:
+		if absf(r.position.y - r0.position.y) < 2:
+			larg = maxf(larg, r.end.x - r0.position.x)
+	ci.draw_rect(Rect2(r0.position, Vector2(larg, 20)), Color(0, 0, 0, 0.65))
+	ci.draw_string(police, r0.position + Vector2(5, 15), def.get("nom", ""), HORIZONTAL_ALIGNMENT_LEFT, larg - 38, 13,
+			Color.WHITE)
+	ci.draw_string(police, r0.position + Vector2(larg - 36, 15), "★".repeat(niveau), HORIZONTAL_ALIGNMENT_RIGHT, 32, 12,
+			Color(0.95, 0.8, 0.3))
+	# icônes chiffrées, en bas de la première case
+	var m := Cartes.multiplicateur(niveau)
+	var eff: Dictionary = def.get("effets", {})
+	var x := r0.position.x + 13
+	var y := r0.position.y + r0.size.y - (24 if progression >= 0 else 14)
+	for cle in ["degats", "bouclier", "soin", "poison", "renfort", "hate", "ralentir"]:
+		if not eff.has(cle):
+			continue
+		var v: float = float(eff[cle]) * m
+		var txt := ("%.1f" % v) if cle in ["hate", "ralentir"] else str(roundi(v))
+		icone(ci, Vector2(x, y), cle, 10.0)
+		ci.draw_string(police, Vector2(x + 12, y + 6), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+		x += 26 + police.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		if x > r0.position.x + larg - 20:
+			x = r0.position.x + 13
+			y -= 24
+	if eff.has("en_biais"):
+		ci.draw_string(police, r0.position + Vector2(5, 34), "en biais", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.95, 0.8, 0.3))
+	# recharge
+	var rech := float(def.get("recharge", 0.0))
+	if progression >= 0.0:
+		var barre := Rect2(r0.position + Vector2(4, r0.size.y - 9), Vector2(larg - 8, 6))
+		if rech > 0.0:
+			ci.draw_rect(barre, Color(0, 0, 0, 0.7))
+			ci.draw_rect(Rect2(barre.position, Vector2(barre.size.x * clampf(progression, 0, 1), barre.size.y)),
+					Color(1, 0.85, 0.35))
+		else:
+			ci.draw_string(police, barre.position + Vector2(0, 4), "PASSIF", HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
+					Color(0.9, 0.8, 0.6))
+	elif rech > 0.0:
+		ci.draw_string(police, r0.position + Vector2(larg - 40, r0.size.y - 4), "%.1fs" % rech, HORIZONTAL_ALIGNMENT_RIGHT,
+				36, 11, Color(0.85, 0.85, 0.8))
+
+
+## Petite icône ronde pour un effet (dessinée, sans police spéciale).
+static func icone(ci: CanvasItem, c: Vector2, cle: String, r: float) -> void:
+	var col: Color = COULEURS_ICONES.get(cle, Color.GRAY)
+	ci.draw_circle(c, r, col)
+	ci.draw_arc(c, r, 0, TAU, 16, Color(0, 0, 0, 0.6), 1.5)
+	var b := Color(1, 1, 1, 0.95)
+	match cle:
+		"degats":   # épée
+			ci.draw_line(c + Vector2(-5, 5), c + Vector2(5, -5), b, 2.0)
+			ci.draw_line(c + Vector2(-5, 1), c + Vector2(-1, 5), b, 2.0)
+		"bouclier":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-5, -5), c + Vector2(5, -5), c + Vector2(5, 0),
+				c + Vector2(0, 6), c + Vector2(-5, 0)]), b)
+		"soin":
+			ci.draw_rect(Rect2(c + Vector2(-1.5, -5), Vector2(3, 10)), b)
+			ci.draw_rect(Rect2(c + Vector2(-5, -1.5), Vector2(10, 3)), b)
+		"poison":   # goutte
+			ci.draw_circle(c + Vector2(0, 2), 3.5, b)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-3.4, 1), c + Vector2(0, -6), c + Vector2(3.4, 1)]), b)
+		"renfort":   # flèche vers le haut
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -6), c + Vector2(5, 0), c + Vector2(-5, 0)]), b)
+			ci.draw_rect(Rect2(c + Vector2(-1.5, 0), Vector2(3, 5)), b)
+		"hate":   # double chevron
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-5, -4), c + Vector2(-1, 0), c + Vector2(-5, 4)]), b, 2.0)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(0, -4), c + Vector2(4, 0), c + Vector2(0, 4)]), b, 2.0)
+		"ralentir":   # sablier
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-4, -5), c + Vector2(4, -5), c + Vector2(0, 0)]), b)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-4, 5), c + Vector2(4, 5), c + Vector2(0, 0)]), b)

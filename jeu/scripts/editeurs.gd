@@ -238,6 +238,25 @@ class EditeurCartesJCJ extends HBoxContainer:
 			types.append([t, Cartes.NOMS_TYPES[t]])
 		_menu(_ligne("Type"), types, c["type"], func(v): c["type"] = v; _sauver(false))
 		_menu(_ligne("Forme"), FORMES, c["forme"], func(v): c["forme"] = v; _sauver(false))
+		# Illustration
+		var hi := _ligne("Illustration")
+		var choix_img := OptionButton.new()
+		choix_img.custom_minimum_size = Vector2(200, 46)
+		choix_img.add_item("Aucune")
+		for chemin in Donnees.images_disponibles():
+			choix_img.add_item(chemin)
+			if chemin == c.get("image", ""):
+				choix_img.select(choix_img.item_count - 1)
+		choix_img.item_selected.connect(func(i):
+			c["image"] = "" if i == 0 else choix_img.get_item_text(i)
+			_sauver(false))
+		var defiler := func(sens: int):
+			var i := clampi(choix_img.selected + sens, 0, choix_img.item_count - 1)
+			choix_img.select(i)
+			choix_img.item_selected.emit(i)
+		ed.bouton(hi, "◀", func(): defiler.call(-1), 50)
+		hi.add_child(choix_img)
+		ed.bouton(hi, "▶", func(): defiler.call(1), 50)
 		ed.ligne_decimal(fiche, "Recharge (s, 0 = passif)", float(c["recharge"]), 0.0, 30.0,
 				func(v): c["recharge"] = v; _sauver(false), 0.5, 2.0)
 		ed.ligne_nombre(fiche, "Rang (zone d'apparition)", int(c.get("rang", 1)), 1, 3,
@@ -334,9 +353,10 @@ class ApercuCarte extends Control:
 				draw_rect(Rect2(o + Vector2(x, y) * C + Vector2(1, 1), Vector2.ONE * (C - 2)), Color(0.18, 0.17, 0.16))
 		if carte.is_empty():
 			return
-		var col: Color = Cartes.COULEURS_TYPES.get(carte["type"], Color.GRAY)
+		var cellules := []
 		for k in Cartes.cases(carte, Vector2i.ZERO):
-			draw_rect(Rect2(o + Vector2(k) * C + Vector2(2, 2), Vector2.ONE * (C - 4)), col)
+			cellules.append(Rect2(o + Vector2(k) * C + Vector2(2, 2), Vector2.ONE * (C - 4)))
+		RenduCarte.dessiner(self, cellules, carte, 1)
 		var y0 := o.y + C * 3 + 24
 		draw_multiline_string(police, Vector2(10, y0), "%s\n%s" % [carte["nom"], Cartes.NOMS_TYPES.get(carte["type"], "")],
 				HORIZONTAL_ALIGNMENT_LEFT, C * 3, 15, -1, Color.WHITE)

@@ -78,8 +78,11 @@ func _pas() -> void:
 	_seconde_poison += PAS
 	if _seconde_poison >= 1.0:
 		_seconde_poison -= 1.0
-		for c in camps:
-			c["pv"] -= c["poison"]
+		for k in 2:
+			if camps[k]["poison"] > 0:
+				camps[k]["pv"] -= camps[k]["poison"]
+				evenements.append({"temps": temps, "camp": 1 - k, "carte": -1, "texte": "",
+					"type": "tic_poison", "valeur": camps[k]["poison"]})
 	# éboulement
 	if temps >= DEBUT_EBOULEMENT:
 		_seconde_eboul += PAS
@@ -88,7 +91,8 @@ func _pas() -> void:
 			var deg := 2.0 * ceilf(temps - DEBUT_EBOULEMENT)
 			for c in camps:
 				c["pv"] -= deg
-			evenements.append({"temps": temps, "camp": -1, "carte": -1, "texte": "Éboulement : %d dégâts" % deg})
+			evenements.append({"temps": temps, "camp": -1, "carte": -1, "texte": "Éboulement : %d dégâts" % deg,
+				"type": "eboulement", "valeur": deg})
 	_verifier_fin()
 
 
@@ -104,22 +108,22 @@ func _declencher(k: int, i: int) -> void:
 		var absorbe := minf(lui["bouclier"], d)
 		lui["bouclier"] -= absorbe
 		lui["pv"] -= d - absorbe
-		_log(k, i, "%s : %d dégâts" % [nom, d])
+		_log(k, i, "%s : %d dégâts" % [nom, d], "degats", d)
 	if e.has("bouclier"):
 		moi["bouclier"] += e["bouclier"]
-		_log(k, i, "%s : +%d bouclier" % [nom, e["bouclier"]])
+		_log(k, i, "%s : +%d bouclier" % [nom, e["bouclier"]], "bouclier", e["bouclier"])
 	if e.has("soin"):
 		moi["pv"] = minf(moi["pv_max"], moi["pv"] + e["soin"])
-		_log(k, i, "%s : +%d PV" % [nom, e["soin"]])
+		_log(k, i, "%s : +%d PV" % [nom, e["soin"]], "soin", e["soin"])
 	if e.has("poison"):
 		lui["poison"] += e["poison"]
-		_log(k, i, "%s : +%d poison" % [nom, e["poison"]])
+		_log(k, i, "%s : +%d poison" % [nom, e["poison"]], "poison", e["poison"])
 	if e.has("hate") and carte["recharge"] > 0.0:
 		for v in Cartes.voisines(moi["plateau"], defs, i, e.has("en_biais")):
 			var cv: Dictionary = moi["cartes"][v]
 			if cv["recharge"] > 0.0:
 				cv["temps"] = minf(cv["recharge"] - 0.01, cv["temps"] + e["hate"])
-		_log(k, i, "%s : hâte" % nom)
+		_log(k, i, "%s : hâte" % nom, "hate", 0)
 	if e.has("ralentir"):
 		# retarde la carte adverse la plus proche de se déclencher
 		var cible := -1
@@ -131,11 +135,11 @@ func _declencher(k: int, i: int) -> void:
 				cible = j
 		if cible >= 0:
 			lui["cartes"][cible]["temps"] = maxf(0.0, lui["cartes"][cible]["temps"] - e["ralentir"])
-		_log(k, i, "%s : ralentit l'ennemi" % nom)
+		_log(k, i, "%s : ralentit l'ennemi" % nom, "ralentir", 0)
 
 
-func _log(k: int, i: int, t: String) -> void:
-	evenements.append({"temps": temps, "camp": k, "carte": i, "texte": t})
+func _log(k: int, i: int, t: String, type := "", valeur := 0.0) -> void:
+	evenements.append({"temps": temps, "camp": k, "carte": i, "texte": t, "type": type, "valeur": valeur})
 
 
 func _verifier_fin() -> void:
