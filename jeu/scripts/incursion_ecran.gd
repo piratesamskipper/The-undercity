@@ -570,7 +570,7 @@ class VuePlateau extends Control:
 	func _init(e, k: int) -> void:
 		ecran = e
 		camp = k
-		custom_minimum_size = Vector2(CASE * 3 + 4, CASE * 3 + 140)
+		custom_minimum_size = Vector2(CASE * 3 + 4, CASE * 3 + 180)
 		size = custom_minimum_size
 
 	func secouer(d: float) -> void:
@@ -594,9 +594,9 @@ class VuePlateau extends Control:
 		var o := Vector2.ZERO
 		if secousse > 0.0:
 			o = Vector2(randf_range(-6, 6), randf_range(-4, 4)) * (secousse / 0.35)
-		# cadre du plateau
-		draw_rect(Rect2(o - Vector2(8, 8), Vector2(CASE * 3 + 16, CASE * 3 + 16)), Color(0, 0, 0, 0.55))
-		draw_rect(Rect2(o - Vector2(8, 8), Vector2(CASE * 3 + 16, CASE * 3 + 16)), Color(0.45, 0.38, 0.28, 0.8), false, 2.0)
+		# cadre en bois de récupération
+		draw_rect(Rect2(o, Vector2(CASE * 3, CASE * 3)), Color(0.05, 0.04, 0.03, 0.85))
+		CadreBois.dessiner(self, Rect2(o, Vector2(CASE * 3, CASE * 3)), 11 + camp * 7)
 		for y in 3:
 			for x in 3:
 				var r := Rect2(o + Vector2(x, y) * CASE + Vector2(2, 2), Vector2.ONE * (CASE - 4))
@@ -621,9 +621,10 @@ class VuePlateau extends Control:
 			RenduCarte.dessiner(self, cellules, d, int(c["niveau"]), prog, flash, sel)
 		# réserve (joueur, hors combat)
 		if camp == 0 and ecran.duel == null:
-			var y0 := CASE * 3 + 16
-			draw_string(police, Vector2(0, y0 + 14), "Réserve (%d / %d)" % [ecran.inc.reserve.size(), Incursion.RESERVE_MAX],
+			var y0 := CASE * 3 + 46
+			draw_string(police, Vector2(0, y0 + 2), "Réserve (%d / %d)" % [ecran.inc.reserve.size(), Incursion.RESERVE_MAX],
 					HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.8, 0.75, 0.65))
+			CadreBois.dessiner(self, Rect2(Vector2(0, y0 + 24), Vector2(86 * Incursion.RESERVE_MAX - 4, 96)), 31, 12.0)
 			for r in Incursion.RESERVE_MAX:
 				var rect := Rect2(Vector2(r * 86, y0 + 24), Vector2(82, 96))
 				draw_rect(rect, Color(0.12, 0.11, 0.1, 0.85))
@@ -639,7 +640,7 @@ class VuePlateau extends Control:
 		var p: Vector2 = event.position
 		if p.y < CASE * 3:
 			ecran.toucher_case(Vector2i(floori(p.x / CASE), floori(p.y / CASE)))
-		elif p.y > CASE * 3 + 40:
+		elif p.y > CASE * 3 + 70:
 			ecran.toucher_reserve(floori(p.x / 86))
 		accept_event()
 
