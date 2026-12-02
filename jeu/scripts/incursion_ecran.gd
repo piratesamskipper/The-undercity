@@ -180,6 +180,10 @@ func _animer_evenements() -> void:
 			"poison":
 				Sons.jouer("poison", -4.0)
 				_flotter(1 - k, "☠%d" % v, Color(0.65, 0.85, 0.2), 24)
+			"elan":
+				_flotter_carte(k, int(e["carte"]), "+%d" % v, Color(1, 0.7, 0.25), 22)
+			"charge":
+				_flotter_carte(k, int(e["carte"]), "charge", Color(1, 0.9, 0.4), 18)
 			"eboulement":
 				Sons.jouer("eboulement")
 				for c in 2:
@@ -195,6 +199,18 @@ func _flotter(k: int, texte: String, couleur: Color, taille: int) -> void:
 	var v := _vue(k)
 	var p := v.position + v.size / 2.0 + Vector2(randf_range(-0.3, 0.3), randf_range(-0.25, 0.25)) * v.size.x - Vector2(60, 0)
 	effets.ajouter(p, texte, couleur, taille)
+
+
+## Texte flottant au-dessus d'une carte précise d'un plateau.
+func _flotter_carte(k: int, i: int, texte: String, couleur: Color, taille: int) -> void:
+	var v := _vue(k)
+	var c: Dictionary = duel.camps[k]["plateau"][i]
+	var c_t := v.size.x / 3.0
+	var a: Vector2i = c["ancre"]
+	for cel in Cartes.cases(defs[c["id"]], a):
+		a = cel
+		break
+	effets.ajouter(v.position + (Vector2(a) + Vector2(0.5, 0.45)) * c_t - Vector2(60, 0), texte, couleur, taille)
 
 
 func rafraichir() -> void:
@@ -310,9 +326,10 @@ func _remplir_panneau() -> void:
 				var d: Dictionary = defs[c["id"]]
 				var h := HBoxContainer.new()
 				h.add_theme_constant_override("separation", 16)
-				h.add_child(GrandeCarte.new(d, int(c["niveau"])))
-				var l := _texte("%s\n%s — niveau %d\n\n%s" % [d["nom"], Cartes.NOMS_TYPES[d["type"]], c["niveau"],
-					Cartes.resume(d, c["niveau"])], Color.WHITE, h)
+				h.add_child(GrandeCarte.new(d, int(c["niveau"]), Cartes.valeurs(d, c)))
+				var croiss := "\nCroissance acquise : +%d" % c["bonus"] if int(c.get("bonus", 0)) > 0 else ""
+				var l := _texte("%s\n%s — niveau %d\n%s\n\n%s%s" % [d["nom"], Cartes.NOMS_TYPES[d["type"]], c["niveau"],
+					Cartes.texte_familles(d), Cartes.resume(d, c["niveau"]), croiss], Color.WHITE, h)
 				l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				panneau.add_child(h)
 		"palier":
@@ -710,16 +727,18 @@ class VuePlateau extends Control:
 			var d: Dictionary = defs[c["id"]]
 			var prog := -1.0
 			var flash := 0.0
+			var valeurs := Cartes.valeurs(d, c)
 			if ecran.duel != null and role != "reserve":
 				var etat: Dictionary = ecran.duel.camps[_camp()]["cartes"][i]
 				prog = etat["temps"] / etat["recharge"] if etat["recharge"] > 0.0 else 0.0
 				flash = etat["flash"]
+				valeurs = etat["effets"]
 			var bond := Vector2(sens * 18.0 * (flash / 0.3), 0)
 			var cellules := []
 			for k in Cartes.cases(d, c["ancre"]):
 				cellules.append(Rect2(o + bond + Vector2(k) * c_t + Vector2(2, 2), Vector2.ONE * (c_t - 4)))
 			var sel: bool = role != "adverse" and ecran.selection.get("grille", "") == grille and ecran.selection.get("i", -1) == i
-			RenduCarte.dessiner(self, cellules, d, int(c["niveau"]), prog, flash, sel)
+			RenduCarte.dessiner(self, cellules, d, int(c["niveau"]), prog, flash, sel, valeurs)
 		if role == "reserve":
 			draw_string(police, Vector2(0, -CADRE - 14), "Réserve", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.95, 0.85, 0.6))
 		else:
@@ -871,7 +890,9 @@ class OptionCarte extends Control:
 				if option.get("fusion", false):
 					# doublon : aperçu de la carte fusionnée, avec un halo doré
 					draw_rect(zone.grow(4), Color(1, 0.8, 0.3, 0.5 + 0.2 * sin(Time.get_ticks_msec() / 250.0)), false, 4.0)
-					RenduCarte.dessiner(self, [zone], d, n + 1)
+					var ex: Dictionary = ecran.inc.exemplaire(option["id"], n)
+					var futur := {"niveau": n + 1, "bonus": ex["carte"].get("bonus", 0) if not ex.is_empty() else 0}
+					RenduCarte.dessiner(self, [zone], d, n + 1, -1.0, 0.0, false, Cartes.valeurs(d, futur))
 					titre = "Fusionner"
 					detail = "%s : niveau %d → %d\n%s" % [d["nom"], n, n + 1, Cartes.resume(d, n + 1)]
 					queue_redraw()
@@ -882,7 +903,9 @@ class OptionCarte extends Control:
 			"amelioration":
 				var c: Dictionary = ecran.inc.plateau[option["index"]]
 				var d: Dictionary = ecran.defs[c["id"]]
-				RenduCarte.dessiner(self, [zone], d, int(c["niveau"]) + 1)
+				var futur := c.duplicate()
+				futur["niveau"] = int(c["niveau"]) + 1
+				RenduCarte.dessiner(self, [zone], d, int(c["niveau"]) + 1, -1.0, 0.0, false, Cartes.valeurs(d, futur))
 				titre = "Améliorer"
 				detail = "%s\nniveau %d → %d" % [d["nom"], c["niveau"], c["niveau"] + 1]
 			"effectif":
@@ -916,11 +939,13 @@ class OptionCarte extends Control:
 class GrandeCarte extends Control:
 	var def: Dictionary
 	var niveau := 1
+	var valeurs := {}
 
-	func _init(d: Dictionary, n: int) -> void:
+	func _init(d: Dictionary, n: int, v := {}) -> void:
 		def = d
 		niveau = n
+		valeurs = v
 		custom_minimum_size = Vector2(200, 250)
 
 	func _draw() -> void:
-		RenduCarte.dessiner(self, [Rect2(Vector2.ZERO, size)], def, niveau)
+		RenduCarte.dessiner(self, [Rect2(Vector2.ZERO, size)], def, niveau, -1.0, 0.0, false, valeurs)

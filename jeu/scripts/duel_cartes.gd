@@ -31,18 +31,26 @@ func _preparer(plateau: Array, pv: int) -> Dictionary:
 	for i in plateau.size():
 		var c: Dictionary = plateau[i]
 		var d: Dictionary = defs[c["id"]]
-		var m := Cartes.multiplicateur(int(c["niveau"]))
-		var eff := {}
-		for k in d["effets"]:
-			eff[k] = float(d["effets"][k]) * (1.0 if k == "en_biais" else m)
-		cartes.append({"id": c["id"], "recharge": float(d["recharge"]), "temps": 0.0, "effets": eff, "flash": 0.0})
+		var eff := Cartes.valeurs(d, c)
+		cartes.append({"id": c["id"], "recharge": float(d["recharge"]), "temps": 0.0, "effets": eff, "flash": 0.0,
+			"familles": Cartes.familles(d), "famille": Cartes.famille(d)})
 	return {"plateau": plateau, "cartes": cartes, "pv": float(pv), "pv_max": float(pv),
 		"bouclier": 0.0, "poison": 0.0}
 
 
 ## Renforts passifs : +dégâts aux voisines (côtés, ou diagonales si en biais).
+## Meute : +valeur principale par autre carte de sa famille sur le plateau.
 func _appliquer_passifs(k: int) -> void:
 	var c: Dictionary = camps[k]
+	for i in c["cartes"].size():
+		var ci: Dictionary = c["cartes"][i]
+		var p := Cartes.principale(ci["effets"])
+		if ci["effets"].has("meute") and p != "":
+			var n := 0
+			for j in c["cartes"].size():
+				if j != i and ci["famille"] in c["cartes"][j]["familles"]:
+					n += 1
+			ci["effets"][p] += ci["effets"]["meute"] * n
 	for i in c["cartes"].size():
 		var e: Dictionary = c["cartes"][i]["effets"]
 		if e.has("renfort") and float(c["cartes"][i]["recharge"]) == 0.0:
@@ -136,6 +144,26 @@ func _declencher(k: int, i: int) -> void:
 		if cible >= 0:
 			lui["cartes"][cible]["temps"] = maxf(0.0, lui["cartes"][cible]["temps"] - e["ralentir"])
 		_log(k, i, "%s : ralentit l'ennemi" % nom, "ralentir", 0)
+	_reactions(k, i)
+
+
+## Effets déclenchés par l'action de la carte i : élan des cartes de sa famille, charge.
+func _reactions(k: int, i: int) -> void:
+	var moi: Dictionary = camps[k]
+	var carte: Dictionary = moi["cartes"][i]
+	for j in moi["cartes"].size():
+		if j == i:
+			continue
+		var cj: Dictionary = moi["cartes"][j]
+		if cj["effets"].has("elan") and cj["famille"] in carte["familles"]:
+			var p := Cartes.principale(cj["effets"])
+			if p != "":
+				cj["effets"][p] += cj["effets"]["elan"]
+				_log(k, j, "", "elan", cj["effets"]["elan"])
+		if carte["effets"].has("charge") and carte["famille"] in cj["familles"] and cj["recharge"] > 0.0:
+			cj["temps"] = minf(cj["recharge"] - 0.01, cj["temps"] + carte["effets"]["charge"])
+	if carte["effets"].has("charge"):
+		_log(k, i, "%s : charge" % defs[carte["id"]]["nom"], "charge", 0)
 
 
 func _log(k: int, i: int, t: String, type := "", valeur := 0.0) -> void:

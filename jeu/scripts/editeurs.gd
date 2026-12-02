@@ -145,6 +145,10 @@ class EditeurCartesJCJ extends HBoxContainer:
 		["degats", "Dégâts", true, 999], ["bouclier", "Bouclier", true, 999], ["soin", "Soin", true, 999],
 		["poison", "Poison (charges)", true, 99], ["renfort", "Renfort (+dégâts voisines, passif)", true, 99],
 		["hate", "Hâte (s gagnées par les voisines)", false, 20.0], ["ralentir", "Ralentir l'ennemi (s)", false, 20.0],
+		["meute", "Meute (+ par autre carte de sa famille)", true, 99],
+		["elan", "Élan (+ à chaque action de sa famille, en combat)", true, 99],
+		["croissance", "Croissance (+ pour toujours par recrue de sa famille)", true, 99],
+		["charge", "Charge (s données aux cartes de sa famille)", false, 20.0],
 	]
 
 	var ed
@@ -238,6 +242,14 @@ class EditeurCartesJCJ extends HBoxContainer:
 			types.append([t, Cartes.NOMS_TYPES[t]])
 		_menu(_ligne("Type"), types, c["type"], func(v): c["type"] = v; _sauver(false))
 		_menu(_ligne("Forme"), FORMES, c["forme"], func(v): c["forme"] = v; _sauver(false))
+		var fams := [["", "Aucune"]]
+		for f in Cartes.FAMILLES:
+			fams.append([f, Cartes.FAMILLES[f]])
+		var actuelles: Array = c.get("familles", [])
+		for rang in 2:
+			var r := rang
+			_menu(_ligne("Famille principale" if rang == 0 else "Famille secondaire"), fams,
+					actuelles[rang] if actuelles.size() > rang else "", func(v): _famille(c, r, v))
 		# Illustration
 		var hi := _ligne("Illustration")
 		var choix_img := OptionButton.new()
@@ -283,6 +295,15 @@ class EditeurCartesJCJ extends HBoxContainer:
 			c["effets"].erase(cle)
 		else:
 			c["effets"][cle] = v
+		_sauver(false)
+
+	## Familles : [principale, secondaire] ; la principale est celle que visent meute, élan, croissance, charge.
+	func _famille(c: Dictionary, rang: int, v: String) -> void:
+		var f: Array = c.get("familles", []).duplicate()
+		while f.size() < 2:
+			f.append("")
+		f[rang] = v
+		c["familles"] = f.filter(func(x): return x != "")
 		_sauver(false)
 
 	func _renommer(c: Dictionary, t: String) -> void:

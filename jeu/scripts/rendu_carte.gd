@@ -13,7 +13,7 @@ const COULEURS_ICONES := {
 ## Dessine une carte qui occupe les rectangles `cellules` (une par case).
 ## `progression` : avancement de la recharge (0 à 1), -1 si on ne l'affiche pas.
 static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: int,
-		progression := -1.0, flash := 0.0, selectionnee := false) -> void:
+		progression := -1.0, flash := 0.0, selectionnee := false, valeurs := {}) -> void:
 	var police := ThemeDB.fallback_font
 	var type_col: Color = Cartes.COULEURS_TYPES.get(def.get("type", ""), Color.GRAY)
 	var bbox: Rect2 = cellules[0]
@@ -76,8 +76,9 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 	ci.draw_string(police, r0.position + Vector2(larg - 36, 15), "★".repeat(niveau), HORIZONTAL_ALIGNMENT_RIGHT, 32, 12,
 			Color(0.95, 0.8, 0.3))
 	# icônes chiffrées, en bas de la première case
-	var m := Cartes.multiplicateur(niveau)
-	var eff: Dictionary = def.get("effets", {})
+	# valeurs : effets déjà calculés (niveau, croissance, élan en combat) ; sinon ceux de la définition
+	var m := 1.0 if not valeurs.is_empty() else Cartes.multiplicateur(niveau)
+	var eff: Dictionary = valeurs if not valeurs.is_empty() else def.get("effets", {})
 	var x := r0.position.x + 13
 	var y := r0.position.y + r0.size.y - (24 if progression >= 0 else 14)
 	for cle in ["degats", "bouclier", "soin", "poison", "renfort", "hate", "ralentir"]:
@@ -91,8 +92,21 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 		if x > r0.position.x + larg - 20:
 			x = r0.position.x + 13
 			y -= 24
+	var y_mot := 34.0
+	var assez_grande := r0.size.y >= 110.0   # sur les toutes petites cartes, pas de place pour les mots-clés
+	if assez_grande and not Cartes.familles(def).is_empty():
+		ci.draw_string(police, r0.position + Vector2(5, y_mot), Cartes.texte_familles(def), HORIZONTAL_ALIGNMENT_LEFT,
+				larg - 10, 11, Color(0.8, 0.9, 1.0))
+		y_mot += 14
+	var mots := []
+	for cle in ["meute", "elan", "croissance", "charge"]:
+		if eff.has(cle):
+			mots.append({"meute": "meute", "elan": "élan", "croissance": "croissance", "charge": "charge"}[cle])
 	if eff.has("en_biais"):
-		ci.draw_string(police, r0.position + Vector2(5, 34), "en biais", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.95, 0.8, 0.3))
+		mots.append("en biais")
+	if assez_grande and not mots.is_empty():
+		ci.draw_string(police, r0.position + Vector2(5, y_mot), ", ".join(mots), HORIZONTAL_ALIGNMENT_LEFT, larg - 10, 11,
+				Color(0.95, 0.8, 0.3))
 	# recharge
 	var rech := float(def.get("recharge", 0.0))
 	if progression >= 0.0:

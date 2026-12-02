@@ -69,6 +69,7 @@ func charger() -> void:
 	batiments = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/batiments.json"))
 	var cj = _lire(FICHIER_CARTES_JCJ, null)
 	cartes_jcj = cj if cj is Array and not cj.is_empty() else cartes_jcj_defaut()
+	_completer_cartes_jcj()
 	var pa = _lire(FICHIER_PARTIE, {})
 	partie = pa if pa is Dictionary and pa.has("or") else nouvelle_partie()
 
@@ -359,6 +360,27 @@ func fin_bataille_campagne(combat: Combat) -> void:
 
 func cartes_jcj_defaut() -> Array:
 	return JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes.json"))
+
+
+## Cartes enregistrées avant l'ajout des familles : on reprend les familles (et nouveaux effets)
+## des cartes par défaut de même id, et on ajoute les nouvelles cartes par défaut absentes.
+func _completer_cartes_jcj() -> void:
+	var defaut := cartes_jcj_defaut()
+	var anciennes: bool = not cartes_jcj.is_empty() and not cartes_jcj[0].has("familles")
+	var ids := {}
+	for c in cartes_jcj:
+		ids[c["id"]] = c
+	for d in defaut:
+		if not ids.has(d["id"]):
+			if anciennes:
+				cartes_jcj.append(d)
+			continue
+		var c: Dictionary = ids[d["id"]]
+		if not c.has("familles"):
+			c["familles"] = d.get("familles", [])
+			for k in ["meute", "elan", "croissance", "charge"]:
+				if d["effets"].has(k) and not c["effets"].has(k):
+					c["effets"][k] = d["effets"][k]
 
 
 ## Cartes indexées par id (format attendu par Incursion et DuelCartes).

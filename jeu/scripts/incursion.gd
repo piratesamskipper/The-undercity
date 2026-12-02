@@ -133,17 +133,36 @@ func recruter(id: String, niveau := 1) -> bool:
 	var ex := exemplaire(id, niveau)
 	if not ex.is_empty():
 		ex["carte"]["niveau"] = niveau + 1
+		_croissance(id, ex["carte"])
 		annonce = "Fusion ! %s niv. %d" % [defs[id]["nom"], niveau + 1]
 		return true
 	var a = Cartes.place_libre(plateau, defs, id)
 	if a != null:
-		plateau.append({"id": id, "niveau": niveau, "ancre": a})
+		var nouvelle := {"id": id, "niveau": niveau, "ancre": a}
+		plateau.append(nouvelle)
+		_croissance(id, nouvelle)
 		return true
 	var ar = Cartes.place_libre(reserve, defs, id)
 	if ar != null:
-		reserve.append({"id": id, "niveau": niveau, "ancre": ar})
+		var nouvelle := {"id": id, "niveau": niveau, "ancre": ar}
+		reserve.append(nouvelle)
+		_croissance(id, nouvelle)
 		return true
 	return false
+
+
+## Croissance : chaque carte possédée qui a « croissance » gagne pour toujours de sa valeur
+## principale quand on recrute une autre carte de sa famille.
+func _croissance(id: String, recrue: Dictionary) -> void:
+	var fams := Cartes.familles(defs[id])
+	for p in possedees():
+		var c: Dictionary = p["carte"]
+		if is_same(c, recrue):
+			continue
+		var d: Dictionary = defs[c["id"]]
+		if d["effets"].has("croissance") and Cartes.famille(d) in fams:
+			var gain := roundi(float(d["effets"]["croissance"]) * Cartes.multiplicateur(int(c["niveau"])))
+			c["bonus"] = int(c.get("bonus", 0)) + gain
 
 
 func choisir_option(i: int) -> void:
@@ -175,6 +194,7 @@ func deplacer_carte(source: String, i: int, dest: String, ancre: Vector2i) -> bo
 		var t: Dictionary = dst[cible]
 		if t["id"] == c["id"] and t["niveau"] == c["niveau"] and int(c["niveau"]) < NIVEAU_MAX:
 			t["niveau"] = int(t["niveau"]) + 1
+			t["bonus"] = int(t.get("bonus", 0)) + int(c.get("bonus", 0))
 			src.remove_at(i)
 			annonce = "Fusion ! %s niv. %d" % [defs[c["id"]]["nom"], t["niveau"]]
 			return true
@@ -185,7 +205,9 @@ func deplacer_carte(source: String, i: int, dest: String, ancre: Vector2i) -> bo
 		c["ancre"] = ancre
 	else:
 		src.remove_at(i)
-		dst.append({"id": c["id"], "niveau": c["niveau"], "ancre": ancre})
+		var copie := c.duplicate()
+		copie["ancre"] = ancre
+		dst.append(copie)
 	return true
 
 

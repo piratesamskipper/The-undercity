@@ -30,6 +30,52 @@ const COULEURS_TYPES := {
 }
 
 
+## Familles (mots-clés) : les effets déclenchés visent la famille principale d'une carte (la première).
+const FAMILLES := {
+	"vermine": "Vermine", "peste": "Peste", "mutation": "Mutation", "bricabrac": "Bric-à-brac",
+	"milice": "Milice", "tireurs": "Tireurs", "rempart": "Rempart", "ordre": "Ordre",
+}
+## Ordre de priorité pour la valeur principale d'une carte (celle que renforcent meute, élan, croissance).
+const PRINCIPALES := ["degats", "bouclier", "soin", "poison"]
+
+
+static func familles(def: Dictionary) -> Array:
+	return def.get("familles", [])
+
+
+static func famille(def: Dictionary) -> String:
+	var f := familles(def)
+	return f[0] if not f.is_empty() else ""
+
+
+static func nom_famille(f: String) -> String:
+	return FAMILLES.get(f, f.capitalize())
+
+
+static func texte_familles(def: Dictionary) -> String:
+	return " · ".join(familles(def).map(func(f): return nom_famille(f)))
+
+
+## Clé de la valeur principale d'un jeu d'effets (dégâts, sinon bouclier, soin, poison), "" si aucune.
+static func principale(effets: Dictionary) -> String:
+	for k in PRINCIPALES:
+		if effets.has(k):
+			return k
+	return ""
+
+
+## Effets d'une carte posée (niveau et croissance acquise compris).
+static func valeurs(def: Dictionary, carte: Dictionary) -> Dictionary:
+	var m := multiplicateur(int(carte.get("niveau", 1)))
+	var eff := {}
+	for k in def.get("effets", {}):
+		eff[k] = float(def["effets"][k]) * (1.0 if k == "en_biais" else m)
+	var p := principale(eff)
+	if p != "" and carte.has("bonus"):
+		eff[p] += float(carte["bonus"])
+	return eff
+
+
 static func multiplicateur(niveau: int) -> float:
 	return 1.0 + 0.5 * (niveau - 1)
 
@@ -107,6 +153,17 @@ static func resume(def: Dictionary, niveau: int) -> String:
 		morceaux.append("hâte %.1fs aux %s" % [e["hate"] * m, "diagonales" if e.has("en_biais") else "voisines"])
 	if e.has("ralentir"):
 		morceaux.append("ralentit l'ennemi %.1fs" % (e["ralentir"] * m))
+	var f := nom_famille(famille(def))
+	var p := principale(e)
+	var unite: String = {"degats": "dégâts", "bouclier": "bouclier", "soin": "soin", "poison": "poison"}.get(p, "")
+	if e.has("meute"):
+		morceaux.append("+%d %s par autre carte %s" % [roundi(e["meute"] * m), unite, f])
+	if e.has("elan"):
+		morceaux.append("+%d %s à chaque action d'une autre carte %s (combat)" % [roundi(e["elan"] * m), unite, f])
+	if e.has("croissance"):
+		morceaux.append("+%d %s pour toujours à chaque recrue %s" % [roundi(e["croissance"] * m), unite, f])
+	if e.has("charge"):
+		morceaux.append("charge les autres cartes %s de %.1fs" % [f, e["charge"] * m])
 	var t := ", ".join(morceaux)
 	if float(def["recharge"]) > 0:
 		t += " · %.1fs" % def["recharge"]
