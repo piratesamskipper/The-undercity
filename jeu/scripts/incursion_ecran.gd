@@ -317,7 +317,7 @@ class Decor extends Control:
 		2: {"masque": "fonds/catacombes_masque.png", "lueur": Color(1.0, 0.55, 0.15), "mode_lueur": 2, "force_lueur": 0.35,
 			"braises": [[429, 268], [718, 458]]},
 		3: {"masque": "fonds/underdark_masque.png", "lueur": Color(0.75, 0.3, 1.0), "mode_lueur": 0, "force_lueur": 0.45,
-			"force_eau": 0.7, "spores": true},
+			"force_eau": 0.0, "spores": true},
 	}
 	var ecran
 	var zone_affichee := -1
