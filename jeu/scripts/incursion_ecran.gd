@@ -1,15 +1,19 @@
 extends Control
-## Écran d'incursion (prototype JCJ) : plateau 3x3 + réserve, événements, combats en temps réel.
-## Décor par zone, cartes illustrées, animations de combat (bonds, chiffres, secousses).
+## Écran d'incursion (prototype JCJ). Les deux plateaux se font face, symétriques autour du
+## centre de l'écran et aussi grands que possible. À droite : le plateau adverse en combat ;
+## sinon les événements, la préparation, ou la réserve (grille 3x3) dépliée par son onglet.
+## Portrait au coin haut extérieur de chaque plateau, barre de vie verte le long du bord haut.
 
-const CASE := 112.0
-const POS_JOUEUR := Vector2(36, 118)
-const POS_ADVERSE := Vector2(904, 118)
+const HAUT := 58.0       # barre du haut
+const RANGEE := 78.0     # rangée des portraits et barres de vie
+const CADRE := 24.0      # épaisseur du cadre en bois
+const MARGE := 10.0
+const ECART := 36.0      # écart entre les deux cadres, au centre
 const FONDS := {1: "egouts", 2: "catacombes", 3: "underdark"}   # jeu/images/fonds/<nom>.jpg
 const AMBIANCES := {
-	1: {"fond": Color(0.07, 0.09, 0.06), "pierre": Color(0.2, 0.24, 0.16), "lueur": Color(0.35, 0.45, 0.15)},   # égouts
-	2: {"fond": Color(0.1, 0.09, 0.08), "pierre": Color(0.3, 0.27, 0.22), "lueur": Color(0.6, 0.5, 0.3)},       # catacombes
-	3: {"fond": Color(0.06, 0.04, 0.09), "pierre": Color(0.18, 0.13, 0.25), "lueur": Color(0.45, 0.25, 0.6)},   # Underdark
+	1: {"fond": Color(0.07, 0.09, 0.06), "pierre": Color(0.2, 0.24, 0.16), "lueur": Color(0.35, 0.45, 0.15)},
+	2: {"fond": Color(0.1, 0.09, 0.08), "pierre": Color(0.3, 0.27, 0.22), "lueur": Color(0.6, 0.5, 0.3)},
+	3: {"fond": Color(0.06, 0.04, 0.09), "pierre": Color(0.18, 0.13, 0.25), "lueur": Color(0.45, 0.25, 0.6)},
 }
 
 var defs := {}
@@ -17,17 +21,23 @@ var inc: Incursion
 var duel: DuelCartes = null
 var duel_pve := false
 var vitesse := 1.0
-var selection := {}             # {"plateau": i} ou {"reserve": i}
+var selection := {}             # {} ou {"grille": "plateau"|"reserve", "i": index}
 var message := ""
+var reserve_ouverte := false
+var lus := 0
 
 var decor: Decor
-var entete: Label
-var panneau: VBoxContainer
+var info: Label
+var chrono: Label
+var actions: HBoxContainer
 var vue_joueur: VuePlateau
 var vue_adverse: VuePlateau
-var vue_centre: VueDuel
+var vue_reserve: VuePlateau
+var zone_droite := Rect2()
+var panneau: VBoxContainer
+var onglet: Button
+var banniere: PanelContainer
 var effets: CoucheEffets
-var lus := 0                    # événements du duel déjà animés
 
 
 func _ready() -> void:
@@ -38,45 +48,57 @@ func _ready() -> void:
 	decor.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(decor)
 
-	var haut := HBoxContainer.new()
-	haut.position = Vector2(8, 6)
-	haut.size = Vector2(1264, 50)
-	haut.add_theme_constant_override("separation", 16)
-	var retour := Button.new()
-	retour.text = "← Menu"
-	retour.custom_minimum_size = Vector2(120, 46)
-	retour.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/menu.tscn"))
-	haut.add_child(retour)
-	entete = Label.new()
-	entete.add_theme_font_size_override("font_size", 22)
-	entete.add_theme_color_override("font_color", Color(0.95, 0.82, 0.45))
-	entete.add_theme_constant_override("shadow_offset_x", 2)
-	entete.add_theme_constant_override("shadow_offset_y", 2)
-	haut.add_child(entete)
-	add_child(haut)
-
-	vue_joueur = VuePlateau.new(self, 0)
-	vue_joueur.position = POS_JOUEUR
-	add_child(vue_joueur)
-	vue_adverse = VuePlateau.new(self, 1)
-	vue_adverse.position = POS_ADVERSE
-	add_child(vue_adverse)
-	vue_centre = VueDuel.new(self)
-	vue_centre.position = Vector2(420, 70)
-	vue_centre.size = Vector2(460, 640)
-	add_child(vue_centre)
-
+	vue_joueur = VuePlateau.new(self, "joueur")
+	vue_adverse = VuePlateau.new(self, "adverse")
+	vue_reserve = VuePlateau.new(self, "reserve")
+	for v in [vue_joueur, vue_adverse, vue_reserve]:
+		add_child(v)
 	panneau = VBoxContainer.new()
-	panneau.position = Vector2(440, 70)
-	panneau.size = Vector2(820, 640)
 	panneau.add_theme_constant_override("separation", 10)
 	add_child(panneau)
+
+	# barre du haut
+	var haut := HBoxContainer.new()
+	haut.position = Vector2(8, 6)
+	haut.add_theme_constant_override("separation", 14)
+	var retour := Button.new()
+	retour.text = "← Menu"
+	retour.custom_minimum_size = Vector2(110, 46)
+	retour.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/menu.tscn"))
+	haut.add_child(retour)
+	info = Label.new()
+	info.add_theme_font_size_override("font_size", 20)
+	info.add_theme_color_override("font_color", Color(0.95, 0.82, 0.45))
+	haut.add_child(info)
+	add_child(haut)
+	chrono = Label.new()
+	chrono.add_theme_font_size_override("font_size", 30)
+	chrono.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(chrono)
+	actions = HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 8)
+	add_child(actions)
+
+	onglet = Button.new()
+	onglet.custom_minimum_size = Vector2(0, 46)
+	onglet.pressed.connect(func(): reserve_ouverte = not reserve_ouverte; selection = {}; rafraichir())
+	add_child(onglet)
+
+	banniere = PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.06, 0.05, 0.04, 0.92)
+	style.border_color = Color(0.6, 0.48, 0.3)
+	style.set_border_width_all(3)
+	style.set_content_margin_all(18)
+	banniere.add_theme_stylebox_override("panel", style)
+	add_child(banniere)
 
 	effets = CoucheEffets.new()
 	effets.set_anchors_preset(Control.PRESET_FULL_RECT)
 	effets.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(effets)
 
+	get_viewport().size_changed.connect(_disposer)
 	nouvelle_incursion()
 
 
@@ -85,21 +107,53 @@ func nouvelle_incursion() -> void:
 	duel = null
 	message = ""
 	selection = {}
+	reserve_ouverte = false
 	rafraichir()
 
 
+## Place les plateaux : symétriques autour du centre, aussi grands que l'écran le permet.
+func _disposer() -> void:
+	var t := get_viewport_rect().size
+	var b := minf(t.y - HAUT - RANGEE - 2 * CADRE - MARGE, t.x / 2.0 - ECART / 2.0 - 2 * CADRE - MARGE)
+	b = floorf(b / 3.0) * 3.0
+	var haut_plateau := HAUT + RANGEE + CADRE
+	var x_gauche := t.x / 2.0 - ECART / 2.0 - CADRE - b
+	var x_droite := t.x / 2.0 + ECART / 2.0 + CADRE
+	for v in [vue_joueur, vue_adverse, vue_reserve]:
+		v.custom_minimum_size = Vector2(b, b)
+		v.size = Vector2(b, b)
+	vue_joueur.position = Vector2(x_gauche, haut_plateau)
+	vue_adverse.position = Vector2(x_droite, haut_plateau)
+	vue_reserve.position = Vector2(x_droite, haut_plateau)
+	zone_droite = Rect2(Vector2(x_droite - CADRE, haut_plateau - CADRE), Vector2(b + 2 * CADRE, b + 2 * CADRE))
+	panneau.position = zone_droite.position + Vector2(8, 4)
+	panneau.size = zone_droite.size - Vector2(16, 8)
+	onglet.position = Vector2(x_droite + b + CADRE - 260, HAUT + 18)
+	onglet.size = Vector2(260, 46)
+	chrono.position = Vector2(t.x / 2.0 - 130, HAUT - 2)   # entre les deux noms, au-dessus des barres de vie
+	chrono.size = Vector2(260, 44)
+	actions.position = Vector2(t.x - 8 - actions.get_combined_minimum_size().x, 6)
+	banniere.position = (t - banniere.size) / 2.0
+
+
 func _process(delta: float) -> void:
-	vue_joueur.tick(delta)
-	vue_adverse.tick(delta)
+	for v in [vue_joueur, vue_adverse]:
+		v.tick(delta)
 	effets.tick(delta)
 	if duel != null and not duel.fini:
 		duel.avancer(delta * vitesse)
 		_animer_evenements()
+		var eboul := duel.temps >= DuelCartes.DEBUT_EBOULEMENT
+		chrono.text = ("ÉBOULEMENT  %.1f" if eboul else "%.1f") % duel.temps
+		chrono.add_theme_color_override("font_color", Color(1, 0.45, 0.3) if eboul else Color(0.95, 0.9, 0.8))
 		if duel.fini:
-			inc.fin_combat(duel, duel_pve)
-			Sons.jouer("victoire" if duel.vainqueur == 0 else "defaite", 0.0, 0.0)
-			rafraichir()
-		vue_centre.queue_redraw()
+			_fin_du_duel()
+
+
+func _fin_du_duel() -> void:
+	inc.fin_combat(duel, duel_pve)
+	Sons.jouer("victoire" if duel.vainqueur == 0 else "defaite", 0.0, 0.0)
+	rafraichir()
 
 
 ## Transforme les nouveaux événements du duel en chiffres flottants et secousses.
@@ -113,23 +167,23 @@ func _animer_evenements() -> void:
 		match t:
 			"degats":
 				Sons.jouer("coup")
-				_flotter(1 - k, "-%d" % v, Color(1, 0.35, 0.3), 30)
+				_flotter(1 - k, "-%d" % v, Color(1, 0.35, 0.3), 34)
 				_vue(1 - k).secouer(0.25)
 			"tic_poison":
-				_flotter(1 - k, "-%d" % v, Color(0.65, 0.85, 0.2), 20)
+				_flotter(1 - k, "-%d" % v, Color(0.65, 0.85, 0.2), 24)
 			"bouclier":
 				Sons.jouer("bouclier", -4.0)
-				_flotter(k, "+%d" % v, Color(0.55, 0.75, 1), 24)
+				_flotter(k, "+%d" % v, Color(0.55, 0.75, 1), 28)
 			"soin":
 				Sons.jouer("soin", -4.0)
-				_flotter(k, "+%d" % v, Color(0.45, 0.95, 0.5), 24)
+				_flotter(k, "+%d" % v, Color(0.45, 0.95, 0.5), 28)
 			"poison":
 				Sons.jouer("poison", -4.0)
-				_flotter(1 - k, "☠%d" % v, Color(0.65, 0.85, 0.2), 20)
+				_flotter(1 - k, "☠%d" % v, Color(0.65, 0.85, 0.2), 24)
 			"eboulement":
 				Sons.jouer("eboulement")
 				for c in 2:
-					_flotter(c, "-%d" % v, Color(1, 0.6, 0.25), 26)
+					_flotter(c, "-%d" % v, Color(1, 0.6, 0.25), 30)
 					_vue(c).secouer(0.35)
 
 
@@ -139,26 +193,64 @@ func _vue(k: int) -> VuePlateau:
 
 func _flotter(k: int, texte: String, couleur: Color, taille: int) -> void:
 	var v := _vue(k)
-	var p := v.position + Vector2(CASE * 1.5 + randf_range(-70, 70), CASE * 1.2 + randf_range(-40, 40))
+	var p := v.position + v.size / 2.0 + Vector2(randf_range(-0.3, 0.3), randf_range(-0.25, 0.25)) * v.size.x - Vector2(60, 0)
 	effets.ajouter(p, texte, couleur, taille)
 
 
 func rafraichir() -> void:
-	entete.text = "Étage %d / %d — %s   ·   Effectifs %d / %d%s   ·   Butin %d" % [
+	info.text = "Étage %d / %d — %s  ·  Effectifs %d / %d%s  ·  Butin %d" % [
 		inc.etage, Incursion.ETAGES, inc.nom_zone(), inc.effectifs, Incursion.EFFECTIFS_DEPART,
 		" (mort subite !)" if inc.mort_subite() else "", inc.butin]
 	var en_combat := duel != null
+	var arrangement: bool = not en_combat and (inc.phase == "evenement" or inc.phase.begins_with("preparation"))
+	if not arrangement:
+		reserve_ouverte = false
+	_disposer()
 	vue_adverse.visible = en_combat
-	vue_centre.visible = en_combat
-	panneau.visible = not en_combat or duel.fini
-	panneau.position = Vector2(440, 560) if en_combat and duel.fini else Vector2(440, 70)
-	for n in panneau.get_children():
-		n.queue_free()
+	vue_reserve.visible = arrangement and reserve_ouverte
+	panneau.visible = not en_combat and not vue_reserve.visible
+	onglet.visible = arrangement
+	onglet.text = "▴ Fermer la réserve" if reserve_ouverte else "▾ Réserve (%d)" % inc.reserve.size()
+	chrono.visible = en_combat
+	if not en_combat:
+		chrono.text = ""
+	_remplir_actions()
 	_remplir_panneau()
+	_remplir_banniere()
+	_disposer.call_deferred()
 	decor.queue_redraw()
-	vue_joueur.queue_redraw()
-	vue_adverse.queue_redraw()
-	vue_centre.queue_redraw()
+	for v in [vue_joueur, vue_adverse, vue_reserve]:
+		v.queue_redraw()
+
+
+func _bouton(parent: Control, t: String, action: Callable, largeur := 0.0, hauteur := 56.0) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.custom_minimum_size = Vector2(largeur, hauteur)
+	b.pressed.connect(func(): Sons.jouer("clic", -6.0, 0.03))
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
+
+
+func _remplir_actions() -> void:
+	for n in actions.get_children():
+		n.queue_free()
+	if duel != null and not duel.fini:
+		for v in [1.0, 3.0]:
+			var b := _bouton(actions, "x%d" % int(v), func(): vitesse = v; rafraichir(), 70, 46)
+			b.add_theme_color_override("font_color", Color(0.95, 0.82, 0.45) if vitesse == v else Color.WHITE)
+		_bouton(actions, "Passer", _passer, 100, 46)
+	elif duel == null and inc.phase.begins_with("preparation"):
+		var pve: bool = inc.phase == "preparation_pve"
+		var b := _bouton(actions, "⚔  Lancer le combat " + ("PvE" if pve else "JCJ"), func(): _lancer(pve), 0, 46)
+		b.add_theme_font_size_override("font_size", 20)
+
+
+func _passer() -> void:
+	duel.resoudre()
+	lus = duel.evenements.size()
+	_fin_du_duel()
 
 
 func _titre(t: String, taille := 26) -> void:
@@ -170,32 +262,20 @@ func _titre(t: String, taille := 26) -> void:
 	panneau.add_child(l)
 
 
-func _texte(t: String, couleur := Color(0.8, 0.8, 0.75)) -> void:
+func _texte(t: String, couleur := Color(0.85, 0.85, 0.8), parent: Control = null) -> Label:
 	var l := Label.new()
 	l.text = t
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_font_size_override("font_size", 17)
 	l.add_theme_color_override("font_color", couleur)
-	panneau.add_child(l)
-
-
-func _bouton(t: String, action: Callable, hauteur := 56) -> Button:
-	var b := Button.new()
-	b.text = t
-	b.custom_minimum_size = Vector2(0, hauteur)
-	b.pressed.connect(func(): Sons.jouer("clic", -6.0, 0.03))
-	b.pressed.connect(action)
-	panneau.add_child(b)
-	return b
+	(parent if parent != null else panneau).add_child(l)
+	return l
 
 
 func _remplir_panneau() -> void:
+	for n in panneau.get_children():
+		n.queue_free()
 	if duel != null:
-		if duel.fini:
-			var r := "Victoire !" if duel.vainqueur == 0 else ("Égalité" if duel.vainqueur == 2 else "Défaite")
-			_titre(r, 30)
-			_texte(inc.dernier, Color(0.95, 0.8, 0.3))
-			_bouton("Continuer", func(): duel = null; rafraichir())
 		return
 	if message != "":
 		_texte(message, Color(1, 0.6, 0.4))
@@ -203,42 +283,40 @@ func _remplir_panneau() -> void:
 		"evenement":
 			_titre("Étage %d — %s" % [inc.etage, inc.nom_zone()])
 			_texte("Une rencontre dans l'obscurité. Choisis ce que tu en tires :")
-			var rangee := HBoxContainer.new()
-			rangee.add_theme_constant_override("separation", 14)
+			var grille := GridContainer.new()
+			grille.columns = 2
+			grille.add_theme_constant_override("h_separation", 10)
+			grille.add_theme_constant_override("v_separation", 10)
+			var cote := (zone_droite.size.x - 16 - 10) / 2.0
 			for i in inc.options.size():
 				var k := i
-				var oc := OptionCarte.new(self, inc.options[i], func(): inc.choisir_option(k); message = ""; rafraichir())
-				rangee.add_child(oc)
-			panneau.add_child(rangee)
+				grille.add_child(OptionCarte.new(self, inc.options[i], func(): inc.choisir_option(k); message = ""; rafraichir(),
+					Vector2(cote, (zone_droite.size.y - 120) / 2.0)))
+			panneau.add_child(grille)
 		"preparation_pve", "preparation_jcj":
 			var pve: bool = inc.phase == "preparation_pve"
 			_titre("Préparation — " + ("combat contre les monstres" if pve else "combat contre un autre joueur"))
-			_texte("Touche une carte, puis une case du plateau pour la placer, ou la réserve pour la ranger. Les soutiens agissent sur les cartes adjacentes (côtés), ou en biais (diagonales).")
+			_texte("Touche une carte puis une case pour la déplacer. Ouvre la réserve (en haut à droite) pour y ranger des cartes ou en sortir.")
 			if inc.dernier != "":
 				_texte(inc.dernier, Color(0.95, 0.8, 0.3))
-			if selection.has("plateau") or selection.has("reserve"):
-				var c: Dictionary = inc.plateau[selection["plateau"]] if selection.has("plateau") else inc.reserve[selection["reserve"]]
+			if not selection.is_empty():
+				var liste: Array = inc.plateau if selection["grille"] == "plateau" else inc.reserve
+				var c: Dictionary = liste[selection["i"]]
 				var d: Dictionary = defs[c["id"]]
 				var h := HBoxContainer.new()
 				h.add_theme_constant_override("separation", 16)
-				var grande := GrandeCarte.new(d, int(c["niveau"]))
-				h.add_child(grande)
-				var l := Label.new()
-				l.text = "%s\n%s — niveau %d\n\n%s\n\nForme : %s" % [d["nom"], Cartes.NOMS_TYPES[d["type"]], c["niveau"],
-					Cartes.resume(d, c["niveau"]), d["forme"]]
-				l.add_theme_font_size_override("font_size", 18)
-				l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				h.add_child(GrandeCarte.new(d, int(c["niveau"])))
+				var l := _texte("%s\n%s — niveau %d\n\n%s" % [d["nom"], Cartes.NOMS_TYPES[d["type"]], c["niveau"],
+					Cartes.resume(d, c["niveau"])], Color.WHITE, h)
 				l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				h.add_child(l)
 				panneau.add_child(h)
-			var b := _bouton("⚔  Lancer le combat " + ("PvE" if pve else "JCJ"), func(): _lancer(pve), 70)
-			b.add_theme_font_size_override("font_size", 24)
 		"palier":
 			_titre("Étage %d franchi" % inc.etage)
 			_texte(inc.dernier, Color(0.95, 0.8, 0.3))
 			_texte("Butin actuel : %d. Si tu es éliminé plus bas, tu n'en garderas que les 3/4." % inc.butin)
-			_bouton("Descendre à l'étage %d (%s)" % [inc.etage + 1, Incursion.ZONES[inc.etage / 3]], func(): inc.continuer(); rafraichir(), 64)
-			_bouton("Rentrer à l'abri (garder tout le butin)", func(): inc.rentrer_a_l_abri(); rafraichir(), 64)
+			_bouton(panneau, "Descendre à l'étage %d (%s)" % [inc.etage + 1, Incursion.ZONES[inc.etage / 3]],
+					func(): inc.continuer(); rafraichir(), 0, 64)
+			_bouton(panneau, "Rentrer à l'abri (garder tout le butin)", func(): inc.rentrer_a_l_abri(); rafraichir(), 0, 64)
 		"fin":
 			var titres := {"abri": "Retour à l'abri", "elimine": "Incursion perdue", "complete": "Incursion réussie !"}
 			_titre(titres.get(inc.issue, "Fin"), 32)
@@ -247,11 +325,41 @@ func _remplir_panneau() -> void:
 			_texte("Étages franchis : %d / 9 — %s" % [inc.etages_franchis(), inc.niveau_victoire()], Color.WHITE)
 			_texte("Butin conservé : %d%s" % [inc.butin_final(), " (3/4 de %d)" % inc.butin if inc.issue == "elimine" else ""],
 					Color(0.95, 0.8, 0.3))
-			_bouton("Nouvelle incursion", nouvelle_incursion, 64)
+			_bouton(panneau, "Nouvelle incursion", nouvelle_incursion, 0, 64)
+
+
+## Bandeau de résultat au centre de l'écran, à la fin d'un combat.
+func _remplir_banniere() -> void:
+	for n in banniere.get_children():
+		n.queue_free()
+	banniere.visible = duel != null and duel.fini
+	if not banniere.visible:
+		return
+	var v := VBoxContainer.new()
+	v.custom_minimum_size = Vector2(440, 0)
+	v.add_theme_constant_override("separation", 10)
+	var l := Label.new()
+	l.text = "Victoire !" if duel.vainqueur == 0 else ("Égalité" if duel.vainqueur == 2 else "Défaite")
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 36)
+	l.add_theme_color_override("font_color", Color(0.6, 0.95, 0.5) if duel.vainqueur == 0 else Color(1, 0.5, 0.4))
+	v.add_child(l)
+	var d := Label.new()
+	d.text = inc.dernier
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	d.custom_minimum_size = Vector2(440, 0)   # sans largeur fixée, le retour à la ligne étire le bandeau
+	d.add_theme_color_override("font_color", Color(0.95, 0.82, 0.45))
+	v.add_child(d)
+	_bouton(v, "Continuer", func(): duel = null; rafraichir(), 0, 56)
+	banniere.add_child(v)
+	banniere.reset_size()
+	(func(): banniere.reset_size(); banniere.position = (get_viewport_rect().size - banniere.size) / 2.0).call_deferred()
 
 
 func _lancer(pve: bool) -> void:
 	selection = {}
+	reserve_ouverte = false
 	duel_pve = pve
 	duel = inc.nouveau_duel(pve)
 	lus = 0
@@ -259,53 +367,33 @@ func _lancer(pve: bool) -> void:
 	rafraichir()
 
 
-## Toucher sur le plateau du joueur (case) ou sur la réserve (index).
-func toucher_case(c: Vector2i) -> void:
-	if duel != null or not inc.phase.begins_with("preparation"):
+## Toucher une case d'une grille : « joueur » (le plateau) ou « reserve ».
+func toucher(role: String, c: Vector2i) -> void:
+	if role == "adverse" or duel != null:
+		return
+	if not (inc.phase == "evenement" or inc.phase.begins_with("preparation")):
 		return
 	Sons.jouer("carte", -3.0)
-	var occ := Cartes.occupation(inc.plateau, defs)
-	if selection.has("plateau"):
-		var i: int = selection["plateau"]
-		if occ.get(c, -1) == i:
+	var grille := "plateau" if role == "joueur" else "reserve"
+	var liste: Array = inc.plateau if grille == "plateau" else inc.reserve
+	var occ := Cartes.occupation(liste, defs)
+	if not selection.is_empty():
+		if selection["grille"] == grille and occ.get(c, -1) == selection["i"]:
 			selection = {}
-		elif inc.deplacer(i, c):
-			selection = {}
-			message = ""
-		elif occ.has(c):
-			selection = {"plateau": occ[c]}
-		else:
-			message = "La carte ne rentre pas là."
-	elif selection.has("reserve"):
-		if inc.poser_depuis_reserve(selection["reserve"], c):
+		elif inc.deplacer_carte(selection["grille"], selection["i"], grille, c):
 			selection = {}
 			message = ""
 		elif occ.has(c):
-			selection = {"plateau": occ[c]}
+			selection = {"grille": grille, "i": occ[c]}
 		else:
 			message = "La carte ne rentre pas là."
 	elif occ.has(c):
-		selection = {"plateau": occ[c]}
-	rafraichir()
-
-
-func toucher_reserve(r: int) -> void:
-	if duel != null or not inc.phase.begins_with("preparation"):
-		return
-	Sons.jouer("carte", -3.0)
-	if selection.has("plateau"):
-		if inc.ranger(selection["plateau"]):
-			message = ""
-		else:
-			message = "La réserve est pleine."
-		selection = {}
-	elif r < inc.reserve.size():
-		selection = {"reserve": r}
+		selection = {"grille": grille, "i": occ[c]}
 	rafraichir()
 
 
 # =============================================================================
-## Décor de la zone : dégradé, pierres irrégulières, lueur, vignettage.
+## Décor de la zone.
 class Decor extends Control:
 	## Décor de la zone : illustration animée (shader + masque, particules), sinon décor dessiné.
 	## ANIMATIONS[zone] : masque d'animation, couleur de lueur, cascades (bouches d'où tombent
@@ -541,7 +629,7 @@ class Decor extends Control:
 		for i in 10:
 			var c: Color = amb["lueur"]
 			c.a = 0.035
-			draw_circle(POS_JOUEUR + Vector2(CASE * 1.5, CASE * 1.5), 330 - i * 28, c)
+			draw_circle(size * Vector2(0.25, 0.55), 330 - i * 28, c)
 
 
 ## Voile par-dessus le décor : assombrit l'illustration et fonce les bords, pour lire le jeu.
@@ -562,16 +650,17 @@ class Voile extends Control:
 
 
 # =============================================================================
+## Un plateau 3x3 encadré de bois : celui du joueur, de l'adversaire, ou la réserve.
+## Joueur et adversaire ont un portrait au coin haut extérieur et une barre de vie verte.
 class VuePlateau extends Control:
+	const PORTRAIT := 74.0
 	var ecran
-	var camp := 0
+	var role := "joueur"            # joueur, adverse, reserve
 	var secousse := 0.0
 
-	func _init(e, k: int) -> void:
+	func _init(e, r: String) -> void:
 		ecran = e
-		camp = k
-		custom_minimum_size = Vector2(CASE * 3 + 4, CASE * 3 + 180)
-		size = custom_minimum_size
+		role = r
 
 	func secouer(d: float) -> void:
 		secousse = maxf(secousse, d)
@@ -582,154 +671,139 @@ class VuePlateau extends Control:
 		if ecran.duel != null or secousse > 0.0:
 			queue_redraw()
 
-	func _plateau() -> Array:
+	func _camp() -> int:
+		return 1 if role == "adverse" else 0
+
+	func _cartes() -> Array:
+		if role == "reserve":
+			return ecran.inc.reserve
 		if ecran.duel != null:
-			return ecran.duel.camps[camp]["plateau"]
-		return ecran.inc.plateau if camp == 0 else []
+			return ecran.duel.camps[_camp()]["plateau"]
+		return ecran.inc.plateau if role == "joueur" else []
 
 	func _draw() -> void:
 		var police := ThemeDB.fallback_font
-		var plateau := _plateau()
-		var defs: Dictionary = ecran.defs
+		var b := size.x
+		var c_t := b / 3.0
 		var o := Vector2.ZERO
 		if secousse > 0.0:
 			o = Vector2(randf_range(-6, 6), randf_range(-4, 4)) * (secousse / 0.35)
-		# cadre en bois de récupération
-		draw_rect(Rect2(o, Vector2(CASE * 3, CASE * 3)), Color(0.05, 0.04, 0.03, 0.85))
-		CadreBois.dessiner(self, Rect2(o, Vector2(CASE * 3, CASE * 3)), 11 + camp * 7)
+		draw_rect(Rect2(o, Vector2(b, b)), Color(0.05, 0.04, 0.03, 0.85))
+		var graines := {"joueur": 11, "adverse": 18, "reserve": 31}
+		CadreBois.dessiner(self, Rect2(o, Vector2(b, b)), graines[role])
 		for y in 3:
 			for x in 3:
-				var r := Rect2(o + Vector2(x, y) * CASE + Vector2(2, 2), Vector2.ONE * (CASE - 4))
+				var r := Rect2(o + Vector2(x, y) * c_t + Vector2(2, 2), Vector2.ONE * (c_t - 4))
 				draw_rect(r, Color(0.12, 0.11, 0.1, 0.85))
 				draw_rect(r, Color(0.3, 0.27, 0.22, 0.6), false, 1.0)
-		# cartes
-		var sens := 1.0 if camp == 0 else -1.0
-		for i in plateau.size():
-			var c: Dictionary = plateau[i]
+		var defs: Dictionary = ecran.defs
+		var cartes := _cartes()
+		var sens := 1.0 if role == "joueur" else -1.0
+		var grille := "reserve" if role == "reserve" else "plateau"
+		for i in cartes.size():
+			var c: Dictionary = cartes[i]
 			var d: Dictionary = defs[c["id"]]
 			var prog := -1.0
 			var flash := 0.0
-			if ecran.duel != null:
-				var etat: Dictionary = ecran.duel.camps[camp]["cartes"][i]
+			if ecran.duel != null and role != "reserve":
+				var etat: Dictionary = ecran.duel.camps[_camp()]["cartes"][i]
 				prog = etat["temps"] / etat["recharge"] if etat["recharge"] > 0.0 else 0.0
 				flash = etat["flash"]
-			var bond := Vector2(sens * 14.0 * (flash / 0.3), 0)   # la carte bondit vers l'adversaire
+			var bond := Vector2(sens * 18.0 * (flash / 0.3), 0)
 			var cellules := []
 			for k in Cartes.cases(d, c["ancre"]):
-				cellules.append(Rect2(o + bond + Vector2(k) * CASE + Vector2(2, 2), Vector2.ONE * (CASE - 4)))
-			var sel: bool = camp == 0 and ecran.selection.get("plateau", -1) == i
+				cellules.append(Rect2(o + bond + Vector2(k) * c_t + Vector2(2, 2), Vector2.ONE * (c_t - 4)))
+			var sel: bool = role != "adverse" and ecran.selection.get("grille", "") == grille and ecran.selection.get("i", -1) == i
 			RenduCarte.dessiner(self, cellules, d, int(c["niveau"]), prog, flash, sel)
-		# réserve (joueur, hors combat)
-		if camp == 0 and ecran.duel == null:
-			var y0 := CASE * 3 + 46
-			draw_string(police, Vector2(0, y0 + 2), "Réserve (%d / %d)" % [ecran.inc.reserve.size(), Incursion.RESERVE_MAX],
-					HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.8, 0.75, 0.65))
-			CadreBois.dessiner(self, Rect2(Vector2(0, y0 + 24), Vector2(86 * Incursion.RESERVE_MAX - 4, 96)), 31, 12.0)
-			for r in Incursion.RESERVE_MAX:
-				var rect := Rect2(Vector2(r * 86, y0 + 24), Vector2(82, 96))
-				draw_rect(rect, Color(0.12, 0.11, 0.1, 0.85))
-				draw_rect(rect, Color(0.3, 0.27, 0.22, 0.6), false, 1.0)
-				if r < ecran.inc.reserve.size():
-					var c: Dictionary = ecran.inc.reserve[r]
-					RenduCarte.dessiner(self, [rect.grow(-2)], defs[c["id"]], int(c["niveau"]), -1.0, 0.0,
-							ecran.selection.get("reserve", -1) == r)
+		if role == "reserve":
+			draw_string(police, Vector2(0, -CADRE - 14), "Réserve", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.95, 0.85, 0.6))
+		else:
+			_portrait_et_vie(police, b)
+
+	## Portrait au coin haut extérieur + barre de vie verte posée sur le bord haut du cadre.
+	func _portrait_et_vie(police: Font, b: float) -> void:
+		var k := _camp()
+		var pv := float(ecran.inc.pv_combat())
+		var pv_max := pv
+		var bouclier := 0.0
+		var poison := 0.0
+		if ecran.duel != null:
+			var cp: Dictionary = ecran.duel.camps[k]
+			pv = cp["pv"]
+			pv_max = cp["pv_max"]
+			bouclier = cp["bouclier"]
+			poison = cp["poison"]
+		var y := -CADRE - PORTRAIT + 10
+		var portrait := Rect2(Vector2(-CADRE - 16, y), Vector2(PORTRAIT, PORTRAIT)) if k == 0 \
+			else Rect2(Vector2(b + CADRE + 16 - PORTRAIT, y), Vector2(PORTRAIT, PORTRAIT))
+		var barre: Rect2
+		if k == 0:
+			barre = Rect2(Vector2(portrait.end.x + 4, -CADRE - 26), Vector2(b + CADRE - portrait.end.x - 4, 24))
+		else:
+			barre = Rect2(Vector2(-CADRE, -CADRE - 26), Vector2(portrait.position.x - 4 + CADRE, 24))
+		# barre de vie (verte), qui se vide vers l'extérieur pour l'adversaire (symétrie)
+		var f := clampf(pv / pv_max, 0.0, 1.0)
+		draw_rect(barre.grow(2), Color(0.05, 0.04, 0.03, 0.9))
+		draw_rect(barre, Color(0.12, 0.2, 0.08))
+		var plein := Rect2(barre.position, Vector2(barre.size.x * f, barre.size.y))
+		if k == 1:
+			plein = Rect2(Vector2(barre.end.x - barre.size.x * f, barre.position.y), Vector2(barre.size.x * f, barre.size.y))
+		draw_rect(plein, Color(0.3, 0.72, 0.22))
+		draw_rect(Rect2(plein.position, Vector2(plein.size.x, 6)), Color(0.5, 0.88, 0.38))
+		if bouclier > 0:
+			var bl := minf(barre.size.x, barre.size.x * bouclier / pv_max)
+			var rb := Rect2(barre.position, Vector2(bl, 7)) if k == 0 \
+				else Rect2(Vector2(barre.end.x - bl, barre.position.y), Vector2(bl, 7))
+			draw_rect(rb, Color(0.6, 0.78, 1))
+		draw_rect(barre, Color(0, 0, 0, 0.9), false, 2.0)
+		draw_string(police, barre.position + Vector2(8, 18), "%d / %d" % [maxf(0, pv), pv_max],
+				HORIZONTAL_ALIGNMENT_LEFT if k == 0 else HORIZONTAL_ALIGNMENT_RIGHT, barre.size.x - 16, 16, Color.WHITE)
+		# bouclier et poison
+		var x := barre.position.x + 110 if k == 0 else barre.end.x - 130
+		if bouclier > 0:
+			RenduCarte.icone(self, Vector2(x, barre.position.y + 12), "bouclier", 9)
+			draw_string(police, Vector2(x + 12, barre.position.y + 18), str(roundi(bouclier)), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+			x += 60 if k == 0 else -60
+		if poison > 0:
+			RenduCarte.icone(self, Vector2(x, barre.position.y + 12), "poison", 9)
+			draw_string(police, Vector2(x + 12, barre.position.y + 18), str(roundi(poison)), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+		# nom au-dessus de la barre
+		var nom := "Toi" if k == 0 else ("Monstres" if ecran.duel_pve else "Adversaire")
+		draw_string(police, Vector2(barre.position.x, barre.position.y - 8), nom,
+				HORIZONTAL_ALIGNMENT_LEFT if k == 0 else HORIZONTAL_ALIGNMENT_RIGHT, barre.size.x, 18, Color(0.95, 0.9, 0.8))
+		# portrait
+		var tex: Texture2D = _image_portrait(k)
+		draw_rect(portrait.grow(3), Color(0.08, 0.05, 0.03))
+		if tex != null:
+			var cote: float = tex.get_width()
+			draw_texture_rect_region(tex, portrait, Rect2(0, 0, cote, minf(cote, tex.get_height())))
+		draw_rect(portrait.grow(3), Color(0.55, 0.42, 0.25), false, 3.0)
+
+	func _image_portrait(k: int) -> Texture2D:
+		if k == 0:
+			var s = Donnees.unite(Donnees.seigneur_de("HR"))
+			return Donnees.texture(s.get("image", "")) if s != null else null
+		if ecran.duel_pve and ecran.duel != null and not ecran.duel.camps[1]["plateau"].is_empty():
+			# monstres : la carte de plus haut niveau du plateau adverse
+			var p: Array = ecran.duel.camps[1]["plateau"]
+			var meilleure: Dictionary = p[0]
+			for c in p:
+				if int(c["niveau"]) > int(meilleure["niveau"]):
+					meilleure = c
+			return Donnees.texture(ecran.defs[meilleure["id"]].get("image", ""))
+		var s2 = Donnees.unite(Donnees.seigneur_de("G"))
+		return Donnees.texture(s2.get("image", "")) if s2 != null else null
 
 	func _gui_input(event: InputEvent) -> void:
-		if camp != 0 or not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+		if role == "adverse" or not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 			return
 		var p: Vector2 = event.position
-		if p.y < CASE * 3:
-			ecran.toucher_case(Vector2i(floori(p.x / CASE), floori(p.y / CASE)))
-		elif p.y > CASE * 3 + 70:
-			ecran.toucher_reserve(floori(p.x / 86))
+		var c_t := size.x / 3.0
+		var c := Vector2i(floori(p.x / c_t), floori(p.y / c_t))
+		if Cartes.dans_grille(c):
+			ecran.toucher(role, c)
 		accept_event()
 
-
-# =============================================================================
-## Centre de l'écran pendant un combat : portraits, PV, bouclier, poison, temps, vitesse.
-class VueDuel extends Control:
-	var ecran
-
-	func _init(e) -> void:
-		ecran = e
-		mouse_filter = Control.MOUSE_FILTER_PASS
-
-	func _draw() -> void:
-		var d: DuelCartes = ecran.duel
-		if d == null:
-			return
-		var police := ThemeDB.fallback_font
-		var eboul := d.temps >= DuelCartes.DEBUT_EBOULEMENT
-		var col_t := Color(1, 0.45, 0.3) if eboul else Color(0.95, 0.9, 0.8)
-		draw_string(police, Vector2(0, 36), "%.1f" % d.temps, HORIZONTAL_ALIGNMENT_CENTER, size.x, 34, col_t)
-		if eboul:
-			draw_string(police, Vector2(0, 60), "ÉBOULEMENT", HORIZONTAL_ALIGNMENT_CENTER, size.x, 16, col_t)
-		for k in 2:
-			var c: Dictionary = d.camps[k]
-			var y := 90.0 + k * 130
-			var portrait: Texture2D = Donnees.texture(Donnees.unite(Donnees.seigneur_de("HR" if k == 0 else "G")).get("image", "")) \
-				if Donnees.unite(Donnees.seigneur_de("HR" if k == 0 else "G")) != null else null
-			var cadre := Rect2(0, y, 84, 84)
-			draw_rect(cadre, Color(0, 0, 0, 0.6))
-			if portrait != null:
-				var cote: float = portrait.get_width()
-				draw_texture_rect_region(portrait, cadre, Rect2(0, 0, cote, minf(cote, portrait.get_height())))
-			draw_rect(cadre, Color(0.85, 0.6, 0.45) if k == 0 else Color(0.55, 0.7, 0.95), false, 2.0)
-			var nom := "Toi" if k == 0 else ("Monstres" if ecran.duel_pve else "Adversaire")
-			draw_string(police, Vector2(96, y + 18), nom, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.95, 0.9, 0.8))
-			var barre := Rect2(96, y + 28, size.x - 96, 26)
-			var f := clampf(c["pv"] / c["pv_max"], 0.0, 1.0)
-			draw_rect(barre, Color(0.15, 0.03, 0.03))
-			draw_rect(Rect2(barre.position, Vector2(barre.size.x * f, barre.size.y)), Color(0.75, 0.16, 0.12).lerp(Color(0.35, 0.65, 0.2), f * 0.0))
-			if c["bouclier"] > 0:
-				draw_rect(Rect2(barre.position, Vector2(minf(barre.size.x, barre.size.x * c["bouclier"] / c["pv_max"]), 8)),
-						Color(0.6, 0.78, 1))
-			draw_rect(barre, Color(0, 0, 0, 0.8), false, 2.0)
-			draw_string(police, barre.position + Vector2(8, 19), "%d / %d" % [maxf(0, c["pv"]), c["pv_max"]],
-					HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
-			var x := 104.0
-			if c["bouclier"] > 0:
-				RenduCarte.icone(self, Vector2(x, y + 72), "bouclier", 11)
-				draw_string(police, Vector2(x + 15, y + 78), str(roundi(c["bouclier"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
-				x += 70
-			if c["poison"] > 0:
-				RenduCarte.icone(self, Vector2(x, y + 72), "poison", 11)
-				draw_string(police, Vector2(x + 15, y + 78), str(roundi(c["poison"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
-		# journal (court)
-		var y2 := 370.0
-		for i in range(d.evenements.size() - 1, maxi(-1, d.evenements.size() - 7), -1):
-			var e: Dictionary = d.evenements[i]
-			if e["texte"] == "":
-				continue
-			var col := Color(0.9, 0.65, 0.5) if e["camp"] == 0 else (Color(0.6, 0.75, 0.95) if e["camp"] == 1 else Color(1, 0.55, 0.3))
-			col.a = 1.0 - (d.evenements.size() - 1 - i) * 0.12
-			draw_string(police, Vector2(0, y2), e["texte"], HORIZONTAL_ALIGNMENT_LEFT, size.x, 14, col)
-			y2 += 19
-		if not d.fini:
-			_btn(Rect2(0, 510, 145, 50), "x1", ecran.vitesse == 1.0)
-			_btn(Rect2(157, 510, 145, 50), "x3", ecran.vitesse == 3.0)
-			_btn(Rect2(314, 510, 145, 50), "Passer", false)
-
-	func _btn(r: Rect2, t: String, actif: bool) -> void:
-		draw_rect(r, Color(0.4, 0.32, 0.18, 0.9) if actif else Color(0.15, 0.13, 0.11, 0.9))
-		draw_rect(r, Color(0.65, 0.55, 0.4), false, 2.0)
-		draw_string(ThemeDB.fallback_font, r.position + Vector2(0, 33), t, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color.WHITE)
-
-	func _gui_input(event: InputEvent) -> void:
-		if not (event is InputEventMouseButton and event.pressed) or ecran.duel == null or ecran.duel.fini:
-			return
-		var p: Vector2 = event.position
-		if p.y >= 510 and p.y <= 560:
-			if p.x < 150:
-				ecran.vitesse = 1.0
-			elif p.x < 308:
-				ecran.vitesse = 3.0
-			else:
-				ecran.duel.resoudre()
-				ecran.lus = ecran.duel.evenements.size()
-				ecran.inc.fin_combat(ecran.duel, ecran.duel_pve)
-				ecran.rafraichir()
-		queue_redraw()
 
 
 # =============================================================================
@@ -768,18 +842,18 @@ class OptionCarte extends Control:
 	var option: Dictionary
 	var action: Callable
 
-	func _init(e, o: Dictionary, a: Callable) -> void:
+	func _init(e, o: Dictionary, a: Callable, taille := Vector2(190, 300)) -> void:
 		ecran = e
 		option = o
 		action = a
-		custom_minimum_size = Vector2(190, 300)
+		custom_minimum_size = taille
 
 	func _draw() -> void:
 		var police := ThemeDB.fallback_font
 		var r := Rect2(Vector2.ZERO, size)
 		draw_rect(r, Color(0.1, 0.09, 0.08, 0.92))
 		draw_rect(r, Color(0.6, 0.5, 0.35), false, 2.0)
-		var zone := Rect2(Vector2(8, 8), Vector2(size.x - 16, 170))
+		var zone := Rect2(Vector2(8, 8), Vector2(size.x - 16, size.y * 0.62))
 		var titre := ""
 		var detail := ""
 		match option["type"]:
@@ -808,8 +882,8 @@ class OptionCarte extends Control:
 					draw_arc(zone.get_center() + Vector2(-36 + (i % 4) * 24, 20 - (i / 4) * 18), 13, 0, TAU, 16, Color(0.5, 0.38, 0.1), 2)
 				titre = "Fouiller"
 				detail = "+%d butin" % option.get("n", 0)
-		draw_string(police, Vector2(0, 204), titre, HORIZONTAL_ALIGNMENT_CENTER, size.x, 22, Color(0.95, 0.82, 0.45))
-		draw_multiline_string(police, Vector2(10, 230), detail, HORIZONTAL_ALIGNMENT_CENTER, size.x - 20, 14, -1,
+		draw_string(police, Vector2(0, zone.end.y + 28), titre, HORIZONTAL_ALIGNMENT_CENTER, size.x, 22, Color(0.95, 0.82, 0.45))
+		draw_multiline_string(police, Vector2(10, zone.end.y + 52), detail, HORIZONTAL_ALIGNMENT_CENTER, size.x - 20, 14, -1,
 				Color(0.85, 0.85, 0.8))
 
 	func _gui_input(event: InputEvent) -> void:

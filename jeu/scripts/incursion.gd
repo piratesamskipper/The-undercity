@@ -6,7 +6,6 @@ extends RefCounted
 const ETAGES := 9
 const ZONES := ["Égouts", "Catacombes", "Underdark"]
 const EFFECTIFS_DEPART := 10
-const RESERVE_MAX := 4
 const PART_SI_ELIMINE := 0.75
 const DEPART := {"HR": ["esclaves", "surineur", "detritus"], "G": ["bleusaille", "arbalete", "pavois"]}
 
@@ -18,7 +17,7 @@ var phase := "evenement"        # evenement, preparation_pve, preparation_jcj, p
 var effectifs := EFFECTIFS_DEPART
 var butin := 0
 var plateau: Array = []         # [{id, niveau, ancre}]
-var reserve: Array = []         # [{id, niveau}]
+var reserve: Array = []         # grille 3x3 comme le plateau : [{id, niveau, ancre}]
 var options: Array = []         # choix de l'événement en cours
 var issue := ""                 # abri, elimine, complete
 var dernier := ""               # texte du dernier résultat
@@ -100,8 +99,10 @@ func choisir_option(i: int) -> void:
 			var a = Cartes.place_libre(plateau, defs, o["id"])
 			if a != null:
 				plateau.append({"id": o["id"], "niveau": 1, "ancre": a})
-			elif reserve.size() < RESERVE_MAX:
-				reserve.append({"id": o["id"], "niveau": 1})
+			else:
+				var ar = Cartes.place_libre(reserve, defs, o["id"])
+				if ar != null:
+					reserve.append({"id": o["id"], "niveau": 1, "ancre": ar})
 		"amelioration":
 			plateau[o["index"]]["niveau"] += 1
 		"effectif":
@@ -114,28 +115,28 @@ func choisir_option(i: int) -> void:
 
 # --- Placement (hors combat) -------------------------------------------------
 
-func deplacer(i: int, ancre: Vector2i) -> bool:
-	if not Cartes.peut_placer(plateau, defs, plateau[i]["id"], ancre, i):
+## Déplace une carte d'une grille à l'autre (ou dans la même) : grilles « plateau » et « reserve ».
+func deplacer_carte(source: String, i: int, dest: String, ancre: Vector2i) -> bool:
+	var src: Array = plateau if source == "plateau" else reserve
+	var dst: Array = plateau if dest == "plateau" else reserve
+	var c: Dictionary = src[i]
+	var sauf := i if source == dest else -1
+	if not Cartes.peut_placer(dst, defs, c["id"], ancre, sauf):
 		return false
-	plateau[i]["ancre"] = ancre
+	if source == dest:
+		c["ancre"] = ancre
+	else:
+		src.remove_at(i)
+		dst.append({"id": c["id"], "niveau": c["niveau"], "ancre": ancre})
 	return true
 
 
-func poser_depuis_reserve(r: int, ancre: Vector2i) -> bool:
-	var c: Dictionary = reserve[r]
-	if not Cartes.peut_placer(plateau, defs, c["id"], ancre):
-		return false
-	plateau.append({"id": c["id"], "niveau": c["niveau"], "ancre": ancre})
-	reserve.remove_at(r)
-	return true
-
-
+## Range une carte du plateau dans la première place libre de la réserve.
 func ranger(i: int) -> bool:
-	if reserve.size() >= RESERVE_MAX:
+	var a = Cartes.place_libre(reserve, defs, plateau[i]["id"])
+	if a == null:
 		return false
-	reserve.append({"id": plateau[i]["id"], "niveau": plateau[i]["niveau"]})
-	plateau.remove_at(i)
-	return true
+	return deplacer_carte("plateau", i, "reserve", a)
 
 
 # --- Combats -----------------------------------------------------------------
