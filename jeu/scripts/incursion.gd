@@ -207,6 +207,8 @@ func _croissance(id: String, recrue: Dictionary) -> void:
 					for j in Cartes.zone_cartes(plateau, defs, i, zone):
 						if Cartes.filtre_ok(defs[plateau[j]["id"]], r.get("filtre", ""), d):
 							cibles.append(plateau[j])
+			if r.get("nombre", "") == "un" and cibles.size() > 1:
+				cibles = [cibles[0]]
 			for t in cibles:
 				Cartes.ajouter_bonus(t, effet, gain)
 

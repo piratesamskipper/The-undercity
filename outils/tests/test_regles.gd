@@ -106,6 +106,27 @@ func _initialize():
 	print("ferveur : PV adverses ", df.camps[1]["pv"])
 	ok = ok and df.camps[1]["pv"] == 85.0
 	ok = ok and Cartes.puissance(1.0, 0.5) == 1.0 and Cartes.puissance(5.0, 0.75) == 4.0
+	# filtre « Vermine ou Ingénieurs » et une seule cible : la plus proche d'agir
+	var inge := _carte("inge", ["troupe"], 3.0, {"degats": 1})
+	inge["familles"] = ["ingenieurs"]
+	defs["inge"] = inge
+	var garde := _carte("garde", ["troupe"], 2.0, {"degats": 1})
+	garde["familles"] = ["formation"]
+	defs["garde"] = garde
+	defs["contremaitre"] = _carte("contremaitre", ["troupe"], 1.0, {"degats": 1}, [{"genre": "declencheur", "quand": "agit",
+		"source": "soi", "effet": "hate", "valeur": 1.0, "cible": "adjacentes", "filtre": "vermine,ingenieurs", "nombre": "un"}])
+	var dh := DuelCartes.new(defs, [{"id": "contremaitre", "niveau": 1, "ancre": Vector2i(1, 1)},
+		{"id": "rat", "niveau": 1, "ancre": Vector2i(0, 1)}, {"id": "inge", "niveau": 1, "ancre": Vector2i(2, 1)},
+		{"id": "garde", "niveau": 1, "ancre": Vector2i(1, 0)}], [{"id": "tour", "niveau": 1, "ancre": Vector2i(0, 0)}], 100)
+	dh.avancer(1.02)
+	var tps := []
+	for c in dh.camps[0]["cartes"]:
+		tps.append(snappedf(c["temps"], 0.01))
+	print("une seule cible : ", tps)
+	ok = ok and tps[1] < 1.1 and tps[2] > 1.9 and tps[3] < 1.1
+	ok = ok and Cartes.nom_filtre("vermine,ingenieurs") == "Vermine ou Ingénieurs"
+	print(Cartes.texte_regle(defs["contremaitre"]["regles"][0], 1))
+	print(Cartes.mot_regle(defs["contremaitre"]["regles"][0], defs["contremaitre"], 1))
 	print(Cartes.resume(defs["miasme"], 1))
 	print(Cartes.resume(defs["fanion"], 2))
 	ok = ok and Cartes.multiplicateur_effet("gel", 3) == 2.0 and Cartes.multiplicateur_effet("degats", 3) == 4.0

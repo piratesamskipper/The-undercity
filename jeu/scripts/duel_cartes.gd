@@ -117,12 +117,31 @@ func _cibles(k: int, j: int, zone: String, filtre: String) -> Array:
 	return res
 
 
+## Parmi des cibles, la carte la plus proche d'agir (puis la recharge la plus courte, puis la première).
+func _plus_proche(cibles: Array) -> Vector2i:
+	var meilleure: Vector2i = cibles[0]
+	var score := -INF
+	for t in cibles:
+		if t.y < 0:
+			continue
+		var c: Dictionary = camps[t.x]["cartes"][t.y]
+		var s := -1000.0
+		if c["recharge"] > 0.0:
+			s = c["temps"] / c["recharge"] - c["recharge"] / 1000.0
+		if s > score:
+			score = s
+			meilleure = t
+	return meilleure
+
+
 ## Applique l'effet d'une règle de la carte j du camp k (valeur × niveau × n).
 func _appliquer_regle(k: int, j: int, r: Dictionary, n := 1, afficher := true) -> void:
 	var cj: Dictionary = camps[k]["cartes"][j]
 	var effet: String = r.get("effet", "")
 	var v: float = float(r.get("valeur", 0)) * Cartes.multiplicateur_effet(effet, cj["niveau"]) * n
 	var cibles := _cibles(k, j, r.get("cible", "soi"), r.get("filtre", ""))
+	if r.get("nombre", "") == "un" and cibles.size() > 1:
+		cibles = [_plus_proche(cibles)]
 	for t in cibles:
 		if t.y < 0:
 			_effet_seigneur(k, j, t.x, effet, v)

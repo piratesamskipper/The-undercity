@@ -42,12 +42,13 @@ FILTRES = {"": "Toutes", "meme_famille": "Sa famille principale", **TYPES, **FAM
 # Cible de l'action : cartes adverses (Ralentir, Gel, Peste) ou mes cartes (Ferveur) ; vide = par défaut.
 CIBLES_ACTION = {k: ("Toutes les cartes adverses" if k == "adverses" else v) for k, v in ZONES.items()
                  if k not in ("seigneur_adverse", "mon_seigneur")}
+NOMBRES = {"": "Toutes", "un": "Une seule (la plus proche d'agir)"}
 DUREES = {"combat": "Ce combat", "incursion": "Toute l'incursion"}
 
 ENTETE_CARTES = ["Nom", "Faction", "Rang", "Famille principale", "Autres familles", "Types", "Forme", "Recharge (s)",
                  "Effet 1", "Valeur 1", "Effet 2", "Valeur 2", "Cible de l'action", "Illustration", "Id", "Notes"]
 ENTETE_REGLES = ["Carte", "Genre", "Quand", "Source", "Filtre source", "Effet", "Valeur", "Cible", "Filtre cible",
-                 "Multiplié par (nombre de cartes…)", "Filtre multiplicateur", "Durée", "Notes"]
+                 "Nombre de cibles", "Multiplié par (nombre de cartes…)", "Filtre multiplicateur", "Durée", "Notes"]
 
 
 def _inverse(d):
@@ -57,6 +58,8 @@ def _inverse(d):
 def _liste(cellule):
     if not cellule:
         return []
+    if isinstance(cellule, list):   # cellule à plusieurs choix lue comme une liste
+        return [str(x).strip() for x in cellule if str(x).strip()]
     return [x.strip() for x in str(cellule).split(",") if x.strip()]
 
 
@@ -67,6 +70,11 @@ def _nombre(v):
         v = v.get("number", v.get("value"))
     f = float(str(v).replace(",", "."))
     return int(f) if f == int(f) else f
+
+
+def _filtre_vers(f):
+    """Filtre du jeu (« vermine,ingenieurs ») -> cellule (« Vermine, Ingénieurs »)."""
+    return ", ".join(FILTRES[x] for x in f.split(",")) if f else FILTRES[""]
 
 
 def _id(nom, pris):
@@ -97,10 +105,11 @@ def vers_tableur(cartes):
             regles.append([c["nom"], GENRES[r["genre"]],
                            None if passif else QUAND[r["quand"]],
                            ZONES[r.get("source", "soi")] if not passif and r.get("quand") == "agit" else None,
-                           FILTRES[r.get("source_filtre", "")] if not passif and r.get("quand") in ("agit", "recrue") else None,
-                           EFFETS[r["effet"]], r.get("valeur"), ZONES[r.get("cible", "soi")], FILTRES[r.get("filtre", "")],
+                           _filtre_vers(r.get("source_filtre", "")) if not passif and r.get("quand") in ("agit", "recrue") else None,
+                           EFFETS[r["effet"]], r.get("valeur"), ZONES[r.get("cible", "soi")], _filtre_vers(r.get("filtre", "")),
+                           NOMBRES[r.get("nombre", "")] if r.get("nombre") else None,
                            ZONES[r["par"]] if r.get("par") else None,
-                           FILTRES[r.get("par_filtre", "")] if r.get("par") else None,
+                           _filtre_vers(r.get("par_filtre", "")) if r.get("par") else None,
                            None if passif else DUREES[r.get("duree", "combat")], r.get("notes")])
     return lignes, regles
 
@@ -114,6 +123,11 @@ def depuis_tableur(lignes, regles):
         if valeur not in inv:
             raise ValueError("%s inconnu(e) « %s » (ligne %d)" % (quoi, valeur, ligne))
         return inv[valeur]
+
+    def filtre(valeur, quoi, ligne):
+        """Une cellule à plusieurs choix (« Vermine, Ingénieurs ») -> « vermine,ingenieurs » ; « Toutes » l'emporte."""
+        cles = [cle(FILTRES, v, quoi, ligne) for v in _liste(valeur)]
+        return "" if "" in cles else ",".join(dict.fromkeys(cles))
 
     cartes, par_nom, pris = [], {}, set()
     for n, l in enumerate(lignes[1:], start=2):
@@ -154,18 +168,20 @@ def depuis_tableur(lignes, regles):
             if r["quand"] == "agit":
                 r["source"] = cle(ZONES, l[3], "Source", n) or "soi"
             if r["quand"] in ("agit", "recrue"):
-                r["source_filtre"] = cle(FILTRES, l[4], "Filtre source", n) or ""
+                r["source_filtre"] = filtre(l[4], "Filtre source", n)
         r["effet"] = cle(EFFETS, l[5], "Effet", n)
         if not r["effet"]:
             raise ValueError("Règle ligne %d : effet manquant" % n)
         r["valeur"] = _nombre(l[6]) or 0
         r["cible"] = cle(ZONES, l[7], "Cible", n) or "soi"
-        r["filtre"] = cle(FILTRES, l[8], "Filtre cible", n) or ""
-        if genre == "passif" and l[9]:
-            r["par"] = cle(ZONES, l[9], "Multiplié par", n)
-            r["par_filtre"] = cle(FILTRES, l[10], "Filtre multiplicateur", n) or ""
+        r["filtre"] = filtre(l[8], "Filtre cible", n)
+        if cle(NOMBRES, l[9], "Nombre de cibles", n):
+            r["nombre"] = "un"
+        if genre == "passif" and l[10]:
+            r["par"] = cle(ZONES, l[10], "Multiplié par", n)
+            r["par_filtre"] = filtre(l[11], "Filtre multiplicateur", n)
         if genre == "declencheur":
-            r["duree"] = "incursion" if r["quand"] == "recrue" else (cle(DUREES, l[11], "Durée", n) or "combat")
+            r["duree"] = "incursion" if r["quand"] == "recrue" else (cle(DUREES, l[12], "Durée", n) or "combat")
         par_nom[l[0]]["regles"].append(r)
     return cartes
 

@@ -268,9 +268,15 @@ static func normaliser(def: Dictionary) -> Dictionary:
 
 ## La carte `cible` passe-t-elle le filtre d'une règle portée par `porteur` ?
 ## Filtre : "" (toutes), un type, une famille, ou "meme_famille" (contient la famille principale du porteur).
+## Un filtre peut en réunir plusieurs, séparés par des virgules (« vermine,ingenieurs ») : il suffit d'un.
 static func filtre_ok(cible: Dictionary, filtre: String, porteur: Dictionary) -> bool:
 	if filtre == "" or filtre == "tous":
 		return true
+	if "," in filtre:
+		for f in filtre.split(",", false):
+			if filtre_ok(cible, f.strip_edges(), porteur):
+				return true
+		return false
 	if filtre == "meme_famille":
 		return famille(porteur) != "" and famille(porteur) in familles(cible)
 	return filtre in types(cible) or filtre in familles(cible)
@@ -279,6 +285,11 @@ static func filtre_ok(cible: Dictionary, filtre: String, porteur: Dictionary) ->
 static func nom_filtre(filtre: String) -> String:
 	if filtre == "" or filtre == "tous":
 		return ""
+	if "," in filtre:
+		var noms := []
+		for f in filtre.split(",", false):
+			noms.append(nom_filtre(f.strip_edges()))
+		return " ou ".join(noms)
 	if filtre == "meme_famille":
 		return "sa famille"
 	return NOMS_TYPES.get(filtre, FAMILLES.get(filtre, filtre))
@@ -398,6 +409,9 @@ static func texte_effet(effet: String, v: float, cible: String, filtre: String) 
 static func texte_regle(r: Dictionary, niveau: int) -> String:
 	var v := float(r.get("valeur", 0)) * multiplicateur_effet(r.get("effet", ""), niveau)
 	var eff := texte_effet(r.get("effet", ""), v, r.get("cible", "soi"), r.get("filtre", ""))
+	if r.get("nombre", "") == "un" and r.get("cible", "soi") != "soi":
+		var une := _une_carte(r.get("cible", "soi"), r.get("filtre", ""))
+		eff = texte_effet(r.get("effet", ""), v, "_", "").trim_suffix(" _") + " à " + une + ", la plus proche d'agir"
 	if r.get("genre", "passif") == "passif":
 		if r.get("par", "") != "":
 			eff += ", par " + _une_carte(r["par"], r.get("par_filtre", "")).trim_prefix("une ")
@@ -432,6 +446,8 @@ static func mot_regle(r: Dictionary, def: Dictionary, niveau := 1) -> String:
 	var f := _filtre_court(r.get("filtre", ""), def)
 	if f != "" and r.get("cible", "soi") != "soi":
 		c += " " + f
+	if r.get("nombre", "") == "un" and r.get("cible", "soi") != "soi":
+		c += " ×1"
 	if r.get("genre", "passif") == "passif":
 		if r.get("par", "") != "":
 			var pf := _filtre_court(r.get("par_filtre", ""), def)
@@ -452,6 +468,11 @@ static func mot_regle(r: Dictionary, def: Dictionary, niveau := 1) -> String:
 
 
 static func _filtre_court(filtre: String, def: Dictionary) -> String:
+	if "," in filtre:
+		var noms := []
+		for f in filtre.split(",", false):
+			noms.append(_filtre_court(f.strip_edges(), def))
+		return "/".join(noms)
 	if filtre == "meme_famille":
 		return nom_famille(famille(def))
 	return nom_filtre(filtre)
