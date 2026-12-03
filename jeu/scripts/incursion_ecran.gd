@@ -114,18 +114,21 @@ func nouvelle_incursion() -> void:
 ## Place les plateaux : symétriques autour du centre, aussi grands que l'écran le permet.
 func _disposer() -> void:
 	var t := get_viewport_rect().size
-	var b := minf(t.y - HAUT - RANGEE - 2 * CADRE - MARGE, t.x / 2.0 - ECART / 2.0 - 2 * CADRE - MARGE)
-	b = floorf(b / 3.0) * 3.0
+	# taille d'une case : la plus grande qui laisse tenir les deux plateaux de 4x3
+	var c_t := floorf(minf((t.y - HAUT - RANGEE - 2 * CADRE - MARGE) / Cartes.RANGEES,
+		(t.x / 2.0 - ECART / 2.0 - 2 * CADRE - MARGE) / Cartes.COLONNES))
+	var b := c_t * Cartes.COLONNES
+	var h := c_t * Cartes.RANGEES
 	var haut_plateau := HAUT + RANGEE + CADRE
 	var x_gauche := t.x / 2.0 - ECART / 2.0 - CADRE - b
 	var x_droite := t.x / 2.0 + ECART / 2.0 + CADRE
 	for v in [vue_joueur, vue_adverse, vue_reserve]:
-		v.custom_minimum_size = Vector2(b, b)
-		v.size = Vector2(b, b)
+		v.custom_minimum_size = Vector2(b, h)
+		v.size = Vector2(b, h)
 	vue_joueur.position = Vector2(x_gauche, haut_plateau)
 	vue_adverse.position = Vector2(x_droite, haut_plateau)
 	vue_reserve.position = Vector2(x_droite, haut_plateau)
-	zone_droite = Rect2(Vector2(x_droite - CADRE, haut_plateau - CADRE), Vector2(b + 2 * CADRE, b + 2 * CADRE))
+	zone_droite = Rect2(Vector2(x_droite - CADRE, haut_plateau - CADRE), Vector2(b + 2 * CADRE, h + 2 * CADRE))
 	panneau.position = zone_droite.position + Vector2(8, 4)
 	panneau.size = zone_droite.size - Vector2(16, 8)
 	onglet.position = Vector2(x_droite + b + CADRE - 260, HAUT + 18)
@@ -206,7 +209,7 @@ func _flotter(k: int, texte: String, couleur: Color, taille: int) -> void:
 func _flotter_carte(k: int, i: int, texte: String, couleur: Color, taille: int) -> void:
 	var v := _vue(k)
 	var c: Dictionary = duel.camps[k]["plateau"][i]
-	var c_t := v.size.x / 3.0
+	var c_t := v.size.x / Cartes.COLONNES
 	var a: Vector2i = c["ancre"]
 	for cel in Cartes.cases(defs[c["id"]], a):
 		a = cel
@@ -265,7 +268,7 @@ func _remplir_actions() -> void:
 		_bouton(actions, "Passer", _passer, 100, 46)
 	elif duel == null and inc.phase.begins_with("preparation"):
 		var pve: bool = inc.phase == "preparation_pve"
-		var b := _bouton(actions, "⚔  Lancer le combat " + ("PvE" if pve else "JCJ"), func(): _lancer(pve), 0, 46)
+		var b := _bouton(actions, "⚔  Combat " + ("PvE" if pve else "JCJ"), func(): _lancer(pve), 0, 46)
 		b.add_theme_font_size_override("font_size", 20)
 
 
@@ -336,7 +339,9 @@ func _remplir_panneau() -> void:
 				panneau.add_child(h)
 		"niveau":
 			_titre("Niveau %d !" % inc.niveau)
-			_texte("Ton seigneur gagne en expérience. Choisis une récompense :")
+			var z := inc.zone_plateau()
+			_texte("Ton seigneur gagne en expérience%s. Choisis une récompense :" % (
+				"" if z == Cartes.zone_niveau(inc.niveau - 1) else " — le plateau s'agrandit à %dx%d" % [z.x, z.y]))
 			var ligne := HBoxContainer.new()
 			ligne.add_theme_constant_override("separation", 10)
 			var larg := (zone_droite.size.x - 20 - 20) / 3.0
@@ -727,18 +732,22 @@ class VuePlateau extends Control:
 	func _draw() -> void:
 		var police := ThemeDB.fallback_font
 		var b := size.x
-		var c_t := b / 3.0
+		var c_t := b / Cartes.COLONNES
 		var o := Vector2.ZERO
 		if secousse > 0.0:
 			o = Vector2(randf_range(-6, 6), randf_range(-4, 4)) * (secousse / 0.35)
-		draw_rect(Rect2(o, Vector2(b, b)), Color(0.05, 0.04, 0.03, 0.85))
+		draw_rect(Rect2(o, size), Color(0.05, 0.04, 0.03, 0.85))
 		var graines := {"joueur": 11, "adverse": 18, "reserve": 31}
-		CadreBois.dessiner(self, Rect2(o, Vector2(b, b)), graines[role])
-		for y in 3:
-			for x in 3:
+		CadreBois.dessiner(self, Rect2(o, size), graines[role])
+		var zone := _zone()
+		for y in Cartes.RANGEES:
+			for x in Cartes.COLONNES:
 				var r := Rect2(o + Vector2(x, y) * c_t + Vector2(2, 2), Vector2.ONE * (c_t - 4))
-				draw_rect(r, Color(0.12, 0.11, 0.1, 0.85))
-				draw_rect(r, Color(0.3, 0.27, 0.22, 0.6), false, 1.0)
+				if Cartes.dans_grille(Vector2i(x, y), zone):
+					draw_rect(r, Color(0.12, 0.11, 0.1, 0.85))
+					draw_rect(r, Color(0.3, 0.27, 0.22, 0.6), false, 1.0)
+				else:
+					_case_fermee(r, police, x, y)
 		var defs: Dictionary = ecran.defs
 		var cartes := _cartes()
 		var sens := 1.0 if role == "joueur" else -1.0
@@ -839,11 +848,32 @@ class VuePlateau extends Control:
 		var s2 = Donnees.unite(Donnees.seigneur_de("G"))
 		return Donnees.texture(s2.get("image", "")) if s2 != null else null
 
+	## Partie ouverte de cette grille (la réserve est toute ouverte).
+	func _zone() -> Vector2i:
+		if role == "reserve":
+			return Cartes.GRILLE
+		if role == "adverse":
+			return Cartes.zone_niveau(ecran.inc.niveau_adverse())
+		return ecran.inc.zone_plateau()
+
+	## Case encore fermée : planches clouées en travers, et le niveau qui l'ouvre.
+	func _case_fermee(r: Rect2, police: Font, x: int, y: int) -> void:
+		draw_rect(r, Color(0.03, 0.025, 0.02, 0.92))
+		var bois := Color(0.3, 0.21, 0.13, 0.85)
+		draw_line(r.position + Vector2(8, 10), r.end - Vector2(8, 10), bois, 7.0)
+		draw_line(Vector2(r.end.x - 8, r.position.y + 10), Vector2(r.position.x + 8, r.end.y - 10), bois, 7.0)
+		if role == "joueur":
+			var n := 1
+			while n < Cartes.OUVERTURES.size() and not Cartes.dans_grille(Vector2i(x, y), Cartes.zone_niveau(n)):
+				n += 1
+			draw_string(police, r.get_center() + Vector2(-r.size.x / 2, 6), "Niv. %d" % n, HORIZONTAL_ALIGNMENT_CENTER,
+				r.size.x, 18, Color(0.8, 0.7, 0.55))
+
 	func _gui_input(event: InputEvent) -> void:
 		if role == "adverse" or not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 			return
 		var p: Vector2 = event.position
-		var c_t := size.x / 3.0
+		var c_t := size.x / Cartes.COLONNES
 		var c := Vector2i(floori(p.x / c_t), floori(p.y / c_t))
 		if Cartes.dans_grille(c):
 			ecran.toucher(role, c)

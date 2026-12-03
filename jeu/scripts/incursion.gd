@@ -48,9 +48,13 @@ func _init(definitions: Dictionary, camp := "HR") -> void:
 			if defs[id]["faction"] == faction and depart.size() < 3:
 				depart.append(id)
 	for id in depart:
-		var a = Cartes.place_libre(plateau, defs, id)
+		var a = Cartes.place_libre(plateau, defs, id, zone_plateau())
 		if a != null:
 			plateau.append({"id": id, "niveau": 1, "ancre": a})
+		else:
+			var ar = Cartes.place_libre(reserve, defs, id)
+			if ar != null:
+				reserve.append({"id": id, "niveau": 1, "ancre": ar})
 	generer_options()
 
 
@@ -65,6 +69,11 @@ func nom_zone() -> String:
 ## PV en combat : suivent le niveau du seigneur (×1,42 par niveau, environ ×10 sur une incursion).
 static func pv_niveau(n: int) -> int:
 	return int(snappedf(100.0 * pow(1.42, n - 1), 10.0))
+
+
+## Partie ouverte du plateau : 2x2 au niveau 1, 3x2, 3x3, puis 4x3 au niveau 4.
+func zone_plateau() -> Vector2i:
+	return Cartes.zone_niveau(niveau)
 
 
 func pv_combat() -> int:
@@ -156,7 +165,7 @@ func recruter(id: String, niveau := 1) -> bool:
 		_croissance(id, ex["carte"])
 		annonce = "Fusion ! %s niv. %d" % [defs[id]["nom"], niveau + 1]
 		return true
-	var a = Cartes.place_libre(plateau, defs, id)
+	var a = Cartes.place_libre(plateau, defs, id, zone_plateau())
 	if a != null:
 		var nouvelle := {"id": id, "niveau": niveau, "ancre": a}
 		plateau.append(nouvelle)
@@ -219,7 +228,7 @@ func deplacer_carte(source: String, i: int, dest: String, ancre: Vector2i) -> bo
 			annonce = "Fusion ! %s niv. %d" % [defs[c["id"]]["nom"], t["niveau"]]
 			return true
 	var sauf := i if source == dest else -1
-	if not Cartes.peut_placer(dst, defs, c["id"], ancre, sauf):
+	if not Cartes.peut_placer(dst, defs, c["id"], ancre, sauf, zone_plateau() if dest == "plateau" else Cartes.GRILLE):
 		return false
 	if source == dest:
 		c["ancre"] = ancre
@@ -255,7 +264,7 @@ func generer_adversaire(pve: bool) -> Array:
 		if p.size() >= n:
 			break
 		var id: String = pool[rng.randi() % pool.size()]
-		var a = Cartes.place_libre(p, defs, id)
+		var a = Cartes.place_libre(p, defs, id, Cartes.zone_niveau(niveau_adverse()))
 		if a != null:
 			var niv := int(moyen) + (1 if rng.randf() < moyen - int(moyen) else 0)
 			p.append({"id": id, "niveau": clampi(niv, 1, NIVEAU_MAX), "ancre": a})
@@ -276,7 +285,7 @@ func nouveau_duel(pve: bool) -> DuelCartes:
 # --- Expérience et talents ---------------------------------------------------
 
 func talents_adverses_nombre(pve: bool) -> int:
-	return (etage - 1) / 2 + (0 if pve else 1)
+	return (etage - 1) / 2 + (0 if pve or etage == 1 else 1)
 
 ## XP nécessaire pour passer au niveau suivant.
 func seuil() -> int:
@@ -340,10 +349,13 @@ func choisir_niveau(i: int) -> void:
 func fin_combat(duel: DuelCartes, pve: bool) -> void:
 	_fin_combat(duel, pve)
 	var gain := (3 if pve else 5) if duel.vainqueur == 0 else 1
+	var zone_avant := zone_plateau()
 	gagner_xp(gain)
 	dernier += " +%d XP." % gain
 	if niveaux_a_choisir > 0 and phase != "fin":
 		dernier += " Niveau %d !" % niveau
+		if zone_plateau() != zone_avant:
+			dernier += " Le plateau s'agrandit (%dx%d)." % [zone_plateau().x, zone_plateau().y]
 	if phase != "fin" and niveaux_a_choisir > 0:
 		phase_apres = phase
 		phase = "niveau"

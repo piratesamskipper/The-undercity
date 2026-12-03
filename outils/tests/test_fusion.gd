@@ -9,6 +9,11 @@ func _initialize():
 		defs[d["id"]] = d
 	var inc := Incursion.new(defs)
 	var ok := true
+	# plateau : 2x2 au niveau 1, case fermée refusée, 4x3 au niveau 4
+	ok = ok and inc.zone_plateau() == Vector2i(2, 2)
+	ok = ok and not Cartes.peut_placer(inc.plateau, defs, "surineur", Vector2i(2, 0), -1, inc.zone_plateau())
+	inc.niveau = 4
+	ok = ok and inc.zone_plateau() == Vector2i(4, 3)
 	var n := inc.plateau.size()
 	# recruter un doublon de niveau 1 : pas de nouvelle carte, la carte passe niveau 2
 	inc.recruter("surineur", 1)

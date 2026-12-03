@@ -1,10 +1,14 @@
 class_name Cartes
 extends RefCounted
-## Règles du plateau de cartes : grille 3x3, formes, placement, niveaux.
+## Règles du plateau de cartes : grille 4x3 (ouverte peu à peu avec le niveau du seigneur), formes, placement, niveaux.
 ## Un plateau est une liste de cartes posées : [{id, niveau, ancre: Vector2i}].
-## La réserve est une liste de cartes non posées : [{id, niveau}].
+## La réserve est une grille 4x3 entièrement ouverte, au même format.
 
-const TAILLE := 3
+const COLONNES := 4
+const RANGEES := 3
+const GRILLE := Vector2i(COLONNES, RANGEES)
+## Cases ouvertes du plateau selon le niveau du seigneur (en partant du coin haut-gauche).
+const OUVERTURES := [Vector2i(2, 2), Vector2i(3, 2), Vector2i(3, 3), Vector2i(4, 3)]
 
 ## Cases occupées par chaque forme, à partir de l'ancre (coin haut-gauche de la forme).
 const FORMES := {
@@ -107,8 +111,13 @@ static func cases(def: Dictionary, ancre: Vector2i) -> Array:
 	return res
 
 
-static func dans_grille(c: Vector2i) -> bool:
-	return c.x >= 0 and c.x < TAILLE and c.y >= 0 and c.y < TAILLE
+## Partie ouverte du plateau au niveau `niveau` du seigneur.
+static func zone_niveau(niveau: int) -> Vector2i:
+	return OUVERTURES[clampi(niveau, 1, OUVERTURES.size()) - 1]
+
+
+static func dans_grille(c: Vector2i, zone := GRILLE) -> bool:
+	return c.x >= 0 and c.x < zone.x and c.y >= 0 and c.y < zone.y
 
 
 ## Cases occupées du plateau -> index de la carte posée.
@@ -122,19 +131,20 @@ static func occupation(plateau: Array, defs: Dictionary, sauf := -1) -> Dictiona
 	return occ
 
 
-static func peut_placer(plateau: Array, defs: Dictionary, id: String, ancre: Vector2i, sauf := -1) -> bool:
+static func peut_placer(plateau: Array, defs: Dictionary, id: String, ancre: Vector2i, sauf := -1,
+		zone := GRILLE) -> bool:
 	var occ := occupation(plateau, defs, sauf)
 	for c in cases(defs[id], ancre):
-		if not dans_grille(c) or occ.has(c):
+		if not dans_grille(c, zone) or occ.has(c):
 			return false
 	return true
 
 
 ## Première ancre libre pour cette carte (ou null).
-static func place_libre(plateau: Array, defs: Dictionary, id: String):
-	for y in TAILLE:
-		for x in TAILLE:
-			if peut_placer(plateau, defs, id, Vector2i(x, y)):
+static func place_libre(plateau: Array, defs: Dictionary, id: String, zone := GRILLE):
+	for y in zone.y:
+		for x in zone.x:
+			if peut_placer(plateau, defs, id, Vector2i(x, y), -1, zone):
 				return Vector2i(x, y)
 	return null
 
