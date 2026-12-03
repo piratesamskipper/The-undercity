@@ -36,12 +36,15 @@ ZONES = {"soi": "Elle-même", "adjacentes": "Adjacentes", "diagonales": "Diagona
          "colonne": "Même colonne (au moins une case)", "colonne_entiere": "Même colonne (toutes les cases)",
          "toutes": "Toutes mes autres cartes", "adverses": "Cartes adverses",
          "adverse_prochaine": "Carte adverse la plus proche d'agir",
+         "adverse_rapide": "Carte adverse la plus rapide",
          "seigneur_adverse": "Seigneur adverse", "mon_seigneur": "Mon seigneur"}
 FILTRES = {"": "Toutes", "meme_famille": "Sa famille principale", **TYPES, **FAMILLES}
+CIBLES_ACTION = {"adverse_prochaine": "Carte adverse la plus proche d'agir", "adverse_rapide": "Carte adverse la plus rapide",
+                 "adverses": "Toutes les cartes adverses"}
 DUREES = {"combat": "Ce combat", "incursion": "Toute l'incursion"}
 
 ENTETE_CARTES = ["Nom", "Faction", "Rang", "Famille principale", "Autres familles", "Types", "Forme", "Recharge (s)",
-                 "Effet 1", "Valeur 1", "Effet 2", "Valeur 2", "Illustration", "Id", "Notes"]
+                 "Effet 1", "Valeur 1", "Effet 2", "Valeur 2", "Cible de l'action", "Illustration", "Id", "Notes"]
 ENTETE_REGLES = ["Carte", "Genre", "Quand", "Source", "Filtre source", "Effet", "Valeur", "Cible", "Filtre cible",
                  "Multiplié par (nombre de cartes…)", "Filtre multiplicateur", "Durée", "Notes"]
 
@@ -87,7 +90,7 @@ def vers_tableur(cartes):
                        FAMILLES.get(fam[0]) if fam else None, ", ".join(FAMILLES[f] for f in fam[1:]) or None,
                        ", ".join(TYPES[t] for t in c.get("types", [])), FORMES[c["forme"]], c["recharge"],
                        EFFETS_ACTION.get(act[0][0]), act[0][1], EFFETS_ACTION.get(act[1][0]), act[1][1],
-                       c.get("image"), c["id"], c.get("notes")])
+                       CIBLES_ACTION[c["cible"]] if c.get("cible") else None, c.get("image"), c["id"], c.get("notes")])
         for r in c.get("regles", []):
             passif = r.get("genre") == "passif"
             regles.append([c["nom"], GENRES[r["genre"]],
@@ -117,7 +120,7 @@ def depuis_tableur(lignes, regles):
         if not l[0]:
             continue
         nom = str(l[0]).strip()
-        ident = (l[13] or "").strip() or _id(nom, pris)
+        ident = (l[14] or "").strip() or _id(nom, pris)
         pris.add(ident)
         familles = [cle(FAMILLES, l[3], "Famille", n)] if l[3] else []
         familles += [cle(FAMILLES, f, "Famille", n) for f in _liste(l[4]) if FAMILLES.get(familles[0] if familles else "") != f]
@@ -129,9 +132,12 @@ def depuis_tableur(lignes, regles):
         c = {"id": ident, "nom": nom, "faction": cle(FACTIONS, l[1], "Faction", n),
              "types": [cle(TYPES, t, "Type", n) for t in _liste(l[5])], "familles": familles,
              "forme": cle(FORMES, l[6], "Forme", n) or "1", "rang": int(str(l[2] or "1").strip("'")),
-             "recharge": float(_nombre(l[7]) or 0), "action": action, "regles": [], "image": l[12] or ""}
-        if l[14]:
-            c["notes"] = l[14]
+             "recharge": float(_nombre(l[7]) or 0), "action": action, "regles": [], "image": l[13] or ""}
+        cible = cle(CIBLES_ACTION, l[12], "Cible de l'action", n)
+        if cible and cible != "adverse_prochaine":
+            c["cible"] = cible
+        if l[15]:
+            c["notes"] = l[15]
         cartes.append(c)
         par_nom[nom] = c
     for n, l in enumerate(regles[1:], start=2):

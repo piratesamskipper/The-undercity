@@ -172,8 +172,11 @@ const ZONES := {
 	"colonne": "cartes de sa colonne", "colonne_entiere": "cartes sur les mêmes colonnes",
 	"toutes": "toutes mes autres cartes", "adverses": "cartes adverses",
 	"adverse_prochaine": "carte adverse la plus proche d'agir",
+	"adverse_rapide": "carte adverse la plus rapide",
 	"seigneur_adverse": "seigneur adverse", "mon_seigneur": "mon seigneur",
 }
+## Cibles possibles de Ralentir et Gel dans l'action d'une carte (colonne « Cible de l'action »).
+const CIBLES_ACTION := ["adverse_prochaine", "adverse_rapide", "adverses"]
 const QUAND := {
 	"debut": "Début du combat", "agit": "Quand une carte agit", "recrue": "Quand on recrute une carte",
 	"pv_moitie": "Quand mon seigneur passe sous 50 % de PV",
@@ -185,6 +188,12 @@ static func action(def: Dictionary) -> Dictionary:
 	if def.has("action"):
 		return def["action"]
 	return normaliser(def.duplicate(true))["action"]
+
+
+## Qui visent Ralentir et Gel de l'action (par défaut : la carte adverse la plus proche d'agir).
+static func cible_action(def: Dictionary) -> String:
+	var c: String = def.get("cible", "")
+	return c if c in CIBLES_ACTION else "adverse_prochaine"
 
 
 static func regles(def: Dictionary) -> Array:
@@ -255,6 +264,7 @@ const A_ZONES := {
 	"ligne_entiere": "aux cartes sur les mêmes lignes", "colonne": "aux cartes de sa colonne",
 	"colonne_entiere": "aux cartes sur les mêmes colonnes", "toutes": "à mes autres cartes",
 	"adverses": "aux cartes adverses", "adverse_prochaine": "à la carte adverse la plus proche d'agir",
+	"adverse_rapide": "à la carte adverse la plus rapide",
 	"seigneur_adverse": "au seigneur adverse", "mon_seigneur": "à mon seigneur",
 }
 ## Zones en complément d'une carte (« une carte de sa ligne »).
@@ -262,7 +272,7 @@ const DE_ZONES := {
 	"adjacentes": "adjacente", "diagonales": "en diagonale", "voisines": "voisine", "gauche": "à sa gauche",
 	"droite": "à sa droite", "haut": "au-dessus d'elle", "bas": "en dessous d'elle", "ligne": "de sa ligne",
 	"ligne_entiere": "sur les mêmes lignes", "colonne": "de sa colonne", "colonne_entiere": "sur les mêmes colonnes",
-	"toutes": "alliée", "adverses": "adverse", "adverse_prochaine": "adverse",
+	"toutes": "alliée", "adverses": "adverse", "adverse_prochaine": "adverse", "adverse_rapide": "adverse",
 }
 
 
@@ -390,7 +400,7 @@ static func mot_regle(r: Dictionary, def: Dictionary, niveau := 1) -> String:
 	var c: String = {"soi": "", "gauche": " ←", "droite": " →", "haut": " ↑", "bas": " ↓", "adjacentes": " ✚",
 		"diagonales": " ✕", "voisines": " ✱", "ligne": " ↔", "ligne_entiere": " ↔", "colonne": " ↕",
 		"colonne_entiere": " ↕", "toutes": " alliés", "adverses": " ennemis", "adverse_prochaine": " ennemi",
-		"seigneur_adverse": " ennemi", "mon_seigneur": " seigneur"}.get(r.get("cible", ""), "")
+		"adverse_rapide": " ennemi", "seigneur_adverse": " ennemi", "mon_seigneur": " seigneur"}.get(r.get("cible", ""), "")
 	var f := _filtre_court(r.get("filtre", ""), def)
 	if f != "" and r.get("cible", "soi") != "soi":
 		c += " " + f
@@ -479,6 +489,11 @@ static func voisines(plateau: Array, defs: Dictionary, i: int, en_biais := false
 	return res
 
 
+static func _objet_action(def: Dictionary) -> String:
+	return {"adverse_rapide": "la carte adverse la plus rapide", "adverses": "toutes les cartes adverses"}.get(
+		cible_action(def), "la carte adverse la plus proche d'agir")
+
+
 ## Texte des effets d'une carte à un niveau donné : action, puis une ligne par règle.
 static func resume(def: Dictionary, niveau: int) -> String:
 	var act := action(def)
@@ -488,9 +503,9 @@ static func resume(def: Dictionary, niveau: int) -> String:
 			var v := float(act[k]) * multiplicateur_effet(k, niveau)
 			match k:
 				"ralentir":
-					morceaux.append("ralentit %s s la carte adverse la plus proche d'agir" % _nombre(v))
+					morceaux.append("ralentit %s s %s" % [_nombre(v), _objet_action(def)])
 				"gel":
-					morceaux.append("gèle %s s la carte adverse la plus proche d'agir" % _nombre(v))
+					morceaux.append("gèle %s s %s" % [_nombre(v), _objet_action(def)])
 				_:
 					morceaux.append("%s %s" % [_nombre(v), NOMS_EFFETS[k]])
 	var lignes := []

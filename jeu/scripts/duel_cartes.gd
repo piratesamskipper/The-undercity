@@ -93,7 +93,7 @@ func _cibles(k: int, j: int, zone: String, filtre: String) -> Array:
 			return [Vector2i(1 - k, -1)]
 		"mon_seigneur":
 			return [Vector2i(k, -1)]
-		"adverses", "adverse_prochaine":
+		"adverses", "adverse_prochaine", "adverse_rapide":
 			var lui: Dictionary = camps[1 - k]
 			var meilleur := -1.0
 			for i in lui["cartes"].size():
@@ -102,8 +102,13 @@ func _cibles(k: int, j: int, zone: String, filtre: String) -> Array:
 					continue
 				if zone == "adverses":
 					res.append(Vector2i(1 - k, i))
-				elif ci["recharge"] > 0.0 and ci["temps"] / ci["recharge"] > meilleur:
+				elif ci["recharge"] <= 0.0:
+					continue
+				elif zone == "adverse_prochaine" and ci["temps"] / ci["recharge"] > meilleur:
 					meilleur = ci["temps"] / ci["recharge"]
+					res = [Vector2i(1 - k, i)]
+				elif zone == "adverse_rapide" and (meilleur < 0.0 or ci["recharge"] < meilleur):
+					meilleur = ci["recharge"]   # à égalité : la première carte du plateau
 					res = [Vector2i(1 - k, i)]
 			return res
 	for i in Cartes.zone_cartes(camps[k]["plateau"], defs, j, zone):
@@ -212,7 +217,7 @@ func _source_ok(kk: int, j: int, r: Dictionary, k: int, i: int) -> bool:
 		return false
 	if src == "soi":
 		return kk == k and j == i
-	if src == "adverses" or src == "adverse_prochaine":
+	if src in ["adverses", "adverse_prochaine", "adverse_rapide"]:
 		return kk != k
 	return kk == k and i in Cartes.zone_cartes(camps[k]["plateau"], defs, j, src)
 
@@ -310,7 +315,7 @@ func _declencher(k: int, i: int) -> void:
 		_log(k, i, "%s : +%d brûlure" % [nom, e["brulure"]], "brulure", e["brulure"])
 	for ctl in ["ralentir", "gel"]:
 		if e.has(ctl):
-			for t in _cibles(k, i, "adverse_prochaine", ""):
+			for t in _cibles(k, i, Cartes.cible_action(defs[moi["cartes"][i]["id"]]), ""):
 				if _effet_carte(camps[t.x]["cartes"][t.y], ctl, e[ctl]):
 					_log(t.x, t.y, "", ctl, e[ctl])
 	_evenement("agit", k, i)

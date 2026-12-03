@@ -72,6 +72,26 @@ func _initialize():
 	dl.avancer(2.5)   # ralenti à partir de 1 s : 1 + 1,5 / 1,5 = 2 s de recharge
 	print("ralentir : ", snappedf(dl.camps[1]["cartes"][0]["temps"], 0.01))
 	ok = ok and absf(dl.camps[1]["cartes"][0]["temps"] - 2.0) < 0.06
+	# cible de l'action : la plus rapide, puis toutes les cartes adverses
+	defs["vif"] = _carte("vif", ["troupe"], 3.0, {"degats": 1})
+	var givre_r: Dictionary = defs["givre"].duplicate(true)
+	givre_r["id"] = "givre_r"
+	givre_r["cible"] = "adverse_rapide"
+	defs["givre_r"] = givre_r
+	var givre_t: Dictionary = defs["givre"].duplicate(true)
+	givre_t["id"] = "givre_t"
+	givre_t["cible"] = "adverses"
+	defs["givre_t"] = givre_t
+	var deux := [{"id": "rat", "niveau": 1, "ancre": Vector2i(0, 0)}, {"id": "vif", "niveau": 1, "ancre": Vector2i(1, 0)}]
+	var dr2 := DuelCartes.new(defs, [{"id": "givre_r", "niveau": 1, "ancre": Vector2i(0, 0)}], deux.duplicate(true), 100)
+	dr2.avancer(1.5)
+	print("gel rapide : ", dr2.camps[1]["cartes"][0]["gel"], " ", dr2.camps[1]["cartes"][1]["gel"])
+	ok = ok and dr2.camps[1]["cartes"][0]["gel"] == 0.0 and dr2.camps[1]["cartes"][1]["gel"] > 0.0
+	var dt := DuelCartes.new(defs, [{"id": "givre_t", "niveau": 1, "ancre": Vector2i(0, 0)}], deux.duplicate(true), 100)
+	dt.avancer(1.5)
+	print("gel tous : ", dt.camps[1]["cartes"][0]["gel"], " ", dt.camps[1]["cartes"][1]["gel"])
+	ok = ok and dt.camps[1]["cartes"][0]["gel"] > 0.0 and dt.camps[1]["cartes"][1]["gel"] > 0.0
+	print(Cartes.resume(givre_t, 1))
 	ok = ok and Cartes.multiplicateur_effet("gel", 3) == 2.0 and Cartes.multiplicateur_effet("degats", 3) == 4.0
 
 	# textes

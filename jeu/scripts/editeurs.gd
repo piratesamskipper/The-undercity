@@ -286,6 +286,9 @@ class EditeurCartesJCJ extends HBoxContainer:
 				ed.ligne_nombre(fiche, e[1], int(eff.get(cle, 0)), 0, e[3], func(v): _effet(c, cle, v), 5)
 			else:
 				ed.ligne_decimal(fiche, e[1], float(eff.get(cle, 0.0)), 0.0, e[3], func(v): _effet(c, cle, v), 0.5, 2.0)
+		_menu(_ligne("Cible de Ralentir / Gel"), [["adverse_prochaine", "Carte adverse la plus proche d'agir"],
+				["adverse_rapide", "Carte adverse la plus rapide"], ["adverses", "Toutes les cartes adverses"]],
+				Cartes.cible_action(c), func(v): _cible(c, v))
 		var regles := Label.new()
 		regles.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var lignes := []
@@ -294,6 +297,13 @@ class EditeurCartesJCJ extends HBoxContainer:
 		regles.text = "Règles (à modifier dans le tableur, onglet Règles) :\n" + ("\n".join(lignes) if not lignes.is_empty() else "aucune")
 		regles.add_theme_color_override("font_color", Color(0.85, 0.85, 0.8))
 		fiche.add_child(regles)
+
+	func _cible(c: Dictionary, v: String) -> void:
+		if v == "adverse_prochaine":
+			c.erase("cible")
+		else:
+			c["cible"] = v
+		_sauver(false)
 
 	func _effet(c: Dictionary, cle: String, v) -> void:
 		if float(v) == 0.0:
