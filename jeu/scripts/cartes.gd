@@ -59,7 +59,7 @@ static func type_principal(def: Dictionary) -> String:
 static func texte_types(def: Dictionary) -> String:
 	return " · ".join(types(def).map(func(t): return NOMS_TYPES.get(t, t)))
 ## Ordre de priorité pour la valeur principale d'une carte (celle que renforcent meute, élan, croissance).
-const PRINCIPALES := ["degats", "bouclier", "soin", "poison"]
+const PRINCIPALES := ["degats", "bouclier", "soin", "poison", "brulure"]
 
 
 static func familles(def: Dictionary) -> Array:
@@ -89,11 +89,11 @@ static func principale(effets: Dictionary) -> String:
 
 ## Effets de l'action d'une carte posée (niveau et bonus d'incursion compris).
 static func valeurs(def: Dictionary, carte: Dictionary) -> Dictionary:
-	var m := multiplicateur(int(carte.get("niveau", 1)))
+	var n := int(carte.get("niveau", 1))
 	var eff := {}
 	var act := action(def)
 	for k in act:
-		eff[k] = float(act[k]) * m
+		eff[k] = float(act[k]) * multiplicateur_effet(k, n)
 	var b := bonus(carte)
 	for k in b:
 		var cle: String = principale(eff) if k == "principale" else k
@@ -138,19 +138,32 @@ static func multiplicateur(niveau: int) -> float:
 	return pow(2.0, niveau - 1)
 
 
+## Les durées (ralentir, gel, hâte) montent moins vite : ×1, ×1,5, ×2.
+static func multiplicateur_effet(effet: String, niveau: int) -> float:
+	if effet in EFFETS_DUREE:
+		return 1.0 + 0.5 * (niveau - 1)
+	return multiplicateur(niveau)
+
+
 # --- Règles des cartes -------------------------------------------------------
 # Une carte a une action (recharge + effets) et des règles :
 #   passif      : {genre, effet, valeur, cible, filtre, par?, par_filtre?}
 #   déclencheur : {genre, quand, source?, source_filtre?, effet, valeur, cible, filtre, duree}
 
 ## Effets possibles d'une action (sur le seigneur adverse ou le sien, ou la carte adverse la plus proche d'agir).
-const EFFETS_ACTION := ["degats", "bouclier", "soin", "poison", "ralentir"]
+const EFFETS_ACTION := ["degats", "bouclier", "soin", "poison", "brulure", "ralentir", "gel"]
 const NOMS_EFFETS := {
-	"degats": "dégâts", "bouclier": "bouclier", "soin": "soin", "poison": "poison", "principale": "valeur principale",
-	"vitesse": "% de vitesse", "hate": "s d'avance", "ralentir": "s de retard",
+	"degats": "dégâts", "bouclier": "bouclier", "soin": "soin", "poison": "poison", "brulure": "brûlure",
+	"principale": "valeur principale", "vitesse": "% de vitesse", "hate": "s d'avance",
+	"ralentir": "s de ralentissement", "gel": "s de gel",
 }
 ## Effets qui renforcent une valeur de carte (les autres agissent sur le temps de recharge).
-const EFFETS_VALEUR := ["degats", "bouclier", "soin", "poison", "principale"]
+const EFFETS_VALEUR := ["degats", "bouclier", "soin", "poison", "brulure", "principale"]
+## Effets en secondes, qui montent moins vite avec le niveau.
+const EFFETS_DUREE := ["ralentir", "gel", "hate"]
+## Ralentir : la recharge avance 1,5 fois moins vite. Brûlure : perd 25 % de ses charges à chaque seconde.
+const FACTEUR_RALENTI := 1.5
+const DECLIN_BRULURE := 0.75
 const ZONES := {
 	"soi": "elle-même", "adjacentes": "cartes adjacentes", "diagonales": "cartes en diagonale",
 	"voisines": "cartes voisines", "gauche": "carte à gauche", "droite": "carte à droite",
@@ -334,6 +347,8 @@ static func texte_effet(effet: String, v: float, cible: String, filtre: String) 
 	var quoi: String = NOMS_EFFETS.get(effet, effet)
 	if cible == "soi":
 		return "+%s %s" % [_nombre(v), "à sa valeur principale" if effet == "principale" else quoi]
+	if effet in ["ralentir", "gel"]:
+		return "%s %s %s" % [_nombre(v), quoi, qui]
 	if effet == "vitesse":
 		return "+%s %s %s" % [_nombre(v), quoi, qui]
 	if cible == "seigneur_adverse":
@@ -343,7 +358,7 @@ static func texte_effet(effet: String, v: float, cible: String, filtre: String) 
 
 ## Phrase d'une règle, valeurs au niveau donné.
 static func texte_regle(r: Dictionary, niveau: int) -> String:
-	var v := float(r.get("valeur", 0)) * multiplicateur(niveau)
+	var v := float(r.get("valeur", 0)) * multiplicateur_effet(r.get("effet", ""), niveau)
 	var eff := texte_effet(r.get("effet", ""), v, r.get("cible", "soi"), r.get("filtre", ""))
 	if r.get("genre", "passif") == "passif":
 		if r.get("par", "") != "":
@@ -367,10 +382,11 @@ static func texte_regle(r: Dictionary, niveau: int) -> String:
 
 ## Mot court d'une règle, pour la carte dessinée (ex. « +4 dég. ✚ », « Formation agit ⇒ +1 »).
 static func mot_regle(r: Dictionary, def: Dictionary, niveau := 1) -> String:
-	var v := _nombre(float(r.get("valeur", 0)) * multiplicateur(niveau))
 	var effet: String = r.get("effet", "")
+	var v := _nombre(float(r.get("valeur", 0)) * multiplicateur_effet(effet, niveau))
 	var e: String = {"degats": "+%s dég.", "bouclier": "+%s boucl.", "soin": "+%s soin", "poison": "+%s poison",
-		"principale": "+%s", "vitesse": "+%s %% vit.", "hate": "hâte %s s", "ralentir": "retard %s s"}.get(effet, "%s") % v
+		"brulure": "+%s brûl.", "principale": "+%s", "vitesse": "+%s %% vit.", "hate": "hâte %s s",
+		"ralentir": "lent %s s", "gel": "gel %s s"}.get(effet, "%s") % v
 	var c: String = {"soi": "", "gauche": " ←", "droite": " →", "haut": " ↑", "bas": " ↓", "adjacentes": " ✚",
 		"diagonales": " ✕", "voisines": " ✱", "ligne": " ↔", "ligne_entiere": " ↔", "colonne": " ↕",
 		"colonne_entiere": " ↕", "toutes": " alliés", "adverses": " ennemis", "adverse_prochaine": " ennemi",
@@ -465,14 +481,18 @@ static func voisines(plateau: Array, defs: Dictionary, i: int, en_biais := false
 
 ## Texte des effets d'une carte à un niveau donné : action, puis une ligne par règle.
 static func resume(def: Dictionary, niveau: int) -> String:
-	var m := multiplicateur(niveau)
 	var act := action(def)
 	var morceaux := []
 	for k in EFFETS_ACTION:
 		if act.has(k):
-			var v := float(act[k]) * m
-			morceaux.append("retarde de %s s la carte adverse la plus proche d'agir" % _nombre(v) if k == "ralentir"
-				else "%s %s" % [_nombre(v), NOMS_EFFETS[k]])
+			var v := float(act[k]) * multiplicateur_effet(k, niveau)
+			match k:
+				"ralentir":
+					morceaux.append("ralentit %s s la carte adverse la plus proche d'agir" % _nombre(v))
+				"gel":
+					morceaux.append("gèle %s s la carte adverse la plus proche d'agir" % _nombre(v))
+				_:
+					morceaux.append("%s %s" % [_nombre(v), NOMS_EFFETS[k]])
 	var lignes := []
 	if float(def.get("recharge", 0)) > 0:
 		if morceaux.is_empty():

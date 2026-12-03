@@ -39,9 +39,9 @@ func _preparer(plateau: Array, pv: int, talents: Array) -> Dictionary:
 		var d: Dictionary = defs[c["id"]]
 		cartes.append({"id": c["id"], "recharge": float(d["recharge"]), "temps": 0.0, "effets": Cartes.valeurs(d, c),
 			"flash": 0.0, "familles": Cartes.familles(d), "famille": Cartes.famille(d),
-			"regles": Cartes.regles(d), "m": Cartes.multiplicateur(int(c.get("niveau", 1)))})
+			"regles": Cartes.regles(d), "niveau": int(c.get("niveau", 1)), "lent": 0.0, "gel": 0.0})
 	var camp := {"plateau": plateau, "cartes": cartes, "pv": float(pv), "pv_max": float(pv),
-		"bouclier": 0.0, "poison": 0.0, "frenesie": 0.0, "moitie": false}
+		"bouclier": 0.0, "poison": 0.0, "brulure": 0.0, "frenesie": 0.0, "moitie": false}
 	for t in talents:
 		_appliquer_talent(camp, t)
 	return camp
@@ -59,7 +59,7 @@ func _appliquer_talent(camp: Dictionary, t: Dictionary) -> void:
 		if fam != "" and not fam in carte["familles"]:
 			continue
 		var e: Dictionary = carte["effets"]
-		for cle in ["degats", "bouclier", "soin", "poison"]:
+		for cle in ["degats", "bouclier", "soin", "poison", "brulure"]:
 			if e.has(cle) and t.has(cle + "_plus"):
 				e[cle] += float(t[cle + "_plus"])
 		if t.has("vitesse") and carte["recharge"] > 0.0:
@@ -115,8 +115,8 @@ func _cibles(k: int, j: int, zone: String, filtre: String) -> Array:
 ## Applique l'effet d'une règle de la carte j du camp k (valeur × niveau × n).
 func _appliquer_regle(k: int, j: int, r: Dictionary, n := 1, afficher := true) -> void:
 	var cj: Dictionary = camps[k]["cartes"][j]
-	var v: float = float(r.get("valeur", 0)) * cj["m"] * n
 	var effet: String = r.get("effet", "")
+	var v: float = float(r.get("valeur", 0)) * Cartes.multiplicateur_effet(effet, cj["niveau"]) * n
 	var cibles := _cibles(k, j, r.get("cible", "soi"), r.get("filtre", ""))
 	for t in cibles:
 		if t.y < 0:
@@ -125,7 +125,8 @@ func _appliquer_regle(k: int, j: int, r: Dictionary, n := 1, afficher := true) -
 		var ct: Dictionary = camps[t.x]["cartes"][t.y]
 		if _effet_carte(ct, effet, v):
 			if afficher:
-				_log(t.x, t.y, "", "elan" if effet in Cartes.EFFETS_VALEUR else "charge", v)
+				var type := "elan" if effet in Cartes.EFFETS_VALEUR else ("charge" if effet in ["hate", "vitesse"] else effet)
+				_log(t.x, t.y, "", type, v)
 			if r.get("duree", "combat") == "incursion" and effet in Cartes.EFFETS_VALEUR:
 				Cartes.ajouter_bonus(camps[t.x]["plateau"][t.y], effet, v)
 
@@ -139,7 +140,7 @@ func _effet_carte(ct: Dictionary, effet: String, v: float) -> bool:
 			if p == "":
 				return false
 			e[p] += v
-		"degats", "bouclier", "soin", "poison":
+		"degats", "bouclier", "soin", "poison", "brulure":
 			if not e.has(effet):
 				return false
 			e[effet] += v
@@ -151,10 +152,14 @@ func _effet_carte(ct: Dictionary, effet: String, v: float) -> bool:
 			if ct["recharge"] <= 0.0:
 				return false
 			ct["temps"] = minf(ct["recharge"] - 0.01, ct["temps"] + v)
-		"ralentir":
+		"ralentir":   # la durée s'ajoute, l'effet ne se cumule pas
 			if ct["recharge"] <= 0.0:
 				return false
-			ct["temps"] = maxf(-ct["recharge"], ct["temps"] - v)
+			ct["lent"] += v
+		"gel":
+			if ct["recharge"] <= 0.0:
+				return false
+			ct["gel"] += v
 		_:
 			return false
 	return true
@@ -172,6 +177,9 @@ func _effet_seigneur(k: int, j: int, camp: int, effet: String, v: float) -> void
 		"poison":
 			c["poison"] += v
 			_log(k, j, "", "poison", v)
+		"brulure":
+			c["brulure"] += v
+			_log(k, j, "", "brulure", v)
 		"bouclier":
 			c["bouclier"] += v
 			_log(k, j, "", "bouclier", v)
@@ -228,7 +236,14 @@ func _pas() -> void:
 			carte["flash"] = maxf(0.0, carte["flash"] - PAS)
 			if carte["recharge"] <= 0.0:
 				continue
-			carte["temps"] += PAS
+			if carte["gel"] > 0.0:   # gelée : la recharge n'avance pas
+				carte["gel"] = maxf(0.0, carte["gel"] - PAS)
+				continue
+			if carte["lent"] > 0.0:
+				carte["lent"] = maxf(0.0, carte["lent"] - PAS)
+				carte["temps"] += PAS / Cartes.FACTEUR_RALENTI
+			else:
+				carte["temps"] += PAS
 			if carte["temps"] >= carte["recharge"]:
 				carte["temps"] -= carte["recharge"]
 				_declencher(k, i)
@@ -241,6 +256,15 @@ func _pas() -> void:
 				camps[k]["pv"] -= camps[k]["poison"]
 				evenements.append({"temps": temps, "camp": 1 - k, "carte": -1, "texte": "",
 					"type": "tic_poison", "valeur": camps[k]["poison"]})
+			# brûlure : absorbée par le bouclier, puis perd 25 % de ses charges
+			var b: float = camps[k]["brulure"]
+			if b > 0.0:
+				var absorbe := minf(camps[k]["bouclier"], b)
+				camps[k]["bouclier"] -= absorbe
+				camps[k]["pv"] -= b - absorbe
+				evenements.append({"temps": temps, "camp": 1 - k, "carte": -1, "texte": "",
+					"type": "tic_brulure", "valeur": b})
+				camps[k]["brulure"] = b * Cartes.DECLIN_BRULURE if b * Cartes.DECLIN_BRULURE >= 0.5 else 0.0
 		_verifier_moitie()
 	# éboulement
 	if temps >= DEBUT_EBOULEMENT:
@@ -281,11 +305,14 @@ func _declencher(k: int, i: int) -> void:
 	if e.has("poison"):
 		lui["poison"] += e["poison"]
 		_log(k, i, "%s : +%d poison" % [nom, e["poison"]], "poison", e["poison"])
-	if e.has("ralentir"):
-		var cibles := _cibles(k, i, "adverse_prochaine", "")
-		for t in cibles:
-			_effet_carte(camps[t.x]["cartes"][t.y], "ralentir", e["ralentir"])
-		_log(k, i, "%s : ralentit l'ennemi" % nom, "ralentir", 0)
+	if e.has("brulure"):
+		lui["brulure"] += e["brulure"]
+		_log(k, i, "%s : +%d brûlure" % [nom, e["brulure"]], "brulure", e["brulure"])
+	for ctl in ["ralentir", "gel"]:
+		if e.has(ctl):
+			for t in _cibles(k, i, "adverse_prochaine", ""):
+				if _effet_carte(camps[t.x]["cartes"][t.y], ctl, e[ctl]):
+					_log(t.x, t.y, "", ctl, e[ctl])
 	_evenement("agit", k, i)
 	_verifier_moitie()
 

@@ -6,14 +6,14 @@ extends RefCounted
 const COULEURS_ICONES := {
 	"degats": Color(0.78, 0.2, 0.16), "bouclier": Color(0.3, 0.5, 0.85), "soin": Color(0.25, 0.65, 0.3),
 	"poison": Color(0.45, 0.6, 0.12), "renfort": Color(0.85, 0.5, 0.15), "hate": Color(0.85, 0.75, 0.2),
-	"ralentir": Color(0.3, 0.7, 0.75),
+	"ralentir": Color(0.3, 0.7, 0.75), "brulure": Color(0.9, 0.45, 0.1), "gel": Color(0.55, 0.8, 0.95),
 }
 
 
 ## Dessine une carte qui occupe les rectangles `cellules` (une par case).
 ## `progression` : avancement de la recharge (0 à 1), -1 si on ne l'affiche pas.
 static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: int,
-		progression := -1.0, flash := 0.0, selectionnee := false, valeurs := {}) -> void:
+		progression := -1.0, flash := 0.0, selectionnee := false, valeurs := {}, etat := {}) -> void:
 	var police := ThemeDB.fallback_font
 	var type_col: Color = Cartes.COULEURS_TYPES.get(Cartes.type_principal(def), Color.GRAY)
 	var bbox: Rect2 = cellules[0]
@@ -81,11 +81,13 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 	var eff: Dictionary = valeurs if not valeurs.is_empty() else Cartes.action(def)
 	var x := r0.position.x + 13
 	var y := r0.position.y + r0.size.y - (24 if progression >= 0 else 14)
-	for cle in ["degats", "bouclier", "soin", "poison", "renfort", "hate", "ralentir"]:
+	for cle in ["degats", "bouclier", "soin", "poison", "brulure", "ralentir", "gel"]:
 		if not eff.has(cle):
 			continue
-		var v: float = float(eff[cle]) * m
-		var txt := ("%.1f" % v) if cle in ["hate", "ralentir"] else str(roundi(v))
+		var v: float = float(eff[cle]) * (m if valeurs.is_empty() and not cle in Cartes.EFFETS_DUREE else 1.0)
+		if valeurs.is_empty() and cle in Cartes.EFFETS_DUREE:
+			v = float(eff[cle]) * Cartes.multiplicateur_effet(cle, niveau)
+		var txt := ("%.1f" % v) if cle in Cartes.EFFETS_DUREE else str(roundi(v))
 		icone(ci, Vector2(x, y), cle, 10.0)
 		ci.draw_string(police, Vector2(x + 12, y + 6), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
 		x += 26 + police.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
@@ -109,14 +111,28 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 		var barre := Rect2(r0.position + Vector2(4, r0.size.y - 9), Vector2(larg - 8, 6))
 		if rech > 0.0:
 			ci.draw_rect(barre, Color(0, 0, 0, 0.7))
-			ci.draw_rect(Rect2(barre.position, Vector2(barre.size.x * clampf(progression, 0, 1), barre.size.y)),
-					Color(1, 0.85, 0.35))
+			var col_barre := Color(1, 0.85, 0.35)
+			if float(etat.get("gel", 0.0)) > 0.0:
+				col_barre = Color(0.85, 0.95, 1.0)
+			elif float(etat.get("lent", 0.0)) > 0.0:
+				col_barre = Color(0.35, 0.6, 1.0)
+			ci.draw_rect(Rect2(barre.position, Vector2(barre.size.x * clampf(progression, 0, 1), barre.size.y)), col_barre)
 		else:
 			ci.draw_string(police, barre.position + Vector2(0, 4), "PASSIF", HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
 					Color(0.9, 0.8, 0.6))
 	elif rech > 0.0:
 		ci.draw_string(police, r0.position + Vector2(larg - 40, r0.size.y - 4), "%.1fs" % rech, HORIZONTAL_ALIGNMENT_RIGHT,
 				36, 11, Color(0.85, 0.85, 0.8))
+
+
+## Givre sur une carte gelée.
+static func givre(ci: CanvasItem, cellules: Array) -> void:
+	for r in cellules:
+		ci.draw_rect(r, Color(0.7, 0.88, 1.0, 0.35))
+		var c: Vector2 = r.get_center()
+		for a in 3:
+			var d: Vector2 = Vector2.from_angle(a * PI / 3.0) * r.size.x * 0.22
+			ci.draw_line(c - d, c + d, Color(1, 1, 1, 0.8), 2.0)
 
 
 ## Petite icône ronde pour un effet (dessinée, sans police spéciale).
@@ -144,6 +160,13 @@ static func icone(ci: CanvasItem, c: Vector2, cle: String, r: float) -> void:
 		"hate":   # double chevron
 			ci.draw_polyline(PackedVector2Array([c + Vector2(-5, -4), c + Vector2(-1, 0), c + Vector2(-5, 4)]), b, 2.0)
 			ci.draw_polyline(PackedVector2Array([c + Vector2(0, -4), c + Vector2(4, 0), c + Vector2(0, 4)]), b, 2.0)
+		"brulure":   # flamme
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -6), c + Vector2(4.5, 1), c + Vector2(2.5, 5),
+				c + Vector2(-2.5, 5), c + Vector2(-4.5, 1)]), b)
+		"gel":   # flocon
+			for a in 3:
+				var d := Vector2.from_angle(a * PI / 3.0) * 5.5
+				ci.draw_line(c - d, c + d, b, 1.6)
 		"ralentir":   # sablier
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-4, -5), c + Vector2(4, -5), c + Vector2(0, 0)]), b)
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-4, 5), c + Vector2(4, 5), c + Vector2(0, 0)]), b)

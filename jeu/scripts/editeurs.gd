@@ -144,7 +144,8 @@ class EditeurCartesJCJ extends HBoxContainer:
 	# effets de l'action : [clé, libellé, entier ?, max]
 	const EFFETS := [
 		["degats", "Dégâts", true, 999], ["bouclier", "Bouclier", true, 999], ["soin", "Soin", true, 999],
-		["poison", "Poison (charges)", true, 99], ["ralentir", "Ralentir l'ennemi (s)", false, 20.0],
+		["poison", "Poison (charges)", true, 99], ["brulure", "Brûlure (charges)", true, 99],
+		["ralentir", "Ralentir l'ennemi (s)", false, 20.0], ["gel", "Geler l'ennemi (s)", false, 20.0],
 	]
 
 	var ed

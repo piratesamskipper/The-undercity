@@ -174,6 +174,15 @@ func _animer_evenements() -> void:
 				_vue(1 - k).secouer(0.25)
 			"tic_poison":
 				_flotter(1 - k, "-%d" % v, Color(0.65, 0.85, 0.2), 24)
+			"tic_brulure":
+				_flotter(1 - k, "-%d" % v, Color(1, 0.55, 0.15), 24)
+			"brulure":
+				Sons.jouer("coup", -6.0)
+				_flotter(1 - k, "+%d brûlure" % v, Color(1, 0.55, 0.15), 22)
+			"gel":
+				_flotter_carte(k, int(e["carte"]), "gel", Color(0.7, 0.9, 1), 20)
+			"ralentir":
+				_flotter_carte(k, int(e["carte"]), "ralenti", Color(0.45, 0.7, 1), 18)
 			"bouclier":
 				Sons.jouer("bouclier", -4.0)
 				_flotter(k, "+%d" % v, Color(0.55, 0.75, 1), 28)
@@ -758,18 +767,22 @@ class VuePlateau extends Control:
 			var d: Dictionary = defs[c["id"]]
 			var prog := -1.0
 			var flash := 0.0
+			var etat_carte := {}
 			var valeurs := Cartes.valeurs(d, c)
 			if ecran.duel != null and role != "reserve":
 				var etat: Dictionary = ecran.duel.camps[_camp()]["cartes"][i]
 				prog = etat["temps"] / etat["recharge"] if etat["recharge"] > 0.0 else 0.0
 				flash = etat["flash"]
 				valeurs = etat["effets"]
+				etat_carte = etat
 			var bond := Vector2(sens * 18.0 * (flash / 0.3), 0)
 			var cellules := []
 			for k in Cartes.cases(d, c["ancre"]):
 				cellules.append(Rect2(o + bond + Vector2(k) * c_t + Vector2(2, 2), Vector2.ONE * (c_t - 4)))
 			var sel: bool = role != "adverse" and ecran.selection.get("grille", "") == grille and ecran.selection.get("i", -1) == i
-			RenduCarte.dessiner(self, cellules, d, int(c["niveau"]), prog, flash, sel, valeurs)
+			RenduCarte.dessiner(self, cellules, d, int(c["niveau"]), prog, flash, sel, valeurs, etat_carte)
+			if float(etat_carte.get("gel", 0.0)) > 0.0:
+				RenduCarte.givre(self, cellules)
 		if role == "reserve":
 			draw_string(police, Vector2(0, -CADRE - 14), "Réserve", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.95, 0.85, 0.6))
 		else:
@@ -782,12 +795,14 @@ class VuePlateau extends Control:
 		var pv_max := pv
 		var bouclier := 0.0
 		var poison := 0.0
+		var brulure := 0.0
 		if ecran.duel != null:
 			var cp: Dictionary = ecran.duel.camps[k]
 			pv = cp["pv"]
 			pv_max = cp["pv_max"]
 			bouclier = cp["bouclier"]
 			poison = cp["poison"]
+			brulure = cp.get("brulure", 0.0)
 		var y := -CADRE - PORTRAIT + 10
 		var portrait := Rect2(Vector2(-CADRE - 16, y), Vector2(PORTRAIT, PORTRAIT)) if k == 0 \
 			else Rect2(Vector2(b + CADRE + 16 - PORTRAIT, y), Vector2(PORTRAIT, PORTRAIT))
@@ -822,6 +837,10 @@ class VuePlateau extends Control:
 		if poison > 0:
 			RenduCarte.icone(self, Vector2(x, barre.position.y + 12), "poison", 9)
 			draw_string(police, Vector2(x + 12, barre.position.y + 18), str(roundi(poison)), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+			x += 60 if k == 0 else -60
+		if brulure > 0:
+			RenduCarte.icone(self, Vector2(x, barre.position.y + 12), "brulure", 9)
+			draw_string(police, Vector2(x + 12, barre.position.y + 18), str(roundi(brulure)), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
 		# nom au-dessus de la barre
 		var nom := "Toi" if k == 0 else ("Monstres" if ecran.duel_pve else "Adversaire")
 		draw_string(police, Vector2(barre.position.x, barre.position.y - 8), nom,

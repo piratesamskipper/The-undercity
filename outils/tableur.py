@@ -22,12 +22,14 @@ FAMILLES = {"vermine": "Vermine", "mutation": "Mutation", "ingenieurs": "Ingéni
             "formation": "Formation", "entrainement": "Entraînement", "loyaute": "Loyauté", "magie": "Magie"}
 FORMES = {"1": "1 case", "2h": "2 cases en ligne", "2v": "2 cases en colonne", "3h": "3 cases en ligne",
           "3v": "3 cases en colonne", "L1": "Coin ┌", "L2": "Coin ┐", "L3": "Coin └", "L4": "Coin ┘"}
-EFFETS_ACTION = {"degats": "Dégâts", "bouclier": "Bouclier", "soin": "Soin", "poison": "Poison", "ralentir": "Ralentir (s)"}
+EFFETS_ACTION = {"degats": "Dégâts", "bouclier": "Bouclier", "soin": "Soin", "poison": "Poison", "brulure": "Brûlure",
+                 "ralentir": "Ralentir (s)", "gel": "Gel (s)"}
 GENRES = {"passif": "Passif", "declencheur": "Déclencheur"}
 QUAND = {"debut": "Début du combat", "agit": "Quand une carte agit", "recrue": "Quand on recrute une carte",
          "pv_moitie": "Sous 50 % des PV"}
 EFFETS = {"degats": "+ Dégâts", "bouclier": "+ Bouclier", "soin": "+ Soin", "poison": "+ Poison",
-          "principale": "+ Valeur principale", "vitesse": "+ Vitesse (%)", "hate": "Hâte (s)", "ralentir": "Retard (s)"}
+          "brulure": "+ Brûlure", "principale": "+ Valeur principale", "vitesse": "+ Vitesse (%)", "hate": "Hâte (s)",
+          "ralentir": "Ralentir (s)", "gel": "Gel (s)"}
 ZONES = {"soi": "Elle-même", "adjacentes": "Adjacentes", "diagonales": "Diagonales", "voisines": "Voisines (côtés + diagonales)",
          "gauche": "À gauche", "droite": "À droite", "haut": "Au-dessus", "bas": "En dessous",
          "ligne": "Même ligne (au moins une case)", "ligne_entiere": "Même ligne (toutes les cases)",

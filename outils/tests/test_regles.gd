@@ -52,6 +52,28 @@ func _initialize():
 	print("rage : PV adverses ", dr.camps[1]["pv"])
 	ok = ok and dr.camps[1]["pv"] == 80.0
 
+	# brûlure : 10 charges, absorbées par le bouclier, ×0,75 chaque seconde (10 + 7,5 + 5,6 = 23,1 en 3 s)
+	defs["torche"] = _carte("torche", ["sort"], 30.0, {}, [
+		{"genre": "declencheur", "quand": "debut", "effet": "brulure", "valeur": 10, "cible": "seigneur_adverse"}])
+	var db := DuelCartes.new(defs, [{"id": "torche", "niveau": 1, "ancre": Vector2i(0, 0)}], [], 100)
+	db.avancer(3.01)
+	print("brûlure : PV ", snappedf(db.camps[1]["pv"], 0.1), " charges ", snappedf(db.camps[1]["brulure"], 0.01))
+	ok = ok and absf(db.camps[1]["pv"] - 76.875) < 0.01
+	# gel et ralentir : action sur la carte adverse la plus proche d'agir
+	defs["givre"] = _carte("givre", ["sort"], 1.0, {"gel": 2.0})
+	defs["glu"] = _carte("glu", ["sort"], 1.0, {"ralentir": 4.0})
+	var dg := DuelCartes.new(defs, [{"id": "givre", "niveau": 1, "ancre": Vector2i(0, 0)}],
+		[{"id": "rat", "niveau": 1, "ancre": Vector2i(0, 0)}], 100)
+	dg.avancer(1.5)   # gel à 1 s : le rat est figé à 1 s de recharge
+	print("gel : ", snappedf(dg.camps[1]["cartes"][0]["temps"], 0.01))
+	ok = ok and absf(dg.camps[1]["cartes"][0]["temps"] - 1.0) < 0.06
+	var dl := DuelCartes.new(defs, [{"id": "glu", "niveau": 1, "ancre": Vector2i(0, 0)}],
+		[{"id": "rat", "niveau": 1, "ancre": Vector2i(0, 0)}], 100)
+	dl.avancer(2.5)   # ralenti à partir de 1 s : 1 + 1,5 / 1,5 = 2 s de recharge
+	print("ralentir : ", snappedf(dl.camps[1]["cartes"][0]["temps"], 0.01))
+	ok = ok and absf(dl.camps[1]["cartes"][0]["temps"] - 2.0) < 0.06
+	ok = ok and Cartes.multiplicateur_effet("gel", 3) == 2.0 and Cartes.multiplicateur_effet("degats", 3) == 4.0
+
 	# textes
 	print(Cartes.resume(defs["cri"], 1))
 	print(Cartes.texte_regle(defs["epee"]["regles"][0], 2))
