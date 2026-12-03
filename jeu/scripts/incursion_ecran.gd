@@ -181,6 +181,10 @@ func _animer_evenements() -> void:
 				_flotter(1 - k, "+%d brûlure" % v, Color(1, 0.55, 0.15), 22)
 			"gel":
 				_flotter_carte(k, int(e["carte"]), "gel", Color(0.7, 0.9, 1), 20)
+			"peste":
+				_flotter_carte(k, int(e["carte"]), "peste", Color(0.75, 0.5, 0.9), 18)
+			"ferveur":
+				_flotter_carte(k, int(e["carte"]), "ferveur", Color(1, 0.85, 0.3), 18)
 			"ralentir":
 				_flotter_carte(k, int(e["carte"]), "ralenti", Color(0.45, 0.7, 1), 18)
 			"bouclier":
@@ -783,6 +787,8 @@ class VuePlateau extends Control:
 			RenduCarte.dessiner(self, cellules, d, int(c["niveau"]), prog, flash, sel, valeurs, etat_carte)
 			if float(etat_carte.get("gel", 0.0)) > 0.0:
 				RenduCarte.givre(self, cellules)
+			if not etat_carte.is_empty():
+				RenduCarte.aura(self, cellules, etat_carte)
 		if role == "reserve":
 			draw_string(police, Vector2(0, -CADRE - 14), "Réserve", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.95, 0.85, 0.6))
 		else:

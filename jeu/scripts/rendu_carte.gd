@@ -7,6 +7,7 @@ const COULEURS_ICONES := {
 	"degats": Color(0.78, 0.2, 0.16), "bouclier": Color(0.3, 0.5, 0.85), "soin": Color(0.25, 0.65, 0.3),
 	"poison": Color(0.45, 0.6, 0.12), "renfort": Color(0.85, 0.5, 0.15), "hate": Color(0.85, 0.75, 0.2),
 	"ralentir": Color(0.3, 0.7, 0.75), "brulure": Color(0.9, 0.45, 0.1), "gel": Color(0.55, 0.8, 0.95),
+	"peste": Color(0.5, 0.3, 0.6), "ferveur": Color(0.9, 0.7, 0.15),
 }
 
 
@@ -81,15 +82,21 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 	var eff: Dictionary = valeurs if not valeurs.is_empty() else Cartes.action(def)
 	var x := r0.position.x + 13
 	var y := r0.position.y + r0.size.y - (24 if progression >= 0 else 14)
-	for cle in ["degats", "bouclier", "soin", "poison", "brulure", "ralentir", "gel"]:
+	var fp := Cartes.facteur_puissance(etat)
+	var col_val := Color.WHITE if fp == 1.0 else (Color(0.5, 1.0, 0.45) if fp > 1.0 else Color(1.0, 0.45, 0.4))
+	for cle in Cartes.EFFETS_ACTION:
 		if not eff.has(cle):
 			continue
 		var v: float = float(eff[cle]) * (m if valeurs.is_empty() and not cle in Cartes.EFFETS_DUREE else 1.0)
 		if valeurs.is_empty() and cle in Cartes.EFFETS_DUREE:
 			v = float(eff[cle]) * Cartes.multiplicateur_effet(cle, niveau)
+		var col_txt := Color.WHITE
+		if cle in Cartes.VALEURS_PUISSANCE:
+			v = Cartes.puissance(v, fp)
+			col_txt = col_val
 		var txt := ("%.1f" % v) if cle in Cartes.EFFETS_DUREE else str(roundi(v))
 		icone(ci, Vector2(x, y), cle, 10.0)
-		ci.draw_string(police, Vector2(x + 12, y + 6), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+		ci.draw_string(police, Vector2(x + 12, y + 6), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col_txt)
 		x += 26 + police.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		if x > r0.position.x + larg - 20:
 			x = r0.position.x + 13
@@ -123,6 +130,21 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 	elif rech > 0.0:
 		ci.draw_string(police, r0.position + Vector2(larg - 40, r0.size.y - 4), "%.1fs" % rech, HORIZONTAL_ALIGNMENT_RIGHT,
 				36, 11, Color(0.85, 0.85, 0.8))
+
+
+## Voile violet (peste) ou halo doré (ferveur) sur une carte en combat.
+static func aura(ci: CanvasItem, cellules: Array, etat: Dictionary) -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	if float(etat.get("peste", 0.0)) > 0.0:
+		for r in cellules:
+			ci.draw_rect(r, Color(0.45, 0.2, 0.55, 0.3))
+			for b in 3:   # bulles qui montent
+				var p: Vector2 = r.position + Vector2(r.size.x * (0.25 + 0.25 * b), r.size.y * (1.0 - fmod(t * 0.4 + b * 0.33, 1.0)))
+				ci.draw_circle(p, 3.0, Color(0.7, 0.45, 0.8, 0.6))
+	if float(etat.get("ferveur", 0.0)) > 0.0:
+		var a := 0.55 + 0.35 * sin(t * 6.0)
+		for r in cellules:
+			ci.draw_rect(r.grow(-2), Color(1.0, 0.8, 0.25, a), false, 4.0)
 
 
 ## Givre sur une carte gelée.
@@ -167,6 +189,16 @@ static func icone(ci: CanvasItem, c: Vector2, cle: String, r: float) -> void:
 			for a in 3:
 				var d := Vector2.from_angle(a * PI / 3.0) * 5.5
 				ci.draw_line(c - d, c + d, b, 1.6)
+		"peste":   # crâne
+			ci.draw_circle(c + Vector2(0, -1), 4.5, b)
+			ci.draw_rect(Rect2(c + Vector2(-2.5, 2), Vector2(5, 3.5)), b)
+			ci.draw_circle(c + Vector2(-1.8, -1.5), 1.3, col)
+			ci.draw_circle(c + Vector2(1.8, -1.5), 1.3, col)
+		"ferveur":   # soleil
+			ci.draw_circle(c, 3.0, b)
+			for a in 8:
+				var d := Vector2.from_angle(a * PI / 4.0)
+				ci.draw_line(c + d * 4.0, c + d * 6.5, b, 1.5)
 		"ralentir":   # sablier
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-4, -5), c + Vector2(4, -5), c + Vector2(0, 0)]), b)
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-4, 5), c + Vector2(4, 5), c + Vector2(0, 0)]), b)

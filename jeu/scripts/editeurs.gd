@@ -146,6 +146,7 @@ class EditeurCartesJCJ extends HBoxContainer:
 		["degats", "Dégâts", true, 999], ["bouclier", "Bouclier", true, 999], ["soin", "Soin", true, 999],
 		["poison", "Poison (charges)", true, 99], ["brulure", "Brûlure (charges)", true, 99],
 		["ralentir", "Ralentir l'ennemi (s)", false, 20.0], ["gel", "Geler l'ennemi (s)", false, 20.0],
+		["peste", "Peste sur l'ennemi (s)", false, 20.0], ["ferveur", "Ferveur aux alliés (s)", false, 20.0],
 	]
 
 	var ed
@@ -286,9 +287,12 @@ class EditeurCartesJCJ extends HBoxContainer:
 				ed.ligne_nombre(fiche, e[1], int(eff.get(cle, 0)), 0, e[3], func(v): _effet(c, cle, v), 5)
 			else:
 				ed.ligne_decimal(fiche, e[1], float(eff.get(cle, 0.0)), 0.0, e[3], func(v): _effet(c, cle, v), 0.5, 2.0)
-		_menu(_ligne("Cible de Ralentir / Gel"), [["adverse_prochaine", "Carte adverse la plus proche d'agir"],
-				["adverse_rapide", "Carte adverse la plus rapide"], ["adverses", "Toutes les cartes adverses"]],
-				Cartes.cible_action(c), func(v): _cible(c, v))
+		var cibles := []
+		for z in Cartes.ZONES:
+			if not z in ["seigneur_adverse", "mon_seigneur"]:
+				cibles.append([z, Cartes.ZONES[z]])
+		_menu(_ligne("Cible de l'action (cartes)"), [["", "Par défaut"]] + cibles, c.get("cible", ""),
+				func(v): _cible(c, v))
 		var regles := Label.new()
 		regles.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var lignes := []
@@ -299,7 +303,7 @@ class EditeurCartesJCJ extends HBoxContainer:
 		fiche.add_child(regles)
 
 	func _cible(c: Dictionary, v: String) -> void:
-		if v == "adverse_prochaine":
+		if v == "":
 			c.erase("cible")
 		else:
 			c["cible"] = v

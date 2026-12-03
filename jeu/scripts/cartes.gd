@@ -151,16 +151,23 @@ static func multiplicateur_effet(effet: String, niveau: int) -> float:
 #   déclencheur : {genre, quand, source?, source_filtre?, effet, valeur, cible, filtre, duree}
 
 ## Effets possibles d'une action (sur le seigneur adverse ou le sien, ou la carte adverse la plus proche d'agir).
-const EFFETS_ACTION := ["degats", "bouclier", "soin", "poison", "brulure", "ralentir", "gel"]
+const EFFETS_ACTION := ["degats", "bouclier", "soin", "poison", "brulure", "ralentir", "gel", "peste", "ferveur"]
+## Effets d'action qui visent des cartes : adverses (contrôle) ou alliées (ferveur).
+const CONTROLES := ["ralentir", "gel", "peste"]
+const SOUTIENS := ["ferveur"]
+## Peste : valeurs ×0,5 ; ferveur : ×1,5 (les deux ensemble : ×0,75).
+const FACTEUR_PESTE := 0.5
+const FACTEUR_FERVEUR := 1.5
+const VALEURS_PUISSANCE := ["degats", "bouclier", "soin", "poison", "brulure"]
 const NOMS_EFFETS := {
 	"degats": "dégâts", "bouclier": "bouclier", "soin": "soin", "poison": "poison", "brulure": "brûlure",
 	"principale": "valeur principale", "vitesse": "% de vitesse", "hate": "s d'avance",
-	"ralentir": "s de ralentissement", "gel": "s de gel",
+	"ralentir": "s de ralentissement", "gel": "s de gel", "peste": "s de peste", "ferveur": "s de ferveur",
 }
 ## Effets qui renforcent une valeur de carte (les autres agissent sur le temps de recharge).
 const EFFETS_VALEUR := ["degats", "bouclier", "soin", "poison", "brulure", "principale"]
 ## Effets en secondes, qui montent moins vite avec le niveau.
-const EFFETS_DUREE := ["ralentir", "gel", "hate"]
+const EFFETS_DUREE := ["ralentir", "gel", "hate", "peste", "ferveur"]
 ## Ralentir : la recharge avance 1,5 fois moins vite. Brûlure : perd 25 % de ses charges à chaque seconde.
 const FACTEUR_RALENTI := 1.5
 const DECLIN_BRULURE := 0.75
@@ -175,8 +182,8 @@ const ZONES := {
 	"adverse_rapide": "carte adverse la plus rapide",
 	"seigneur_adverse": "seigneur adverse", "mon_seigneur": "mon seigneur",
 }
-## Cibles possibles de Ralentir et Gel dans l'action d'une carte (colonne « Cible de l'action »).
-const CIBLES_ACTION := ["adverse_prochaine", "adverse_rapide", "adverses"]
+## Cibles adverses possibles de l'action (Ralentir, Gel, Peste) ; les autres zones (alliées) servent à la Ferveur.
+const CIBLES_ADVERSES := ["adverse_prochaine", "adverse_rapide", "adverses"]
 const QUAND := {
 	"debut": "Début du combat", "agit": "Quand une carte agit", "recrue": "Quand on recrute une carte",
 	"pv_moitie": "Quand mon seigneur passe sous 50 % de PV",
@@ -190,10 +197,31 @@ static func action(def: Dictionary) -> Dictionary:
 	return normaliser(def.duplicate(true))["action"]
 
 
-## Qui visent Ralentir et Gel de l'action (par défaut : la carte adverse la plus proche d'agir).
-static func cible_action(def: Dictionary) -> String:
+## Qui vise un effet d'action sur des cartes. Ralentir, Gel, Peste : la colonne si elle désigne des cartes
+## adverses, sinon la carte adverse la plus proche d'agir. Ferveur : la colonne si elle désigne mes cartes,
+## sinon les cartes adjacentes.
+static func cible_action(def: Dictionary, effet := "gel") -> String:
 	var c: String = def.get("cible", "")
-	return c if c in CIBLES_ACTION else "adverse_prochaine"
+	if effet in SOUTIENS:
+		return c if ZONES.has(c) and not c in CIBLES_ADVERSES and not c in ["seigneur_adverse", "mon_seigneur"] else "adjacentes"
+	return c if c in CIBLES_ADVERSES else "adverse_prochaine"
+
+
+## Multiplicateur de puissance d'une carte en combat (peste, ferveur).
+static func facteur_puissance(etat: Dictionary) -> float:
+	var f := 1.0
+	if float(etat.get("peste", 0.0)) > 0.0:
+		f *= FACTEUR_PESTE
+	if float(etat.get("ferveur", 0.0)) > 0.0:
+		f *= FACTEUR_FERVEUR
+	return f
+
+
+## Valeur sous peste / ferveur : arrondie, au moins 1.
+static func puissance(v: float, f: float) -> float:
+	if f == 1.0 or v <= 0.0:
+		return v
+	return maxf(1.0, roundf(v * f))
 
 
 static func regles(def: Dictionary) -> Array:
@@ -357,7 +385,7 @@ static func texte_effet(effet: String, v: float, cible: String, filtre: String) 
 	var quoi: String = NOMS_EFFETS.get(effet, effet)
 	if cible == "soi":
 		return "+%s %s" % [_nombre(v), "à sa valeur principale" if effet == "principale" else quoi]
-	if effet in ["ralentir", "gel"]:
+	if effet in ["ralentir", "gel", "peste", "ferveur"]:
 		return "%s %s %s" % [_nombre(v), quoi, qui]
 	if effet == "vitesse":
 		return "+%s %s %s" % [_nombre(v), quoi, qui]
@@ -396,7 +424,7 @@ static func mot_regle(r: Dictionary, def: Dictionary, niveau := 1) -> String:
 	var v := _nombre(float(r.get("valeur", 0)) * multiplicateur_effet(effet, niveau))
 	var e: String = {"degats": "+%s dég.", "bouclier": "+%s boucl.", "soin": "+%s soin", "poison": "+%s poison",
 		"brulure": "+%s brûl.", "principale": "+%s", "vitesse": "+%s %% vit.", "hate": "hâte %s s",
-		"ralentir": "lent %s s", "gel": "gel %s s"}.get(effet, "%s") % v
+		"ralentir": "lent %s s", "gel": "gel %s s", "peste": "peste %s s", "ferveur": "ferveur %s s"}.get(effet, "%s") % v
 	var c: String = {"soi": "", "gauche": " ←", "droite": " →", "haut": " ↑", "bas": " ↓", "adjacentes": " ✚",
 		"diagonales": " ✕", "voisines": " ✱", "ligne": " ↔", "ligne_entiere": " ↔", "colonne": " ↕",
 		"colonne_entiere": " ↕", "toutes": " alliés", "adverses": " ennemis", "adverse_prochaine": " ennemi",
@@ -489,9 +517,11 @@ static func voisines(plateau: Array, defs: Dictionary, i: int, en_biais := false
 	return res
 
 
-static func _objet_action(def: Dictionary) -> String:
-	return {"adverse_rapide": "la carte adverse la plus rapide", "adverses": "toutes les cartes adverses"}.get(
-		cible_action(def), "la carte adverse la plus proche d'agir")
+static func _objet_action(def: Dictionary, effet: String) -> String:
+	var a: String = A_ZONES.get(cible_action(def, effet), "")
+	if a.begins_with("aux "):
+		return "les " + a.substr(4)
+	return a.substr(2)   # « à la carte… », « à elle-même », « à mes autres cartes »
 
 
 ## Texte des effets d'une carte à un niveau donné : action, puis une ligne par règle.
@@ -503,9 +533,13 @@ static func resume(def: Dictionary, niveau: int) -> String:
 			var v := float(act[k]) * multiplicateur_effet(k, niveau)
 			match k:
 				"ralentir":
-					morceaux.append("ralentit %s s %s" % [_nombre(v), _objet_action(def)])
+					morceaux.append("ralentit %s s %s" % [_nombre(v), _objet_action(def, k)])
 				"gel":
-					morceaux.append("gèle %s s %s" % [_nombre(v), _objet_action(def)])
+					morceaux.append("gèle %s s %s" % [_nombre(v), _objet_action(def, k)])
+				"peste":
+					morceaux.append("affaiblit %s s %s (valeurs ×0,5)" % [_nombre(v), _objet_action(def, k)])
+				"ferveur":
+					morceaux.append("galvanise %s s %s (valeurs ×1,5)" % [_nombre(v), _objet_action(def, k)])
 				_:
 					morceaux.append("%s %s" % [_nombre(v), NOMS_EFFETS[k]])
 	var lignes := []

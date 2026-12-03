@@ -39,7 +39,7 @@ func _preparer(plateau: Array, pv: int, talents: Array) -> Dictionary:
 		var d: Dictionary = defs[c["id"]]
 		cartes.append({"id": c["id"], "recharge": float(d["recharge"]), "temps": 0.0, "effets": Cartes.valeurs(d, c),
 			"flash": 0.0, "familles": Cartes.familles(d), "famille": Cartes.famille(d),
-			"regles": Cartes.regles(d), "niveau": int(c.get("niveau", 1)), "lent": 0.0, "gel": 0.0})
+			"regles": Cartes.regles(d), "niveau": int(c.get("niveau", 1)), "lent": 0.0, "gel": 0.0, "peste": 0.0, "ferveur": 0.0})
 	var camp := {"plateau": plateau, "cartes": cartes, "pv": float(pv), "pv_max": float(pv),
 		"bouclier": 0.0, "poison": 0.0, "brulure": 0.0, "frenesie": 0.0, "moitie": false}
 	for t in talents:
@@ -165,6 +165,10 @@ func _effet_carte(ct: Dictionary, effet: String, v: float) -> bool:
 			if ct["recharge"] <= 0.0:
 				return false
 			ct["gel"] += v
+		"peste", "ferveur":   # comme ralentir : la durée s'ajoute, le multiplicateur ne se cumule pas
+			if Cartes.principale(e) == "":
+				return false
+			ct[effet] += v
 		_:
 			return false
 	return true
@@ -239,6 +243,8 @@ func _pas() -> void:
 		for i in c["cartes"].size():
 			var carte: Dictionary = c["cartes"][i]
 			carte["flash"] = maxf(0.0, carte["flash"] - PAS)
+			carte["peste"] = maxf(0.0, carte["peste"] - PAS)
+			carte["ferveur"] = maxf(0.0, carte["ferveur"] - PAS)
 			if carte["recharge"] <= 0.0:
 				continue
 			if carte["gel"] > 0.0:   # gelée : la recharge n'avance pas
@@ -291,16 +297,21 @@ func _declencher(k: int, i: int) -> void:
 	var moi: Dictionary = camps[k]
 	var lui: Dictionary = camps[1 - k]
 	var carte: Dictionary = moi["cartes"][i]
-	var e: Dictionary = carte["effets"]
+	var e: Dictionary = carte["effets"].duplicate()
+	var f := Cartes.facteur_puissance(carte)
+	for cle in Cartes.VALEURS_PUISSANCE:
+		if e.has(cle):
+			e[cle] = Cartes.puissance(float(e[cle]), f)
 	carte["flash"] = 0.3
-	var nom: String = defs[carte["id"]]["nom"]
+	var def: Dictionary = defs[carte["id"]]
+	var nom: String = def["nom"]
 	if e.has("degats"):
 		var d: float = e["degats"]
 		var absorbe := minf(lui["bouclier"], d)
 		lui["bouclier"] -= absorbe
 		lui["pv"] -= d - absorbe
 		_log(k, i, "%s : %d dégâts" % [nom, d], "degats", d)
-		e["degats"] += moi["frenesie"]
+		carte["effets"]["degats"] += moi["frenesie"]
 	if e.has("bouclier"):
 		moi["bouclier"] += e["bouclier"]
 		_log(k, i, "%s : +%d bouclier" % [nom, e["bouclier"]], "bouclier", e["bouclier"])
@@ -313,9 +324,9 @@ func _declencher(k: int, i: int) -> void:
 	if e.has("brulure"):
 		lui["brulure"] += e["brulure"]
 		_log(k, i, "%s : +%d brûlure" % [nom, e["brulure"]], "brulure", e["brulure"])
-	for ctl in ["ralentir", "gel"]:
+	for ctl in Cartes.CONTROLES + Cartes.SOUTIENS:
 		if e.has(ctl):
-			for t in _cibles(k, i, Cartes.cible_action(defs[moi["cartes"][i]["id"]]), ""):
+			for t in _cibles(k, i, Cartes.cible_action(def, ctl), ""):
 				if _effet_carte(camps[t.x]["cartes"][t.y], ctl, e[ctl]):
 					_log(t.x, t.y, "", ctl, e[ctl])
 	_evenement("agit", k, i)

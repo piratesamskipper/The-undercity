@@ -92,6 +92,22 @@ func _initialize():
 	print("gel tous : ", dt.camps[1]["cartes"][0]["gel"], " ", dt.camps[1]["cartes"][1]["gel"])
 	ok = ok and dt.camps[1]["cartes"][0]["gel"] > 0.0 and dt.camps[1]["cartes"][1]["gel"] > 0.0
 	print(Cartes.resume(givre_t, 1))
+	# peste : le rat (10 dégâts, recharge 4) frappe à 5 ; ferveur : la carte adjacente frappe à 15
+	defs["miasme"] = _carte("miasme", ["sort"], 1.0, {"peste": 5.0})
+	var dp := DuelCartes.new(defs, [{"id": "miasme", "niveau": 1, "ancre": Vector2i(0, 0)}],
+		[{"id": "rat", "niveau": 1, "ancre": Vector2i(0, 0)}], 100)
+	dp.avancer(4.05)
+	print("peste : PV ", dp.camps[0]["pv"])
+	ok = ok and dp.camps[0]["pv"] == 95.0
+	defs["fanion"] = _carte("fanion", ["tactique"], 1.0, {"ferveur": 5.0})
+	var df := DuelCartes.new(defs, [{"id": "fanion", "niveau": 1, "ancre": Vector2i(0, 0)},
+		{"id": "rat", "niveau": 1, "ancre": Vector2i(1, 0)}], [{"id": "tour", "niveau": 1, "ancre": Vector2i(2, 2)}], 100)
+	df.avancer(4.05)
+	print("ferveur : PV adverses ", df.camps[1]["pv"])
+	ok = ok and df.camps[1]["pv"] == 85.0
+	ok = ok and Cartes.puissance(1.0, 0.5) == 1.0 and Cartes.puissance(5.0, 0.75) == 4.0
+	print(Cartes.resume(defs["miasme"], 1))
+	print(Cartes.resume(defs["fanion"], 2))
 	ok = ok and Cartes.multiplicateur_effet("gel", 3) == 2.0 and Cartes.multiplicateur_effet("degats", 3) == 4.0
 
 	# textes

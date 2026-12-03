@@ -23,13 +23,13 @@ FAMILLES = {"vermine": "Vermine", "mutation": "Mutation", "ingenieurs": "Ingéni
 FORMES = {"1": "1 case", "2h": "2 cases en ligne", "2v": "2 cases en colonne", "3h": "3 cases en ligne",
           "3v": "3 cases en colonne", "L1": "Coin ┌", "L2": "Coin ┐", "L3": "Coin └", "L4": "Coin ┘"}
 EFFETS_ACTION = {"degats": "Dégâts", "bouclier": "Bouclier", "soin": "Soin", "poison": "Poison", "brulure": "Brûlure",
-                 "ralentir": "Ralentir (s)", "gel": "Gel (s)"}
+                 "ralentir": "Ralentir (s)", "gel": "Gel (s)", "peste": "Peste (s)", "ferveur": "Ferveur (s)"}
 GENRES = {"passif": "Passif", "declencheur": "Déclencheur"}
 QUAND = {"debut": "Début du combat", "agit": "Quand une carte agit", "recrue": "Quand on recrute une carte",
          "pv_moitie": "Sous 50 % des PV"}
 EFFETS = {"degats": "+ Dégâts", "bouclier": "+ Bouclier", "soin": "+ Soin", "poison": "+ Poison",
           "brulure": "+ Brûlure", "principale": "+ Valeur principale", "vitesse": "+ Vitesse (%)", "hate": "Hâte (s)",
-          "ralentir": "Ralentir (s)", "gel": "Gel (s)"}
+          "ralentir": "Ralentir (s)", "gel": "Gel (s)", "peste": "Peste (s)", "ferveur": "Ferveur (s)"}
 ZONES = {"soi": "Elle-même", "adjacentes": "Adjacentes", "diagonales": "Diagonales", "voisines": "Voisines (côtés + diagonales)",
          "gauche": "À gauche", "droite": "À droite", "haut": "Au-dessus", "bas": "En dessous",
          "ligne": "Même ligne (au moins une case)", "ligne_entiere": "Même ligne (toutes les cases)",
@@ -39,8 +39,9 @@ ZONES = {"soi": "Elle-même", "adjacentes": "Adjacentes", "diagonales": "Diagona
          "adverse_rapide": "Carte adverse la plus rapide",
          "seigneur_adverse": "Seigneur adverse", "mon_seigneur": "Mon seigneur"}
 FILTRES = {"": "Toutes", "meme_famille": "Sa famille principale", **TYPES, **FAMILLES}
-CIBLES_ACTION = {"adverse_prochaine": "Carte adverse la plus proche d'agir", "adverse_rapide": "Carte adverse la plus rapide",
-                 "adverses": "Toutes les cartes adverses"}
+# Cible de l'action : cartes adverses (Ralentir, Gel, Peste) ou mes cartes (Ferveur) ; vide = par défaut.
+CIBLES_ACTION = {k: ("Toutes les cartes adverses" if k == "adverses" else v) for k, v in ZONES.items()
+                 if k not in ("seigneur_adverse", "mon_seigneur")}
 DUREES = {"combat": "Ce combat", "incursion": "Toute l'incursion"}
 
 ENTETE_CARTES = ["Nom", "Faction", "Rang", "Famille principale", "Autres familles", "Types", "Forme", "Recharge (s)",
@@ -134,7 +135,7 @@ def depuis_tableur(lignes, regles):
              "forme": cle(FORMES, l[6], "Forme", n) or "1", "rang": int(str(l[2] or "1").strip("'")),
              "recharge": float(_nombre(l[7]) or 0), "action": action, "regles": [], "image": l[13] or ""}
         cible = cle(CIBLES_ACTION, l[12], "Cible de l'action", n)
-        if cible and cible != "adverse_prochaine":
+        if cible:
             c["cible"] = cible
         if l[15]:
             c["notes"] = l[15]
