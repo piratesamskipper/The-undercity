@@ -62,8 +62,18 @@ func nom_zone() -> String:
 	return ZONES[zone() - 1]
 
 
+## PV en combat : suivent le niveau du seigneur (×1,42 par niveau, environ ×10 sur une incursion).
+static func pv_niveau(n: int) -> int:
+	return int(snappedf(100.0 * pow(1.42, n - 1), 10.0))
+
+
 func pv_combat() -> int:
-	return 80 + 10 * (etage - 1)
+	return pv_niveau(niveau)
+
+
+## Niveau attendu d'un seigneur à cet étage (adversaires générés).
+func niveau_adverse() -> int:
+	return 1 + roundi((etage - 1) * 0.45)
 
 
 func mort_subite() -> bool:
@@ -238,14 +248,17 @@ func generer_adversaire(pve: bool) -> Array:
 	if pool.is_empty():
 		return p
 	var n := clampi(2 + (etage + 1) / 2 - (1 if pve else 0), 2, 7)
-	var niveau := clampi(1 + (etage - 1) / 3 - (1 if pve and etage > 3 else 0), 1, 3)
+	# niveau moyen des cartes adverses : 1 au premier étage, 2,6 au neuvième (un peu moins pour les monstres),
+	# chaque carte tirée au-dessus ou au-dessous de la moyenne pour une montée sans palier
+	var moyen := clampf(1.0 + (etage - 1) / 5.0 - (0.4 if pve else 0.0), 1.0, 3.0)
 	for essai in 30:
 		if p.size() >= n:
 			break
 		var id: String = pool[rng.randi() % pool.size()]
 		var a = Cartes.place_libre(p, defs, id)
 		if a != null:
-			p.append({"id": id, "niveau": niveau, "ancre": a})
+			var niv := int(moyen) + (1 if rng.randf() < moyen - int(moyen) else 0)
+			p.append({"id": id, "niveau": clampi(niv, 1, NIVEAU_MAX), "ancre": a})
 	return p
 
 
@@ -256,7 +269,8 @@ func nouveau_duel(pve: bool) -> DuelCartes:
 	pool.shuffle()
 	for t in pool.slice(0, talents_adverses_nombre(pve)):
 		talents_adverses.append(t["effet"])
-	return DuelCartes.new(defs, plateau, generer_adversaire(pve), pv_combat(), [effets_talents(), talents_adverses])
+	return DuelCartes.new(defs, plateau, generer_adversaire(pve), [pv_combat(), pv_niveau(niveau_adverse())],
+		[effets_talents(), talents_adverses])
 
 
 # --- Expérience et talents ---------------------------------------------------

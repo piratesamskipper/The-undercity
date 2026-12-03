@@ -366,7 +366,7 @@ func cartes_jcj_defaut() -> Array:
 ## des cartes par défaut de même id, et on ajoute les nouvelles cartes par défaut absentes.
 func _completer_cartes_jcj() -> void:
 	var defaut := cartes_jcj_defaut()
-	var anciennes: bool = not cartes_jcj.is_empty() and not cartes_jcj[0].has("familles")
+	var anciennes: bool = not cartes_jcj.is_empty() and not cartes_jcj[0].has("types")
 	var ids := {}
 	for c in cartes_jcj:
 		ids[c["id"]] = c
@@ -376,7 +376,9 @@ func _completer_cartes_jcj() -> void:
 				cartes_jcj.append(d)
 			continue
 		var c: Dictionary = ids[d["id"]]
-		if not c.has("familles"):
+		if not c.has("types"):   # ancien format : types et familles de la version de base
+			c["types"] = d.get("types", [])
+			c.erase("type")
 			c["familles"] = d.get("familles", [])
 			for k in ["meute", "elan", "croissance", "charge"]:
 				if d["effets"].has(k) and not c["effets"].has(k):

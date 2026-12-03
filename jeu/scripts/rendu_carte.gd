@@ -15,7 +15,7 @@ const COULEURS_ICONES := {
 static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: int,
 		progression := -1.0, flash := 0.0, selectionnee := false, valeurs := {}) -> void:
 	var police := ThemeDB.fallback_font
-	var type_col: Color = Cartes.COULEURS_TYPES.get(def.get("type", ""), Color.GRAY)
+	var type_col: Color = Cartes.COULEURS_TYPES.get(Cartes.type_principal(def), Color.GRAY)
 	var bbox: Rect2 = cellules[0]
 	for r in cellules:
 		bbox = bbox.merge(r)

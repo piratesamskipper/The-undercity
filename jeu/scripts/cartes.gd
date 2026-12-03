@@ -19,22 +19,41 @@ const FORMES := {
 	"L4": [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)],   # coin en bas à droite
 }
 
+## Types de cartes, communs aux deux factions. Une carte en a un ou plusieurs (le premier donne sa couleur).
 const NOMS_TYPES := {
-	"troupe": "Troupe", "defense": "Défense", "ravitaillement": "Ravitaillement",
-	"fleau": "Fléau", "soutien": "Soutien",
+	"troupe": "Troupe", "equipement": "Équipement", "sort": "Sort", "materiel": "Matériel", "tactique": "Tactique",
 }
 const COULEURS_TYPES := {
-	"troupe": Color(0.6, 0.22, 0.18), "defense": Color(0.3, 0.38, 0.5),
-	"ravitaillement": Color(0.25, 0.48, 0.25), "fleau": Color(0.4, 0.5, 0.12),
-	"soutien": Color(0.5, 0.38, 0.15),
+	"troupe": Color(0.6, 0.22, 0.18), "equipement": Color(0.3, 0.38, 0.5), "sort": Color(0.42, 0.25, 0.55),
+	"materiel": Color(0.5, 0.38, 0.15), "tactique": Color(0.25, 0.48, 0.25),
 }
 
 
 ## Familles (mots-clés) : les effets déclenchés visent la famille principale d'une carte (la première).
+## Familles propres à chaque faction (version de test).
 const FAMILLES := {
-	"vermine": "Vermine", "peste": "Peste", "mutation": "Mutation", "bricabrac": "Bric-à-brac",
-	"milice": "Milice", "tireurs": "Tireurs", "rempart": "Rempart", "ordre": "Ordre",
+	"vermine": "Vermine", "mutation": "Mutation", "ingenieurs": "Ingénieurs", "assassin": "Assassin",
+	"formation": "Formation", "entrainement": "Entraînement", "loyaute": "Loyauté", "magie": "Magie",
 }
+const FAMILLES_FACTION := {
+	"HR": ["vermine", "mutation", "ingenieurs", "assassin"],
+	"G": ["formation", "entrainement", "loyaute", "magie"],
+}
+
+
+static func types(def: Dictionary) -> Array:
+	if def.has("types"):
+		return def["types"]
+	return [def["type"]] if def.has("type") else []
+
+
+static func type_principal(def: Dictionary) -> String:
+	var t := types(def)
+	return t[0] if not t.is_empty() else ""
+
+
+static func texte_types(def: Dictionary) -> String:
+	return " · ".join(types(def).map(func(t): return NOMS_TYPES.get(t, t)))
 ## Ordre de priorité pour la valeur principale d'une carte (celle que renforcent meute, élan, croissance).
 const PRINCIPALES := ["degats", "bouclier", "soin", "poison"]
 
@@ -76,8 +95,9 @@ static func valeurs(def: Dictionary, carte: Dictionary) -> Dictionary:
 	return eff
 
 
+## Niveau 1, 2, 3 : ×1, ×2, ×4 (une fusion double la carte).
 static func multiplicateur(niveau: int) -> float:
-	return 1.0 + 0.5 * (niveau - 1)
+	return pow(2.0, niveau - 1)
 
 
 static func cases(def: Dictionary, ancre: Vector2i) -> Array:

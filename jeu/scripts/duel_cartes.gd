@@ -5,6 +5,7 @@ extends RefCounted
 
 const PAS := 0.05               # pas de simulation (s)
 const DEBUT_EBOULEMENT := 20.0  # au-delà, dégâts croissants aux deux camps
+const EBOULEMENT_PART := 0.01   # par seconde : 1 % des PV max × secondes écoulées depuis le début
 const DUREE_MAX := 40.0
 
 var defs: Dictionary
@@ -18,12 +19,14 @@ var _seconde_poison := 0.0
 var _seconde_eboul := 0.0
 
 
+## pv : un nombre pour les deux camps, ou [pv du joueur, pv de l'adversaire].
 ## talents : liste des effets de talents de chaque camp ([[{effet}, …], [{effet}, …]]).
-func _init(definitions: Dictionary, plateau_joueur: Array, plateau_adverse: Array, pv: int, talents := [[], []]) -> void:
+func _init(definitions: Dictionary, plateau_joueur: Array, plateau_adverse: Array, pv, talents := [[], []]) -> void:
 	defs = definitions
 	var plateaux := [plateau_joueur, plateau_adverse]
 	for k in 2:
-		camps.append(_preparer(plateaux[k], pv, talents[k] if k < talents.size() else []))
+		var pv_k: int = int(pv[k]) if pv is Array else int(pv)
+		camps.append(_preparer(plateaux[k], pv_k, talents[k] if k < talents.size() else []))
 	for k in 2:
 		_appliquer_passifs(k)
 
@@ -45,9 +48,10 @@ func _preparer(plateau: Array, pv: int, talents: Array) -> Dictionary:
 
 ## Talent du seigneur : bonus de PV, bouclier de départ, valeurs des cartes, vitesse d'une famille, frénésie.
 func _appliquer_talent(camp: Dictionary, t: Dictionary) -> void:
-	camp["pv"] += float(t.get("pv_plus", 0))
-	camp["pv_max"] += float(t.get("pv_plus", 0))
-	camp["bouclier"] += float(t.get("bouclier_depart", 0))
+	var bonus_pv: float = float(t.get("pv_plus", 0)) + camp["pv_max"] * float(t.get("pv_pct", 0))
+	camp["pv"] += bonus_pv
+	camp["pv_max"] += bonus_pv
+	camp["bouclier"] += float(t.get("bouclier_depart", 0)) + camp["pv_max"] * float(t.get("bouclier_depart_pct", 0))
 	camp["frenesie"] += float(t.get("frenesie", 0))
 	var fam: String = t.get("famille", "")
 	for carte in camp["cartes"]:
@@ -119,11 +123,14 @@ func _pas() -> void:
 		_seconde_eboul += PAS
 		if _seconde_eboul >= 1.0:
 			_seconde_eboul -= 1.0
-			var deg := 2.0 * ceilf(temps - DEBUT_EBOULEMENT)
+			var part := EBOULEMENT_PART * ceilf(temps - DEBUT_EBOULEMENT)
+			var degs := []
 			for c in camps:
+				var deg := roundf(c["pv_max"] * part)
 				c["pv"] -= deg
-			evenements.append({"temps": temps, "camp": -1, "carte": -1, "texte": "Éboulement : %d dégâts" % deg,
-				"type": "eboulement", "valeur": deg})
+				degs.append(deg)
+			evenements.append({"temps": temps, "camp": -1, "carte": -1, "texte": "Éboulement : %d / %d dégâts" % degs,
+				"type": "eboulement", "valeur": degs[0], "valeurs": degs})
 	_verifier_fin()
 
 

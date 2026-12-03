@@ -9,7 +9,7 @@ func _initialize():
 		defs[d["id"]] = d
 	var ok := true
 	var p := [{"id": "surineur", "niveau": 1, "ancre": Vector2i(0, 0)}]
-	var talents := [{"degats_plus": 2}, {"pv_plus": 20}, {"bouclier_depart": 15}, {"vitesse": 0.15, "famille": "vermine"}, {"frenesie": 1}]
+	var talents := [{"degats_plus": 2}, {"pv_plus": 20}, {"bouclier_depart": 15}, {"vitesse": 0.15, "famille": "assassin"}, {"frenesie": 1}]
 	var duel := DuelCartes.new(defs, p, [], 100, [talents, []])
 	var c: Dictionary = duel.camps[0]["cartes"][0]
 	ok = ok and c["effets"]["degats"] == 8.0 and duel.camps[0]["pv_max"] == 120.0 and duel.camps[0]["bouclier"] == 15.0

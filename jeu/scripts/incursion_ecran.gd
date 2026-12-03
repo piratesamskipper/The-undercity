@@ -186,8 +186,9 @@ func _animer_evenements() -> void:
 				_flotter_carte(k, int(e["carte"]), "charge", Color(1, 0.9, 0.4), 18)
 			"eboulement":
 				Sons.jouer("eboulement")
+				var vs: Array = e.get("valeurs", [v, v])
 				for c in 2:
-					_flotter(c, "-%d" % v, Color(1, 0.6, 0.25), 30)
+					_flotter(c, "-%d" % roundi(vs[c]), Color(1, 0.6, 0.25), 30)
 					_vue(c).secouer(0.35)
 
 
@@ -329,7 +330,7 @@ func _remplir_panneau() -> void:
 				h.add_theme_constant_override("separation", 16)
 				h.add_child(GrandeCarte.new(d, int(c["niveau"]), Cartes.valeurs(d, c)))
 				var croiss := "\nCroissance acquise : +%d" % c["bonus"] if int(c.get("bonus", 0)) > 0 else ""
-				var l := _texte("%s\n%s — niveau %d\n%s\n\n%s%s" % [d["nom"], Cartes.NOMS_TYPES[d["type"]], c["niveau"],
+				var l := _texte("%s\n%s — niveau %d\n%s\n\n%s%s" % [d["nom"], Cartes.texte_types(d), c["niveau"],
 					Cartes.texte_familles(d), Cartes.resume(d, c["niveau"]), croiss], Color.WHITE, h)
 				l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				panneau.add_child(h)
@@ -919,7 +920,7 @@ class OptionCarte extends Control:
 				else:
 					RenduCarte.dessiner(self, [zone], d, n)
 					titre = "Recruter" if n == 1 else "Recruter (niveau %d)" % n
-					detail = "%s\n%s" % [Cartes.NOMS_TYPES.get(d["type"], ""), Cartes.resume(d, n)]
+					detail = "%s\n%s" % [Cartes.texte_types(d), Cartes.resume(d, n)]
 			"amelioration":
 				var c: Dictionary = ecran.inc.plateau[option["index"]]
 				var d: Dictionary = ecran.defs[c["id"]]

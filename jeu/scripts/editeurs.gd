@@ -139,7 +139,7 @@ class EditeurCartesJCJ extends HBoxContainer:
 		["3h", "3 cases en ligne"], ["3v", "3 cases en colonne"],
 		["L1", "Coin ┌ (3 cases)"], ["L2", "Coin ┐ (3 cases)"], ["L3", "Coin └ (3 cases)"], ["L4", "Coin ┘ (3 cases)"],
 	]
-	const TYPES := ["troupe", "defense", "ravitaillement", "fleau", "soutien"]
+	const TYPES := ["troupe", "equipement", "sort", "materiel", "tactique"]
 	# [clé, libellé, entier ?, max]
 	const EFFETS := [
 		["degats", "Dégâts", true, 999], ["bouclier", "Bouclier", true, 999], ["soin", "Soin", true, 999],
@@ -237,19 +237,23 @@ class EditeurCartesJCJ extends HBoxContainer:
 		_ligne("Nom").add_child(nom)
 		_menu(_ligne("Faction"), [["HR", "Hommes-rats"], ["G", "Garde"]], c["faction"],
 				func(v): c["faction"] = v; _sauver(true))
-		var types := []
+		var types := [["", "Aucun"]]
 		for t in TYPES:
 			types.append([t, Cartes.NOMS_TYPES[t]])
-		_menu(_ligne("Type"), types, c["type"], func(v): c["type"] = v; _sauver(false))
+		var types_actuels: Array = Cartes.types(c)
+		for rang_t in 2:
+			var rt := rang_t
+			_menu(_ligne("Type principal" if rang_t == 0 else "Type secondaire"), types if rang_t == 1 else types.slice(1),
+					types_actuels[rang_t] if types_actuels.size() > rang_t else "", func(v): _liste(c, "types", rt, v))
 		_menu(_ligne("Forme"), FORMES, c["forme"], func(v): c["forme"] = v; _sauver(false))
 		var fams := [["", "Aucune"]]
-		for f in Cartes.FAMILLES:
+		for f in Cartes.FAMILLES_FACTION.get(c["faction"], Cartes.FAMILLES.keys()):
 			fams.append([f, Cartes.FAMILLES[f]])
 		var actuelles: Array = c.get("familles", [])
 		for rang in 2:
 			var r := rang
 			_menu(_ligne("Famille principale" if rang == 0 else "Famille secondaire"), fams,
-					actuelles[rang] if actuelles.size() > rang else "", func(v): _famille(c, r, v))
+					actuelles[rang] if actuelles.size() > rang else "", func(v): _liste(c, "familles", r, v))
 		# Illustration
 		var hi := _ligne("Illustration")
 		var choix_img := OptionButton.new()
@@ -297,13 +301,15 @@ class EditeurCartesJCJ extends HBoxContainer:
 			c["effets"][cle] = v
 		_sauver(false)
 
-	## Familles : [principale, secondaire] ; la principale est celle que visent meute, élan, croissance, charge.
-	func _famille(c: Dictionary, rang: int, v: String) -> void:
-		var f: Array = c.get("familles", []).duplicate()
+	## Types ou familles : [principal, secondaire]. La famille principale est celle que visent
+	## meute, élan, croissance et charge ; le type principal donne la couleur de la carte.
+	func _liste(c: Dictionary, cle: String, rang: int, v: String) -> void:
+		var f: Array = (Cartes.types(c) if cle == "types" else c.get(cle, [])).duplicate()
 		while f.size() < 2:
 			f.append("")
 		f[rang] = v
-		c["familles"] = f.filter(func(x): return x != "")
+		c[cle] = f.filter(func(x): return x != "")
+		c.erase("type")
 		_sauver(false)
 
 	func _renommer(c: Dictionary, t: String) -> void:
@@ -323,7 +329,7 @@ class EditeurCartesJCJ extends HBoxContainer:
 
 	func _nouvelle() -> void:
 		Donnees.cartes_jcj.append({"id": _id_libre("carte"), "nom": "Nouvelle carte", "faction": "HR",
-			"type": "troupe", "forme": "1", "recharge": 4.0, "rang": 1, "effets": {"degats": 8}})
+			"types": ["troupe"], "familles": [], "forme": "1", "recharge": 4.0, "rang": 1, "effets": {"degats": 8}})
 		choisie = Donnees.cartes_jcj.size() - 1
 		_sauver(true)
 
@@ -379,7 +385,7 @@ class ApercuCarte extends Control:
 			cellules.append(Rect2(o + Vector2(k) * C + Vector2(2, 2), Vector2.ONE * (C - 4)))
 		RenduCarte.dessiner(self, cellules, carte, 1)
 		var y0 := o.y + C * 3 + 24
-		draw_multiline_string(police, Vector2(10, y0), "%s\n%s" % [carte["nom"], Cartes.NOMS_TYPES.get(carte["type"], "")],
+		draw_multiline_string(police, Vector2(10, y0), "%s\n%s" % [carte["nom"], Cartes.texte_types(carte)],
 				HORIZONTAL_ALIGNMENT_LEFT, C * 3, 15, -1, Color.WHITE)
 		for niv in [1, 2, 3]:
 			draw_multiline_string(police, Vector2(10, y0 + 40 + (niv - 1) * 62), "★".repeat(niv) + "  " + Cartes.resume(carte, niv),
