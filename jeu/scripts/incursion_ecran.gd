@@ -184,7 +184,7 @@ func _animer_evenements() -> void:
 				Sons.jouer("poison", -4.0)
 				_flotter(1 - k, "☠%d" % v, Color(0.65, 0.85, 0.2), 24)
 			"elan":
-				_flotter_carte(k, int(e["carte"]), "+%d" % v, Color(1, 0.7, 0.25), 22)
+				_flotter_carte(k, int(e["carte"]), "+" + Cartes._nombre(e.get("valeur", 0)), Color(1, 0.7, 0.25), 22)
 			"charge":
 				_flotter_carte(k, int(e["carte"]), "charge", Color(1, 0.9, 0.4), 18)
 			"eboulement":
@@ -332,7 +332,8 @@ func _remplir_panneau() -> void:
 				var h := HBoxContainer.new()
 				h.add_theme_constant_override("separation", 16)
 				h.add_child(GrandeCarte.new(d, int(c["niveau"]), Cartes.valeurs(d, c)))
-				var croiss := "\nCroissance acquise : +%d" % c["bonus"] if int(c.get("bonus", 0)) > 0 else ""
+				var tb := Cartes.texte_bonus(c)
+				var croiss := ("\nBonus acquis : " + tb) if tb != "" else ""
 				var l := _texte("%s\n%s — niveau %d\n%s\n\n%s%s" % [d["nom"], Cartes.texte_types(d), c["niveau"],
 					Cartes.texte_familles(d), Cartes.resume(d, c["niveau"]), croiss], Color.WHITE, h)
 				l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -942,7 +943,7 @@ class OptionCarte extends Control:
 					# doublon : aperçu de la carte fusionnée, avec un halo doré
 					draw_rect(zone.grow(4), Color(1, 0.8, 0.3, 0.5 + 0.2 * sin(Time.get_ticks_msec() / 250.0)), false, 4.0)
 					var ex: Dictionary = ecran.inc.exemplaire(option["id"], n)
-					var futur := {"niveau": n + 1, "bonus": ex["carte"].get("bonus", 0) if not ex.is_empty() else 0}
+					var futur := {"niveau": n + 1, "bonus": Cartes.bonus(ex["carte"]) if not ex.is_empty() else {}}
 					RenduCarte.dessiner(self, [zone], d, n + 1, -1.0, 0.0, false, Cartes.valeurs(d, futur))
 					titre = "Fusionner"
 					detail = "%s : niveau %d → %d\n%s" % [d["nom"], n, n + 1, Cartes.resume(d, n + 1)]

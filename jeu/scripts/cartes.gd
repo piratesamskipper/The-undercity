@@ -87,21 +87,320 @@ static func principale(effets: Dictionary) -> String:
 	return ""
 
 
-## Effets d'une carte posée (niveau et croissance acquise compris).
+## Effets de l'action d'une carte posée (niveau et bonus d'incursion compris).
 static func valeurs(def: Dictionary, carte: Dictionary) -> Dictionary:
 	var m := multiplicateur(int(carte.get("niveau", 1)))
 	var eff := {}
-	for k in def.get("effets", {}):
-		eff[k] = float(def["effets"][k]) * (1.0 if k == "en_biais" else m)
-	var p := principale(eff)
-	if p != "" and carte.has("bonus"):
-		eff[p] += float(carte["bonus"])
+	var act := action(def)
+	for k in act:
+		eff[k] = float(act[k]) * m
+	var b := bonus(carte)
+	for k in b:
+		var cle: String = principale(eff) if k == "principale" else k
+		if eff.has(cle):
+			eff[cle] += float(b[k])
 	return eff
+
+
+## Bonus gagnés pour toute l'incursion : {effet: valeur}. (Ancien format : un nombre sur la valeur principale.)
+static func bonus(carte: Dictionary) -> Dictionary:
+	var b = carte.get("bonus", {})
+	if b is Dictionary:
+		return b
+	return {"principale": float(b)} if float(b) != 0.0 else {}
+
+
+static func ajouter_bonus(carte: Dictionary, effet: String, v: float) -> void:
+	var b := bonus(carte).duplicate()
+	b[effet] = float(b.get(effet, 0.0)) + v
+	carte["bonus"] = b
+
+
+static func fusionner_bonus(a: Dictionary, b: Dictionary) -> Dictionary:
+	var r := bonus(a).duplicate()
+	var bb := bonus(b)
+	for k in bb:
+		r[k] = float(r.get(k, 0.0)) + float(bb[k])
+	return r
+
+
+static func texte_bonus(carte: Dictionary) -> String:
+	var morceaux := []
+	var b := bonus(carte)
+	for k in b:
+		if float(b[k]) != 0.0:
+			morceaux.append("+%s %s" % [_nombre(b[k]), NOMS_EFFETS.get(k, k)])
+	return ", ".join(morceaux)
 
 
 ## Niveau 1, 2, 3 : ×1, ×2, ×4 (une fusion double la carte).
 static func multiplicateur(niveau: int) -> float:
 	return pow(2.0, niveau - 1)
+
+
+# --- Règles des cartes -------------------------------------------------------
+# Une carte a une action (recharge + effets) et des règles :
+#   passif      : {genre, effet, valeur, cible, filtre, par?, par_filtre?}
+#   déclencheur : {genre, quand, source?, source_filtre?, effet, valeur, cible, filtre, duree}
+
+## Effets possibles d'une action (sur le seigneur adverse ou le sien, ou la carte adverse la plus proche d'agir).
+const EFFETS_ACTION := ["degats", "bouclier", "soin", "poison", "ralentir"]
+const NOMS_EFFETS := {
+	"degats": "dégâts", "bouclier": "bouclier", "soin": "soin", "poison": "poison", "principale": "valeur principale",
+	"vitesse": "% de vitesse", "hate": "s d'avance", "ralentir": "s de retard",
+}
+## Effets qui renforcent une valeur de carte (les autres agissent sur le temps de recharge).
+const EFFETS_VALEUR := ["degats", "bouclier", "soin", "poison", "principale"]
+const ZONES := {
+	"soi": "elle-même", "adjacentes": "cartes adjacentes", "diagonales": "cartes en diagonale",
+	"voisines": "cartes voisines", "gauche": "carte à gauche", "droite": "carte à droite",
+	"haut": "carte au-dessus", "bas": "carte en dessous",
+	"ligne": "cartes de sa ligne", "ligne_entiere": "cartes sur les mêmes lignes",
+	"colonne": "cartes de sa colonne", "colonne_entiere": "cartes sur les mêmes colonnes",
+	"toutes": "toutes mes autres cartes", "adverses": "cartes adverses",
+	"adverse_prochaine": "carte adverse la plus proche d'agir",
+	"seigneur_adverse": "seigneur adverse", "mon_seigneur": "mon seigneur",
+}
+const QUAND := {
+	"debut": "Début du combat", "agit": "Quand une carte agit", "recrue": "Quand on recrute une carte",
+	"pv_moitie": "Quand mon seigneur passe sous 50 % de PV",
+}
+const DUREES := {"combat": "ce combat", "incursion": "toute l'incursion"}
+
+
+static func action(def: Dictionary) -> Dictionary:
+	if def.has("action"):
+		return def["action"]
+	return normaliser(def.duplicate(true))["action"]
+
+
+static func regles(def: Dictionary) -> Array:
+	if def.has("regles"):
+		return def["regles"]
+	return normaliser(def.duplicate(true))["regles"]
+
+
+## Convertit une carte de l'ancien format (« effets ») en action + règles. Modifie et renvoie `def`.
+static func normaliser(def: Dictionary) -> Dictionary:
+	if def.has("action") and def.has("regles"):
+		return def
+	var e: Dictionary = def.get("effets", {})
+	var act := {}
+	var r := []
+	var biais := e.has("en_biais")
+	var voisins := "diagonales" if biais else "adjacentes"
+	if float(def.get("recharge", 0)) > 0.0:
+		for k in EFFETS_ACTION:
+			if e.has(k):
+				act[k] = e[k]
+	if e.has("renfort"):
+		r.append({"genre": "passif", "effet": "degats", "valeur": e["renfort"], "cible": voisins, "filtre": ""})
+	if e.has("hate"):
+		r.append({"genre": "declencheur", "quand": "agit", "source": "soi", "effet": "hate", "valeur": e["hate"],
+			"cible": voisins, "filtre": "", "duree": "combat"})
+	if e.has("meute"):
+		r.append({"genre": "passif", "effet": "principale", "valeur": e["meute"], "cible": "soi", "filtre": "",
+			"par": "toutes", "par_filtre": "meme_famille"})
+	if e.has("elan"):
+		r.append({"genre": "declencheur", "quand": "agit", "source": "toutes", "source_filtre": "meme_famille",
+			"effet": "principale", "valeur": e["elan"], "cible": "soi", "filtre": "", "duree": "combat"})
+	if e.has("croissance"):
+		r.append({"genre": "declencheur", "quand": "recrue", "source_filtre": "meme_famille",
+			"effet": "principale", "valeur": e["croissance"], "cible": "soi", "filtre": "", "duree": "incursion"})
+	if e.has("charge"):
+		r.append({"genre": "declencheur", "quand": "agit", "source": "soi", "effet": "hate", "valeur": e["charge"],
+			"cible": "toutes", "filtre": "meme_famille", "duree": "combat"})
+	def["action"] = act
+	def["regles"] = r
+	def.erase("effets")
+	return def
+
+
+## La carte `cible` passe-t-elle le filtre d'une règle portée par `porteur` ?
+## Filtre : "" (toutes), un type, une famille, ou "meme_famille" (contient la famille principale du porteur).
+static func filtre_ok(cible: Dictionary, filtre: String, porteur: Dictionary) -> bool:
+	if filtre == "" or filtre == "tous":
+		return true
+	if filtre == "meme_famille":
+		return famille(porteur) != "" and famille(porteur) in familles(cible)
+	return filtre in types(cible) or filtre in familles(cible)
+
+
+static func nom_filtre(filtre: String) -> String:
+	if filtre == "" or filtre == "tous":
+		return ""
+	if filtre == "meme_famille":
+		return "sa famille"
+	return NOMS_TYPES.get(filtre, FAMILLES.get(filtre, filtre))
+
+
+## Zones au datif (« +3 dégâts à la carte à gauche »).
+const A_ZONES := {
+	"soi": "à elle-même", "adjacentes": "aux cartes adjacentes", "diagonales": "aux cartes en diagonale",
+	"voisines": "aux cartes voisines", "gauche": "à la carte à gauche", "droite": "à la carte à droite",
+	"haut": "à la carte au-dessus", "bas": "à la carte en dessous", "ligne": "aux cartes de sa ligne",
+	"ligne_entiere": "aux cartes sur les mêmes lignes", "colonne": "aux cartes de sa colonne",
+	"colonne_entiere": "aux cartes sur les mêmes colonnes", "toutes": "à mes autres cartes",
+	"adverses": "aux cartes adverses", "adverse_prochaine": "à la carte adverse la plus proche d'agir",
+	"seigneur_adverse": "au seigneur adverse", "mon_seigneur": "à mon seigneur",
+}
+## Zones en complément d'une carte (« une carte de sa ligne »).
+const DE_ZONES := {
+	"adjacentes": "adjacente", "diagonales": "en diagonale", "voisines": "voisine", "gauche": "à sa gauche",
+	"droite": "à sa droite", "haut": "au-dessus d'elle", "bas": "en dessous d'elle", "ligne": "de sa ligne",
+	"ligne_entiere": "sur les mêmes lignes", "colonne": "de sa colonne", "colonne_entiere": "sur les mêmes colonnes",
+	"toutes": "alliée", "adverses": "adverse", "adverse_prochaine": "adverse",
+}
+
+
+static func _une_carte(zone: String, filtre: String) -> String:
+	var t := "une carte"
+	var z: String = DE_ZONES.get(zone, "")
+	if z != "":
+		t += " " + z
+	var f := nom_filtre(filtre)
+	if f != "":
+		t += " (%s)" % f
+	return t
+
+
+## Index des cartes d'un même plateau dans une zone autour de la carte i.
+static func zone_cartes(plateau: Array, defs: Dictionary, i: int, zone: String) -> Array:
+	if zone == "soi":
+		return [i]
+	var occ := occupation(plateau, defs)
+	var mes := cases(defs[plateau[i]["id"]], plateau[i]["ancre"])
+	var res := []
+	match zone:
+		"adjacentes", "diagonales", "voisines", "gauche", "droite", "haut", "bas":
+			var dirs := {
+				"adjacentes": [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)],
+				"diagonales": [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)],
+				"gauche": [Vector2i(-1, 0)], "droite": [Vector2i(1, 0)], "haut": [Vector2i(0, -1)], "bas": [Vector2i(0, 1)],
+			}
+			var liste: Array = dirs["adjacentes"] + dirs["diagonales"] if zone == "voisines" else dirs[zone]
+			var cotes := []
+			if zone == "diagonales":   # une carte déjà adjacente n'est pas « en diagonale »
+				cotes = zone_cartes(plateau, defs, i, "adjacentes")
+			for c in mes:
+				for d in liste:
+					var v: Vector2i = c + d
+					if occ.has(v) and occ[v] != i and not res.has(occ[v]) and not cotes.has(occ[v]):
+						res.append(occ[v])
+		"ligne", "ligne_entiere", "colonne", "colonne_entiere":
+			var en_ligne := zone.begins_with("ligne")
+			var miennes := _axes(mes, en_ligne)
+			for j in plateau.size():
+				if j == i:
+					continue
+				var siennes := _axes(cases(defs[plateau[j]["id"]], plateau[j]["ancre"]), en_ligne)
+				var ok := false
+				if zone.ends_with("entiere"):
+					ok = siennes == miennes
+				else:
+					for a in siennes:
+						if a in miennes:
+							ok = true
+				if ok:
+					res.append(j)
+		"toutes":
+			for j in plateau.size():
+				if j != i:
+					res.append(j)
+	return res
+
+
+static func _axes(cellules: Array, en_ligne: bool) -> Array:
+	var r := []
+	for c in cellules:
+		var a: int = c.y if en_ligne else c.x
+		if not r.has(a):
+			r.append(a)
+	r.sort()
+	return r
+
+
+static func _nombre(v) -> String:
+	var f := float(v)
+	return str(roundi(f)) if absf(f - roundf(f)) < 0.05 else ("%.1f" % f).replace(".", ",")
+
+
+## Texte d'un effet de règle (valeur déjà calculée).
+static func texte_effet(effet: String, v: float, cible: String, filtre: String) -> String:
+	var qui: String = A_ZONES.get(cible, cible)
+	var f := nom_filtre(filtre)
+	if f != "" and cible != "soi":
+		qui += " (%s)" % f
+	var quoi: String = NOMS_EFFETS.get(effet, effet)
+	if cible == "soi":
+		return "+%s %s" % [_nombre(v), "à sa valeur principale" if effet == "principale" else quoi]
+	if effet == "vitesse":
+		return "+%s %s %s" % [_nombre(v), quoi, qui]
+	if cible == "seigneur_adverse":
+		return "%s %s %s" % [_nombre(v), quoi, qui]
+	return "+%s %s %s" % [_nombre(v), quoi, qui]
+
+
+## Phrase d'une règle, valeurs au niveau donné.
+static func texte_regle(r: Dictionary, niveau: int) -> String:
+	var v := float(r.get("valeur", 0)) * multiplicateur(niveau)
+	var eff := texte_effet(r.get("effet", ""), v, r.get("cible", "soi"), r.get("filtre", ""))
+	if r.get("genre", "passif") == "passif":
+		if r.get("par", "") != "":
+			eff += ", par " + _une_carte(r["par"], r.get("par_filtre", "")).trim_prefix("une ")
+		return eff
+	var q: String = r.get("quand", "agit")
+	var debut := ""
+	match q:
+		"agit":
+			var src: String = r.get("source", "soi")
+			debut = "Quand elle agit" if src == "soi" else "Quand %s agit" % _une_carte(src, r.get("source_filtre", ""))
+		"recrue":
+			debut = "Quand on recrute %s" % _une_carte("", r.get("source_filtre", ""))
+		_:
+			debut = QUAND.get(q, q)
+	var duree := ""
+	if q == "recrue" or r.get("duree", "combat") == "incursion":
+		duree = " (pour toute l'incursion)"
+	return "%s : %s%s" % [debut, eff, duree]
+
+
+## Mot court d'une règle, pour la carte dessinée (ex. « +4 dég. ✚ », « Formation agit ⇒ +1 »).
+static func mot_regle(r: Dictionary, def: Dictionary, niveau := 1) -> String:
+	var v := _nombre(float(r.get("valeur", 0)) * multiplicateur(niveau))
+	var effet: String = r.get("effet", "")
+	var e: String = {"degats": "+%s dég.", "bouclier": "+%s boucl.", "soin": "+%s soin", "poison": "+%s poison",
+		"principale": "+%s", "vitesse": "+%s %% vit.", "hate": "hâte %s s", "ralentir": "retard %s s"}.get(effet, "%s") % v
+	var c: String = {"soi": "", "gauche": " ←", "droite": " →", "haut": " ↑", "bas": " ↓", "adjacentes": " ✚",
+		"diagonales": " ✕", "voisines": " ✱", "ligne": " ↔", "ligne_entiere": " ↔", "colonne": " ↕",
+		"colonne_entiere": " ↕", "toutes": " alliés", "adverses": " ennemis", "adverse_prochaine": " ennemi",
+		"seigneur_adverse": " ennemi", "mon_seigneur": " seigneur"}.get(r.get("cible", ""), "")
+	var f := _filtre_court(r.get("filtre", ""), def)
+	if f != "" and r.get("cible", "soi") != "soi":
+		c += " " + f
+	if r.get("genre", "passif") == "passif":
+		if r.get("par", "") != "":
+			var pf := _filtre_court(r.get("par_filtre", ""), def)
+			return "%s par %s" % [e + c, pf if pf != "" else "carte"]
+		return e + c
+	var q := ""
+	match r.get("quand", ""):
+		"debut":
+			q = "départ"
+		"pv_moitie":
+			q = "50 % PV"
+		"recrue":
+			q = ("recrue " + _filtre_court(r.get("source_filtre", ""), def)).strip_edges()
+		"agit":
+			q = "agit" if r.get("source", "soi") == "soi" \
+				else ((_filtre_court(r.get("source_filtre", ""), def) + " agit").strip_edges())
+	return "%s ⇒ %s" % [q, e + c]
+
+
+static func _filtre_court(filtre: String, def: Dictionary) -> String:
+	if filtre == "meme_famille":
+		return nom_famille(famille(def))
+	return nom_filtre(filtre)
 
 
 static func cases(def: Dictionary, ancre: Vector2i) -> Array:
@@ -164,39 +463,24 @@ static func voisines(plateau: Array, defs: Dictionary, i: int, en_biais := false
 	return res
 
 
-## Texte court des effets d'une carte à un niveau donné.
+## Texte des effets d'une carte à un niveau donné : action, puis une ligne par règle.
 static func resume(def: Dictionary, niveau: int) -> String:
 	var m := multiplicateur(niveau)
-	var e: Dictionary = def["effets"]
+	var act := action(def)
 	var morceaux := []
-	if e.has("degats"):
-		morceaux.append("%d dégâts" % roundi(e["degats"] * m))
-	if e.has("bouclier"):
-		morceaux.append("%d bouclier" % roundi(e["bouclier"] * m))
-	if e.has("soin"):
-		morceaux.append("%d soin" % roundi(e["soin"] * m))
-	if e.has("poison"):
-		morceaux.append("%d poison" % roundi(e["poison"] * m))
-	if e.has("renfort"):
-		morceaux.append("+%d dégâts aux %s" % [roundi(e["renfort"] * m), "diagonales" if e.has("en_biais") else "voisines"])
-	if e.has("hate"):
-		morceaux.append("hâte %.1fs aux %s" % [e["hate"] * m, "diagonales" if e.has("en_biais") else "voisines"])
-	if e.has("ralentir"):
-		morceaux.append("ralentit l'ennemi %.1fs" % (e["ralentir"] * m))
-	var f := nom_famille(famille(def))
-	var p := principale(e)
-	var unite: String = {"degats": "dégâts", "bouclier": "bouclier", "soin": "soin", "poison": "poison"}.get(p, "")
-	if e.has("meute"):
-		morceaux.append("+%d %s par autre carte %s" % [roundi(e["meute"] * m), unite, f])
-	if e.has("elan"):
-		morceaux.append("+%d %s à chaque action d'une autre carte %s (combat)" % [roundi(e["elan"] * m), unite, f])
-	if e.has("croissance"):
-		morceaux.append("+%d %s pour toujours à chaque recrue %s" % [roundi(e["croissance"] * m), unite, f])
-	if e.has("charge"):
-		morceaux.append("charge les autres cartes %s de %.1fs" % [f, e["charge"] * m])
-	var t := ", ".join(morceaux)
-	if float(def["recharge"]) > 0:
-		t += " · %.1fs" % def["recharge"]
+	for k in EFFETS_ACTION:
+		if act.has(k):
+			var v := float(act[k]) * m
+			morceaux.append("retarde de %s s la carte adverse la plus proche d'agir" % _nombre(v) if k == "ralentir"
+				else "%s %s" % [_nombre(v), NOMS_EFFETS[k]])
+	var lignes := []
+	if float(def.get("recharge", 0)) > 0:
+		if morceaux.is_empty():
+			lignes.append("Agit toutes les %s s" % _nombre(def["recharge"]))
+		else:
+			lignes.append("Toutes les %s s : %s" % [_nombre(def["recharge"]), ", ".join(morceaux)])
 	else:
-		t += " · passif"
-	return t
+		lignes.append("Passive")
+	for r in regles(def):
+		lignes.append("• " + texte_regle(r, niveau))
+	return "\n".join(lignes)

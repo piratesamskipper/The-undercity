@@ -376,13 +376,16 @@ func _completer_cartes_jcj() -> void:
 				cartes_jcj.append(d)
 			continue
 		var c: Dictionary = ids[d["id"]]
-		if not c.has("types"):   # ancien format : types et familles de la version de base
+		if not c.has("types"):   # ancien format : types, familles et règles de la version de base
 			c["types"] = d.get("types", [])
 			c.erase("type")
 			c["familles"] = d.get("familles", [])
-			for k in ["meute", "elan", "croissance", "charge"]:
-				if d["effets"].has(k) and not c["effets"].has(k):
-					c["effets"][k] = d["effets"][k]
+			Cartes.normaliser(c)
+			if c["regles"].is_empty():
+				c["regles"] = Cartes.regles(d).duplicate(true)
+	# cartes au format « effets » : converties en action + règles
+	for c in cartes_jcj:
+		Cartes.normaliser(c)
 
 
 ## Cartes indexées par id (format attendu par Incursion et DuelCartes).

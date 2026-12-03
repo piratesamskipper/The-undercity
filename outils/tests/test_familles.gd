@@ -39,8 +39,8 @@ func _initialize():
 	inc.plateau.append({"id": "rat_mute", "niveau": 1, "ancre": Vector2i(0, 0)})
 	inc.recruter("mutagene", 1)
 	inc.recruter("fronde", 1)   # Vermine : pas de croissance pour le Rat muté (famille principale Mutation)
-	print("croissance : ", inc.plateau[0].get("bonus", 0))
-	ok = ok and inc.plateau[0].get("bonus", 0) == 3
+	print("croissance : ", Cartes.bonus(inc.plateau[0]))
+	ok = ok and Cartes.bonus(inc.plateau[0]).get("principale", 0) == 3.0
 	ok = ok and Cartes.valeurs(defs["rat_mute"], inc.plateau[0])["degats"] == 35.0
 	print("familles : ", "OK" if ok else "ÉCHEC")
 	quit()

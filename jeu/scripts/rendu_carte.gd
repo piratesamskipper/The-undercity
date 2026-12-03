@@ -78,7 +78,7 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 	# icônes chiffrées, en bas de la première case
 	# valeurs : effets déjà calculés (niveau, croissance, élan en combat) ; sinon ceux de la définition
 	var m := 1.0 if not valeurs.is_empty() else Cartes.multiplicateur(niveau)
-	var eff: Dictionary = valeurs if not valeurs.is_empty() else def.get("effets", {})
+	var eff: Dictionary = valeurs if not valeurs.is_empty() else Cartes.action(def)
 	var x := r0.position.x + 13
 	var y := r0.position.y + r0.size.y - (24 if progression >= 0 else 14)
 	for cle in ["degats", "bouclier", "soin", "poison", "renfort", "hate", "ralentir"]:
@@ -98,15 +98,11 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 		ci.draw_string(police, r0.position + Vector2(5, y_mot), Cartes.texte_familles(def), HORIZONTAL_ALIGNMENT_LEFT,
 				larg - 10, 11, Color(0.8, 0.9, 1.0))
 		y_mot += 14
-	var mots := []
-	for cle in ["meute", "elan", "croissance", "charge"]:
-		if eff.has(cle):
-			mots.append({"meute": "meute", "elan": "élan", "croissance": "croissance", "charge": "charge"}[cle])
-	if eff.has("en_biais"):
-		mots.append("en biais")
-	if assez_grande and not mots.is_empty():
-		ci.draw_string(police, r0.position + Vector2(5, y_mot), ", ".join(mots), HORIZONTAL_ALIGNMENT_LEFT, larg - 10, 11,
-				Color(0.95, 0.8, 0.3))
+	if assez_grande:
+		for r in Cartes.regles(def).slice(0, 3):
+			ci.draw_string(police, r0.position + Vector2(5, y_mot), Cartes.mot_regle(r, def, niveau), HORIZONTAL_ALIGNMENT_LEFT,
+					larg - 10, 11, Color(0.95, 0.8, 0.3))
+			y_mot += 13
 	# recharge
 	var rech := float(def.get("recharge", 0.0))
 	if progression >= 0.0:

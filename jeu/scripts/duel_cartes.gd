@@ -27,8 +27,9 @@ func _init(definitions: Dictionary, plateau_joueur: Array, plateau_adverse: Arra
 	for k in 2:
 		var pv_k: int = int(pv[k]) if pv is Array else int(pv)
 		camps.append(_preparer(plateaux[k], pv_k, talents[k] if k < talents.size() else []))
+	_appliquer_passifs()
 	for k in 2:
-		_appliquer_passifs(k)
+		_evenement("debut", k, -1)
 
 
 func _preparer(plateau: Array, pv: int, talents: Array) -> Dictionary:
@@ -36,11 +37,11 @@ func _preparer(plateau: Array, pv: int, talents: Array) -> Dictionary:
 	for i in plateau.size():
 		var c: Dictionary = plateau[i]
 		var d: Dictionary = defs[c["id"]]
-		var eff := Cartes.valeurs(d, c)
-		cartes.append({"id": c["id"], "recharge": float(d["recharge"]), "temps": 0.0, "effets": eff, "flash": 0.0,
-			"familles": Cartes.familles(d), "famille": Cartes.famille(d)})
+		cartes.append({"id": c["id"], "recharge": float(d["recharge"]), "temps": 0.0, "effets": Cartes.valeurs(d, c),
+			"flash": 0.0, "familles": Cartes.familles(d), "famille": Cartes.famille(d),
+			"regles": Cartes.regles(d), "m": Cartes.multiplicateur(int(c.get("niveau", 1)))})
 	var camp := {"plateau": plateau, "cartes": cartes, "pv": float(pv), "pv_max": float(pv),
-		"bouclier": 0.0, "poison": 0.0, "frenesie": 0.0}
+		"bouclier": 0.0, "poison": 0.0, "frenesie": 0.0, "moitie": false}
 	for t in talents:
 		_appliquer_talent(camp, t)
 	return camp
@@ -65,25 +66,147 @@ func _appliquer_talent(camp: Dictionary, t: Dictionary) -> void:
 			carte["recharge"] *= 1.0 - float(t["vitesse"])
 
 
-## Renforts passifs : +dégâts aux voisines (côtés, ou diagonales si en biais).
-## Meute : +valeur principale par autre carte de sa famille sur le plateau.
-func _appliquer_passifs(k: int) -> void:
-	var c: Dictionary = camps[k]
-	for i in c["cartes"].size():
-		var ci: Dictionary = c["cartes"][i]
-		var p := Cartes.principale(ci["effets"])
-		if ci["effets"].has("meute") and p != "":
-			var n := 0
-			for j in c["cartes"].size():
-				if j != i and ci["famille"] in c["cartes"][j]["familles"]:
-					n += 1
-			ci["effets"][p] += ci["effets"]["meute"] * n
-	for i in c["cartes"].size():
-		var e: Dictionary = c["cartes"][i]["effets"]
-		if e.has("renfort") and float(c["cartes"][i]["recharge"]) == 0.0:
-			for v in Cartes.voisines(c["plateau"], defs, i, e.has("en_biais")):
-				if c["cartes"][v]["effets"].has("degats"):
-					c["cartes"][v]["effets"]["degats"] += e["renfort"]
+## Règles passives : calculées toutes à partir des valeurs de départ, puis appliquées ensemble.
+func _appliquer_passifs() -> void:
+	var a_faire := []
+	for k in 2:
+		for j in camps[k]["cartes"].size():
+			var cj: Dictionary = camps[k]["cartes"][j]
+			for r in cj["regles"]:
+				if r.get("genre", "passif") != "passif":
+					continue
+				var n := 1
+				if r.get("par", "") != "":
+					n = _cibles(k, j, r["par"], r.get("par_filtre", "")).size()
+				if n > 0:
+					a_faire.append([k, j, r, n])
+	for x in a_faire:
+		_appliquer_regle(x[0], x[1], x[2], x[3], false)
+
+
+## Cibles d'une zone vue depuis la carte j du camp k : liste de Vector2i(camp, carte), carte -1 = le seigneur.
+func _cibles(k: int, j: int, zone: String, filtre: String) -> Array:
+	var res := []
+	var porteur: Dictionary = defs[camps[k]["cartes"][j]["id"]]
+	match zone:
+		"seigneur_adverse":
+			return [Vector2i(1 - k, -1)]
+		"mon_seigneur":
+			return [Vector2i(k, -1)]
+		"adverses", "adverse_prochaine":
+			var lui: Dictionary = camps[1 - k]
+			var meilleur := -1.0
+			for i in lui["cartes"].size():
+				var ci: Dictionary = lui["cartes"][i]
+				if not Cartes.filtre_ok(defs[ci["id"]], filtre, porteur):
+					continue
+				if zone == "adverses":
+					res.append(Vector2i(1 - k, i))
+				elif ci["recharge"] > 0.0 and ci["temps"] / ci["recharge"] > meilleur:
+					meilleur = ci["temps"] / ci["recharge"]
+					res = [Vector2i(1 - k, i)]
+			return res
+	for i in Cartes.zone_cartes(camps[k]["plateau"], defs, j, zone):
+		if Cartes.filtre_ok(defs[camps[k]["cartes"][i]["id"]], filtre, porteur):
+			res.append(Vector2i(k, i))
+	return res
+
+
+## Applique l'effet d'une règle de la carte j du camp k (valeur × niveau × n).
+func _appliquer_regle(k: int, j: int, r: Dictionary, n := 1, afficher := true) -> void:
+	var cj: Dictionary = camps[k]["cartes"][j]
+	var v: float = float(r.get("valeur", 0)) * cj["m"] * n
+	var effet: String = r.get("effet", "")
+	var cibles := _cibles(k, j, r.get("cible", "soi"), r.get("filtre", ""))
+	for t in cibles:
+		if t.y < 0:
+			_effet_seigneur(k, j, t.x, effet, v)
+			continue
+		var ct: Dictionary = camps[t.x]["cartes"][t.y]
+		if _effet_carte(ct, effet, v):
+			if afficher:
+				_log(t.x, t.y, "", "elan" if effet in Cartes.EFFETS_VALEUR else "charge", v)
+			if r.get("duree", "combat") == "incursion" and effet in Cartes.EFFETS_VALEUR:
+				Cartes.ajouter_bonus(camps[t.x]["plateau"][t.y], effet, v)
+
+
+## Effet sur une carte en combat. Renvoie true s'il a eu lieu.
+func _effet_carte(ct: Dictionary, effet: String, v: float) -> bool:
+	var e: Dictionary = ct["effets"]
+	match effet:
+		"principale":
+			var p := Cartes.principale(e)
+			if p == "":
+				return false
+			e[p] += v
+		"degats", "bouclier", "soin", "poison":
+			if not e.has(effet):
+				return false
+			e[effet] += v
+		"vitesse":
+			if ct["recharge"] <= 0.0:
+				return false
+			ct["recharge"] /= 1.0 + v / 100.0
+		"hate":
+			if ct["recharge"] <= 0.0:
+				return false
+			ct["temps"] = minf(ct["recharge"] - 0.01, ct["temps"] + v)
+		"ralentir":
+			if ct["recharge"] <= 0.0:
+				return false
+			ct["temps"] = maxf(-ct["recharge"], ct["temps"] - v)
+		_:
+			return false
+	return true
+
+
+## Effet direct sur un seigneur (dégâts et poison sur l'adversaire, bouclier et soin sur le sien).
+func _effet_seigneur(k: int, j: int, camp: int, effet: String, v: float) -> void:
+	var c: Dictionary = camps[camp]
+	match effet:
+		"degats", "principale":
+			var absorbe := minf(c["bouclier"], v)
+			c["bouclier"] -= absorbe
+			c["pv"] -= v - absorbe
+			_log(k, j, "", "degats", v)
+		"poison":
+			c["poison"] += v
+			_log(k, j, "", "poison", v)
+		"bouclier":
+			c["bouclier"] += v
+			_log(k, j, "", "bouclier", v)
+		"soin":
+			c["pv"] = minf(c["pv_max"], c["pv"] + v)
+			_log(k, j, "", "soin", v)
+
+
+## Déclencheurs : « quand » = debut, agit, pv_moitie. La carte i du camp k est la source (-1 : aucune).
+func _evenement(quand: String, k: int, i: int) -> void:
+	for kk in 2:
+		var cartes: Array = camps[kk]["cartes"]
+		for j in cartes.size():
+			for r in cartes[j]["regles"]:
+				if r.get("genre", "") != "declencheur" or r.get("quand", "") != quand:
+					continue
+				if quand == "agit":
+					if not _source_ok(kk, j, r, k, i):
+						continue
+				elif kk != k:
+					continue
+				_appliquer_regle(kk, j, r)
+
+
+## La carte i du camp k (qui vient d'agir) est-elle dans la source de la règle r de la carte j du camp kk ?
+func _source_ok(kk: int, j: int, r: Dictionary, k: int, i: int) -> bool:
+	var src: String = r.get("source", "soi")
+	var porteur: Dictionary = defs[camps[kk]["cartes"][j]["id"]]
+	if not Cartes.filtre_ok(defs[camps[k]["cartes"][i]["id"]], r.get("source_filtre", ""), porteur):
+		return false
+	if src == "soi":
+		return kk == k and j == i
+	if src == "adverses" or src == "adverse_prochaine":
+		return kk != k
+	return kk == k and i in Cartes.zone_cartes(camps[k]["plateau"], defs, j, src)
 
 
 ## Avance le combat de `dt` secondes.
@@ -118,6 +241,7 @@ func _pas() -> void:
 				camps[k]["pv"] -= camps[k]["poison"]
 				evenements.append({"temps": temps, "camp": 1 - k, "carte": -1, "texte": "",
 					"type": "tic_poison", "valeur": camps[k]["poison"]})
+		_verifier_moitie()
 	# éboulement
 	if temps >= DEBUT_EBOULEMENT:
 		_seconde_eboul += PAS
@@ -157,44 +281,22 @@ func _declencher(k: int, i: int) -> void:
 	if e.has("poison"):
 		lui["poison"] += e["poison"]
 		_log(k, i, "%s : +%d poison" % [nom, e["poison"]], "poison", e["poison"])
-	if e.has("hate") and carte["recharge"] > 0.0:
-		for v in Cartes.voisines(moi["plateau"], defs, i, e.has("en_biais")):
-			var cv: Dictionary = moi["cartes"][v]
-			if cv["recharge"] > 0.0:
-				cv["temps"] = minf(cv["recharge"] - 0.01, cv["temps"] + e["hate"])
-		_log(k, i, "%s : hâte" % nom, "hate", 0)
 	if e.has("ralentir"):
-		# retarde la carte adverse la plus proche de se déclencher
-		var cible := -1
-		var meilleur := -1.0
-		for j in lui["cartes"].size():
-			var cj: Dictionary = lui["cartes"][j]
-			if cj["recharge"] > 0.0 and cj["temps"] / cj["recharge"] > meilleur:
-				meilleur = cj["temps"] / cj["recharge"]
-				cible = j
-		if cible >= 0:
-			lui["cartes"][cible]["temps"] = maxf(0.0, lui["cartes"][cible]["temps"] - e["ralentir"])
+		var cibles := _cibles(k, i, "adverse_prochaine", "")
+		for t in cibles:
+			_effet_carte(camps[t.x]["cartes"][t.y], "ralentir", e["ralentir"])
 		_log(k, i, "%s : ralentit l'ennemi" % nom, "ralentir", 0)
-	_reactions(k, i)
+	_evenement("agit", k, i)
+	_verifier_moitie()
 
 
-## Effets déclenchés par l'action de la carte i : élan des cartes de sa famille, charge.
-func _reactions(k: int, i: int) -> void:
-	var moi: Dictionary = camps[k]
-	var carte: Dictionary = moi["cartes"][i]
-	for j in moi["cartes"].size():
-		if j == i:
-			continue
-		var cj: Dictionary = moi["cartes"][j]
-		if cj["effets"].has("elan") and cj["famille"] in carte["familles"]:
-			var p := Cartes.principale(cj["effets"])
-			if p != "":
-				cj["effets"][p] += cj["effets"]["elan"]
-				_log(k, j, "", "elan", cj["effets"]["elan"])
-		if carte["effets"].has("charge") and carte["famille"] in cj["familles"] and cj["recharge"] > 0.0:
-			cj["temps"] = minf(cj["recharge"] - 0.01, cj["temps"] + carte["effets"]["charge"])
-	if carte["effets"].has("charge"):
-		_log(k, i, "%s : charge" % defs[carte["id"]]["nom"], "charge", 0)
+## Déclencheurs « sous 50 % de PV » (une fois par combat et par camp).
+func _verifier_moitie() -> void:
+	for k in 2:
+		var c: Dictionary = camps[k]
+		if not c["moitie"] and c["pv"] < c["pv_max"] * 0.5:
+			c["moitie"] = true
+			_evenement("pv_moitie", k, -1)
 
 
 func _log(k: int, i: int, t: String, type := "", valeur := 0.0) -> void:

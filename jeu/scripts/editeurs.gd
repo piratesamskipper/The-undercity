@@ -141,14 +141,10 @@ class EditeurCartesJCJ extends HBoxContainer:
 	]
 	const TYPES := ["troupe", "equipement", "sort", "materiel", "tactique"]
 	# [clé, libellé, entier ?, max]
+	# effets de l'action : [clé, libellé, entier ?, max]
 	const EFFETS := [
 		["degats", "Dégâts", true, 999], ["bouclier", "Bouclier", true, 999], ["soin", "Soin", true, 999],
-		["poison", "Poison (charges)", true, 99], ["renfort", "Renfort (+dégâts voisines, passif)", true, 99],
-		["hate", "Hâte (s gagnées par les voisines)", false, 20.0], ["ralentir", "Ralentir l'ennemi (s)", false, 20.0],
-		["meute", "Meute (+ par autre carte de sa famille)", true, 99],
-		["elan", "Élan (+ à chaque action de sa famille, en combat)", true, 99],
-		["croissance", "Croissance (+ pour toujours par recrue de sa famille)", true, 99],
-		["charge", "Charge (s données aux cartes de sa famille)", false, 20.0],
+		["poison", "Poison (charges)", true, 99], ["ralentir", "Ralentir l'ennemi (s)", false, 20.0],
 	]
 
 	var ed
@@ -278,27 +274,31 @@ class EditeurCartesJCJ extends HBoxContainer:
 		ed.ligne_nombre(fiche, "Rang (zone d'apparition)", int(c.get("rang", 1)), 1, 3,
 				func(v): c["rang"] = v; _sauver(true), 1)
 		var titre := Label.new()
-		titre.text = "Effets (0 = aucun) — valeurs au niveau 1"
+		titre.text = "Action (0 = aucun) — valeurs au niveau 1"
 		titre.add_theme_color_override("font_color", Color(0.95, 0.8, 0.3))
 		fiche.add_child(titre)
-		var eff: Dictionary = c["effets"]
+		Cartes.normaliser(c)
+		var eff: Dictionary = c["action"]
 		for e in EFFETS:
 			var cle: String = e[0]
 			if e[2]:
 				ed.ligne_nombre(fiche, e[1], int(eff.get(cle, 0)), 0, e[3], func(v): _effet(c, cle, v), 5)
 			else:
 				ed.ligne_decimal(fiche, e[1], float(eff.get(cle, 0.0)), 0.0, e[3], func(v): _effet(c, cle, v), 0.5, 2.0)
-		var biais := CheckBox.new()
-		biais.text = "En biais : les effets sur les voisines visent les diagonales"
-		biais.button_pressed = eff.has("en_biais")
-		biais.toggled.connect(func(v): _effet(c, "en_biais", 1 if v else 0))
-		fiche.add_child(biais)
+		var regles := Label.new()
+		regles.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var lignes := []
+		for r in c["regles"]:
+			lignes.append("• " + Cartes.texte_regle(r, 1))
+		regles.text = "Règles (à modifier dans le tableur, onglet Règles) :\n" + ("\n".join(lignes) if not lignes.is_empty() else "aucune")
+		regles.add_theme_color_override("font_color", Color(0.85, 0.85, 0.8))
+		fiche.add_child(regles)
 
 	func _effet(c: Dictionary, cle: String, v) -> void:
 		if float(v) == 0.0:
-			c["effets"].erase(cle)
+			c["action"].erase(cle)
 		else:
-			c["effets"][cle] = v
+			c["action"][cle] = v
 		_sauver(false)
 
 	## Types ou familles : [principal, secondaire]. La famille principale est celle que visent
@@ -329,7 +329,7 @@ class EditeurCartesJCJ extends HBoxContainer:
 
 	func _nouvelle() -> void:
 		Donnees.cartes_jcj.append({"id": _id_libre("carte"), "nom": "Nouvelle carte", "faction": "HR",
-			"types": ["troupe"], "familles": [], "forme": "1", "recharge": 4.0, "rang": 1, "effets": {"degats": 8}})
+			"types": ["troupe"], "familles": [], "forme": "1", "recharge": 4.0, "rang": 1, "action": {"degats": 8}, "regles": []})
 		choisie = Donnees.cartes_jcj.size() - 1
 		_sauver(true)
 
@@ -387,9 +387,11 @@ class ApercuCarte extends Control:
 		var y0 := o.y + C * 3 + 24
 		draw_multiline_string(police, Vector2(10, y0), "%s\n%s" % [carte["nom"], Cartes.texte_types(carte)],
 				HORIZONTAL_ALIGNMENT_LEFT, C * 3, 15, -1, Color.WHITE)
+		var y := y0 + 40
 		for niv in [1, 2, 3]:
-			draw_multiline_string(police, Vector2(10, y0 + 40 + (niv - 1) * 62), "★".repeat(niv) + "  " + Cartes.resume(carte, niv),
-					HORIZONTAL_ALIGNMENT_LEFT, C * 3, 13, -1, Color(0.9, 0.85, 0.7))
+			var t := "★".repeat(niv) + "  " + Cartes.resume(carte, niv)
+			draw_multiline_string(police, Vector2(10, y), t, HORIZONTAL_ALIGNMENT_LEFT, C * 3, 13, -1, Color(0.9, 0.85, 0.7))
+			y += police.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, C * 3, 13).y + 8
 
 
 # =============================================================================

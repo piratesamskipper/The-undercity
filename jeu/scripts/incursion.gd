@@ -180,18 +180,35 @@ func recruter(id: String, niveau := 1) -> bool:
 	return false
 
 
-## Croissance : chaque carte possédée qui a « croissance » gagne pour toujours de sa valeur
-## principale quand on recrute une autre carte de sa famille.
+## Déclencheurs « quand on recrute » : chaque carte possédée dont la règle accepte la recrue
+## gagne son bonus pour toute l'incursion (elle-même, ou ses cibles sur le plateau).
 func _croissance(id: String, recrue: Dictionary) -> void:
-	var fams := Cartes.familles(defs[id])
+	var def_recrue: Dictionary = defs[id]
 	for p in possedees():
 		var c: Dictionary = p["carte"]
 		if is_same(c, recrue):
 			continue
 		var d: Dictionary = defs[c["id"]]
-		if d["effets"].has("croissance") and Cartes.famille(d) in fams:
-			var gain := roundi(float(d["effets"]["croissance"]) * Cartes.multiplicateur(int(c["niveau"])))
-			c["bonus"] = int(c.get("bonus", 0)) + gain
+		for r in Cartes.regles(d):
+			if r.get("genre", "") != "declencheur" or r.get("quand", "") != "recrue":
+				continue
+			if not Cartes.filtre_ok(def_recrue, r.get("source_filtre", ""), d):
+				continue
+			var effet: String = r.get("effet", "")
+			if not effet in Cartes.EFFETS_VALEUR:
+				continue
+			var gain := float(r.get("valeur", 0)) * Cartes.multiplicateur(int(c["niveau"]))
+			var cibles := [c]
+			var zone: String = r.get("cible", "soi")
+			if zone != "soi":
+				cibles = []
+				if p["grille"] == "plateau":
+					var i: int = p["i"]
+					for j in Cartes.zone_cartes(plateau, defs, i, zone):
+						if Cartes.filtre_ok(defs[plateau[j]["id"]], r.get("filtre", ""), d):
+							cibles.append(plateau[j])
+			for t in cibles:
+				Cartes.ajouter_bonus(t, effet, gain)
 
 
 func choisir_option(i: int) -> void:
@@ -223,7 +240,7 @@ func deplacer_carte(source: String, i: int, dest: String, ancre: Vector2i) -> bo
 		var t: Dictionary = dst[cible]
 		if t["id"] == c["id"] and t["niveau"] == c["niveau"] and int(c["niveau"]) < NIVEAU_MAX:
 			t["niveau"] = int(t["niveau"]) + 1
-			t["bonus"] = int(t.get("bonus", 0)) + int(c.get("bonus", 0))
+			t["bonus"] = Cartes.fusionner_bonus(t, c)
 			src.remove_at(i)
 			annonce = "Fusion ! %s niv. %d" % [defs[c["id"]]["nom"], t["niveau"]]
 			return true
