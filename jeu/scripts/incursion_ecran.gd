@@ -622,7 +622,6 @@ func _prendre() -> void:
 	flottante.flotte = true
 	couche_prise.add_child(flottante)
 	Sons.jouer("carte", -3.0)
-	Input.vibrate_handheld(15)
 	message = ""
 	rafraichir()
 
