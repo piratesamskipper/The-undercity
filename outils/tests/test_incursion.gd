@@ -23,6 +23,8 @@ func _initialize():
 			match inc.phase:
 				"evenement":
 					inc.choisir_option(0)
+				"monstres":
+					inc.choisir_monstre(1)
 				"preparation_pve", "preparation_jcj":
 					var pve: bool = inc.phase == "preparation_pve"
 					var d := inc.nouveau_duel(pve)

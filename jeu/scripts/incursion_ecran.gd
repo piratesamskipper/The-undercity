@@ -39,6 +39,13 @@ var onglet: Button
 var banniere: PanelContainer
 var effets: CoucheEffets
 var arret := 0.0                # « hit-stop » : le combat se fige une fraction de seconde à l'impact
+# glisser-déposer : un appui long (ou un glissé) prend la carte, qui flotte sous le doigt jusqu'au lâcher
+const DELAI_PRISE := 0.2
+const SEUIL_GLISSE := 14.0
+var appui := {}                 # {role, c, p0, t} : doigt posé, pas encore de carte prise
+var prise := {}                 # {grille, i, saisie} : carte tenue
+var flottante: NoeudCarte = null
+var couche_prise: CouchePrise
 
 
 func _ready() -> void:
@@ -98,6 +105,11 @@ func _ready() -> void:
 	effets.set_anchors_preset(Control.PRESET_FULL_RECT)
 	effets.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(effets)
+	couche_prise = CouchePrise.new()
+	couche_prise.ecran = self
+	couche_prise.set_anchors_preset(Control.PRESET_FULL_RECT)
+	couche_prise.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(couche_prise)
 
 	get_viewport().size_changed.connect(_disposer)
 	nouvelle_incursion()
@@ -145,6 +157,13 @@ func _process(delta: float) -> void:
 		if v.visible:
 			v.tick(delta)
 	effets.tick(delta)
+	if not appui.is_empty() and prise.is_empty():
+		appui["t"] += delta
+		if appui["t"] >= DELAI_PRISE:
+			_prendre()
+	if flottante != null:
+		flottante.tick(delta)
+		couche_prise.queue_redraw()
 	if arret > 0.0:
 		arret -= delta
 		return
@@ -280,7 +299,7 @@ func rafraichir() -> void:
 		inc.etage, Incursion.ETAGES, inc.nom_zone(), inc.effectifs, Incursion.EFFECTIFS_DEPART,
 		" (mort subite !)" if inc.mort_subite() else "", inc.butin, inc.niveau, inc.xp, inc.seuil()]
 	var en_combat := duel != null
-	var arrangement: bool = not en_combat and (inc.phase == "evenement" or inc.phase.begins_with("preparation"))
+	var arrangement: bool = not en_combat and (inc.phase in ["evenement", "monstres"] or inc.phase.begins_with("preparation"))
 	if not arrangement:
 		reserve_ouverte = false
 	_disposer()
@@ -364,22 +383,37 @@ func _remplir_panneau() -> void:
 		_texte(message, Color(1, 0.6, 0.4))
 	match inc.phase:
 		"evenement":
-			_titre("Étage %d — %s" % [inc.etage, inc.nom_zone()])
-			_texte("Une rencontre dans l'obscurité. Choisis ce que tu en tires :")
-			var grille := GridContainer.new()
-			grille.columns = 2
-			grille.add_theme_constant_override("h_separation", 10)
-			grille.add_theme_constant_override("v_separation", 10)
-			var cote := (zone_droite.size.x - 16 - 10) / 2.0
+			_titre("Étage %d — %s · %s porte" % [inc.etage, inc.nom_zone(), "première" if inc.porte == 1 else "deuxième"])
+			if inc.porte == 2 and inc.dernier != "":
+				_texte(inc.dernier, Color(0.95, 0.8, 0.3))
+			_texte("Trois portes. Ce qui t'attend derrière chacune se devine déjà :")
+			var ligne := HBoxContainer.new()
+			ligne.add_theme_constant_override("separation", 10)
+			var larg := (zone_droite.size.x - 16 - 20) / 3.0
 			for i in inc.options.size():
 				var k := i
-				grille.add_child(OptionCarte.new(self, inc.options[i], func(): inc.choisir_option(k); message = ""; rafraichir(),
-					Vector2(cote, (zone_droite.size.y - 120) / 2.0)))
-			panneau.add_child(grille)
+				var o := OptionCarte.new(self, inc.options[i], func(): inc.choisir_option(k); message = ""; rafraichir(),
+					Vector2(larg, minf(zone_droite.size.y - 150, larg * 1.9)))
+				o.porte = true
+				ligne.add_child(o)
+			panneau.add_child(ligne)
+		"monstres":
+			_titre("Étage %d — des monstres barrent le passage" % inc.etage)
+			_texte("Choisis ton adversaire : plus il est redoutable, plus la récompense est grosse.")
+			var ligne := HBoxContainer.new()
+			ligne.add_theme_constant_override("separation", 10)
+			var larg := (zone_droite.size.x - 16 - 20) / 3.0
+			for i in inc.monstres.size():
+				var k := i
+				var g: Dictionary = inc.monstres[i]
+				ligne.add_child(OptionCarte.new(self, {"type": "groupe", "groupe": g},
+					func(): inc.choisir_monstre(k); rafraichir(), Vector2(larg, minf(zone_droite.size.y - 150, larg * 1.9))))
+			panneau.add_child(ligne)
 		"preparation_pve", "preparation_jcj":
 			var pve: bool = inc.phase == "preparation_pve"
-			_titre("Préparation — " + ("combat contre les monstres" if pve else "combat contre un autre joueur"))
-			_texte("Touche une carte puis une case pour la déplacer. Pose-la sur une carte identique de même niveau pour les fusionner. Ouvre la réserve (en haut à droite) pour y ranger des cartes ou en sortir.")
+			_titre("Préparation — " + ("combat contre : %s (%s)" % [inc.groupe.get("nom", "monstres"),
+				Incursion.DIFFICULTES[int(inc.groupe.get("difficulte", 1))]["nom"]] if pve else "combat contre un autre joueur"))
+			_texte("Reste appuyé sur une carte pour la prendre, puis lâche-la où tu veux. Sur une carte de même taille, elles s'échangent ; sur une carte identique de même niveau, elles fusionnent. Ouvre la réserve (en haut à droite) pour y ranger des cartes ou en sortir.")
 			if inc.dernier != "":
 				_texte(inc.dernier, Color(0.95, 0.8, 0.3))
 			_texte_talents()
@@ -415,7 +449,7 @@ func _remplir_panneau() -> void:
 			_texte(inc.dernier, Color(0.95, 0.8, 0.3))
 			_texte("Butin actuel : %d. Si tu es éliminé plus bas, tu n'en garderas que les 3/4." % inc.butin)
 			_bouton(panneau, "Descendre à l'étage %d (%s)" % [inc.etage + 1, Incursion.ZONES[inc.etage / 3]],
-					func(): inc.continuer(); rafraichir(), 0, 64)
+					func(): _descendre(), 0, 64)
 			_bouton(panneau, "Rentrer à l'abri (garder tout le butin)", func(): inc.rentrer_a_l_abri(); rafraichir(), 0, 64)
 		"fin":
 			var titres := {"abri": "Retour à l'abri", "elimine": "Incursion perdue", "complete": "Incursion réussie !"}
@@ -478,7 +512,7 @@ func _lancer(pve: bool) -> void:
 func toucher(role: String, c: Vector2i) -> void:
 	if role == "adverse" or duel != null:
 		return
-	if not (inc.phase == "evenement" or inc.phase.begins_with("preparation")):
+	if not (inc.phase in ["evenement", "monstres"] or inc.phase.begins_with("preparation")):
 		return
 	Sons.jouer("carte", -3.0)
 	var grille := "plateau" if role == "joueur" else "reserve"
@@ -497,6 +531,210 @@ func toucher(role: String, c: Vector2i) -> void:
 	elif occ.has(c):
 		selection = {"grille": grille, "i": occ[c]}
 	rafraichir()
+
+
+## Passage à l'étage suivant. Version provisoire de l'écran de transition : fondu au noir et nom
+## du lieu. Plus tard : couloir, caméra qui tremble au pas et avance, puis ce titre (et un écran
+## de descente quand on change de zone).
+func _descendre() -> void:
+	var nouvelle_zone := inc.etage % 3 == 0
+	var voile := ColorRect.new()
+	voile.color = Color(0, 0, 0, 0)
+	voile.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(voile)
+	var titre := Label.new()
+	titre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	titre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	titre.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	titre.add_theme_font_size_override("font_size", 56)
+	titre.add_theme_color_override("font_color", Color(0.95, 0.85, 0.6))
+	var zone: String = Incursion.ZONES[inc.etage / 3]
+	titre.text = ("Descente vers : %s\n" % zone if nouvelle_zone else "%s\n" % zone) + "Étage %d" % (inc.etage + 1)
+	titre.modulate.a = 0.0
+	voile.add_child(titre)
+	var tw := create_tween()
+	tw.tween_property(voile, "color:a", 1.0, 0.5)
+	tw.tween_callback(func(): inc.continuer(); rafraichir())
+	tw.tween_property(titre, "modulate:a", 1.0, 0.4)
+	tw.tween_interval(1.4 if nouvelle_zone else 1.0)
+	tw.tween_property(titre, "modulate:a", 0.0, 0.3)
+	tw.tween_property(voile, "color:a", 0.0, 0.5)
+	tw.tween_callback(voile.queue_free)
+
+
+# --- Glisser-déposer -----------------------------------------------------------
+
+func peut_arranger() -> bool:
+	return duel == null and (inc.phase in ["evenement", "monstres"] or inc.phase.begins_with("preparation"))
+
+
+func _vue_role(role: String) -> VuePlateau:
+	return vue_reserve if role == "reserve" else vue_joueur
+
+
+func appuyer(role: String, c: Vector2i, p: Vector2) -> void:
+	if not peut_arranger() or not prise.is_empty():
+		return
+	appui = {"role": role, "c": c, "p0": p, "t": 0.0}
+
+
+func glisser(p: Vector2) -> void:
+	if not prise.is_empty():
+		flottante.vise = p + prise["saisie"]
+		_apercu(p)
+	elif not appui.is_empty() and p.distance_to(appui["p0"]) > SEUIL_GLISSE:
+		_prendre()
+		if not prise.is_empty():
+			glisser(p)
+
+
+func relacher(p: Vector2) -> void:
+	if not prise.is_empty():
+		_deposer(p)
+	elif not appui.is_empty():
+		var a := appui
+		appui = {}
+		toucher(a["role"], a["c"])
+	appui = {}
+
+
+## L'appui devient une prise : la carte quitte sa case et flotte sous le doigt.
+func _prendre() -> void:
+	var role: String = appui["role"]
+	var grille := "reserve" if role == "reserve" else "plateau"
+	var liste: Array = inc.plateau if grille == "plateau" else inc.reserve
+	var i: int = Cartes.occupation(liste, defs).get(appui["c"], -1)
+	if i < 0:
+		appui["t"] = -INF   # case vide : ce sera un simple toucher
+		return
+	var v := _vue_role(role)
+	var n := v.noeud(i)
+	var centre: Vector2 = v.global_position + n.repos
+	selection = {}
+	prise = {"grille": grille, "i": i, "saisie": centre - (appui["p0"] as Vector2), "role": role}
+	appui = {}
+	flottante = NoeudCarte.new()
+	flottante.regler(n.def, n.niveau, Vector2i.ZERO, n.taille_case)
+	flottante.cases = n.cases
+	flottante.valeurs = n.valeurs
+	flottante.position = centre
+	flottante.vise = centre
+	flottante.flotte = true
+	couche_prise.add_child(flottante)
+	Sons.jouer("carte", -3.0)
+	Input.vibrate_handheld(15)
+	message = ""
+	rafraichir()
+
+
+## Où tomberait la carte si on la lâchait en `p` : {vue, role, ancre, cible, ok, echange}.
+func _destination(p: Vector2) -> Dictionary:
+	for v: VuePlateau in [vue_joueur, vue_reserve]:
+		if not v.visible:
+			continue
+		var c_t: float = v.size.x / Cartes.COLONNES
+		if not Rect2(v.global_position, v.size).grow(c_t * 0.25).has_point(p):
+			continue
+		var grille := "reserve" if v == vue_reserve else "plateau"
+		var liste: Array = inc.plateau if grille == "plateau" else inc.reserve
+		var coin: Vector2 = flottante.vise - flottante.taille() / 2.0 - v.global_position
+		var ancre := Vector2i(roundi(coin.x / c_t), roundi(coin.y / c_t))
+		var sous := Vector2i(floori((p.x - v.global_position.x) / c_t), floori((p.y - v.global_position.y) / c_t))
+		var cible: int = Cartes.occupation(liste, defs).get(sous, -1)
+		if cible >= 0 and grille == prise["grille"] and cible == prise["i"]:
+			cible = -1
+		var src: Array = inc.plateau if prise["grille"] == "plateau" else inc.reserve
+		var moi: Dictionary = src[prise["i"]]
+		var res := {"vue": v, "grille": grille, "ancre": ancre, "cible": cible, "ok": false, "echange": false}
+		if cible >= 0:
+			var t: Dictionary = liste[cible]
+			res["ancre"] = t["ancre"]
+			var fusion: bool = t["id"] == moi["id"] and t["niveau"] == moi["niveau"] and int(moi["niveau"]) < Incursion.NIVEAU_MAX
+			res["echange"] = not fusion and defs[t["id"]]["forme"] == defs[moi["id"]]["forme"]
+			res["ok"] = fusion or res["echange"]
+		else:
+			var sauf: int = prise["i"] if grille == prise["grille"] else -1
+			res["ok"] = Cartes.peut_placer(liste, defs, moi["id"], ancre, sauf,
+				inc.zone_plateau() if grille == "plateau" else Cartes.GRILLE)
+		return res
+	return {}
+
+
+func _apercu(p: Vector2) -> void:
+	var d := _destination(p)
+	couche_prise.cellules = []
+	if d.is_empty():
+		couche_prise.dans_onglet = onglet.visible and prise["grille"] == "plateau" and onglet.get_global_rect().has_point(p)
+		return
+	couche_prise.dans_onglet = false
+	var v: VuePlateau = d["vue"]
+	var c_t := v.size.x / Cartes.COLONNES
+	var src: Array = inc.plateau if prise["grille"] == "plateau" else inc.reserve
+	for q in Cartes.cases(defs[src[prise["i"]]["id"]], d["ancre"]):
+		couche_prise.cellules.append(Rect2(v.global_position + Vector2(q) * c_t, Vector2.ONE * c_t))
+	couche_prise.ok = d["ok"]
+
+
+func _deposer(p: Vector2) -> void:
+	var d := _destination(p)
+	var reussi := false
+	if d.is_empty():
+		if couche_prise.dans_onglet:
+			reussi = inc.ranger(prise["i"])
+			if not reussi:
+				message = "La réserve est pleine."
+	elif d["cible"] >= 0:
+		reussi = inc.deplacer_carte(prise["grille"], prise["i"], d["grille"], d["ancre"])   # fusion
+		if not reussi and d["echange"]:
+			reussi = inc.echanger(prise["grille"], prise["i"], d["grille"], d["cible"])
+		if not reussi:
+			message = "Ces deux cartes n'ont pas la même taille : impossible de les échanger."
+	else:
+		reussi = inc.deplacer_carte(prise["grille"], prise["i"], d["grille"], d["ancre"])
+		if not reussi:
+			message = "La carte ne rentre pas là."
+	couche_prise.cellules = []
+	couche_prise.dans_onglet = false
+	var f := flottante
+	flottante = null
+	if reussi:
+		Sons.jouer("carte", -2.0)
+		f.queue_free()
+		prise = {}
+	else:
+		# la carte retourne à sa place avant de s'y reposer
+		var v := _vue_role(prise["role"])
+		var n := v.noeud(prise["i"])
+		var retour: Vector2 = v.global_position + n.repos
+		f.flotte = false
+		var tw := f.create_tween()
+		tw.tween_property(f, "position", retour, 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(f, "scale", Vector2.ONE, 0.2)
+		tw.parallel().tween_property(f, "rotation", 0.0, 0.2)
+		tw.parallel().tween_property(f, "skew", 0.0, 0.2)
+		tw.tween_callback(func(): f.queue_free(); prise = {}; rafraichir())
+		prise = prise.duplicate()
+		prise["retour"] = true
+		rafraichir()
+		return
+	rafraichir()
+
+
+# =============================================================================
+## Carte tenue au doigt et aperçu de l'endroit où elle tombera, par-dessus tout.
+class CouchePrise extends Control:
+	var ecran
+	var cellules: Array = []
+	var ok := true
+	var dans_onglet := false
+
+	func _draw() -> void:
+		var c := Color(0.45, 0.95, 0.45) if ok else Color(1, 0.35, 0.3)
+		for r in cellules:
+			draw_rect(r.grow(-3), Color(c, 0.18))
+			draw_rect(r.grow(-3), Color(c, 0.85), false, 3.0)
+		if dans_onglet:
+			draw_rect(ecran.onglet.get_global_rect().grow(4), Color(0.45, 0.95, 0.45, 0.85), false, 3.0)
 
 
 # =============================================================================
@@ -838,6 +1076,8 @@ class VuePlateau extends Control:
 				n.valeurs = etat["effets"]
 				n.etat = etat
 			n.selectionnee = role != "adverse" and ecran.selection.get("grille", "") == grille and ecran.selection.get("i", -1) == i
+			var tenue: bool = ecran.duel == null and ecran.prise.get("grille", "") == grille and ecran.prise.get("i", -1) == i
+			n.self_modulate.a = (0.0 if ecran.prise.has("retour") else 0.25) if tenue else 1.0
 			n.z_index = 1 if n.selectionnee else 0
 			n.placer(o)
 			var cle := "%s/%d/%s" % [c["id"], int(c["niveau"]), str(c["ancre"])]
@@ -1001,13 +1241,26 @@ class VuePlateau extends Control:
 				r.size.x, 18, Color(0.8, 0.7, 0.55))
 
 	func _gui_input(event: InputEvent) -> void:
-		if role == "adverse" or not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+		if role == "adverse":
 			return
-		var p: Vector2 = event.position
+		var p: Vector2 = get_global_transform() * (event.position as Vector2) if event is InputEventMouse else Vector2.ZERO
+		if event is InputEventMouseMotion:
+			ecran.glisser(p)
+			accept_event()
+			return
+		if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+			return
+		if not event.pressed:
+			ecran.relacher(p)
+			accept_event()
+			return
 		var c_t := size.x / Cartes.COLONNES
-		var c := Vector2i(floori(p.x / c_t), floori(p.y / c_t))
+		var c := Vector2i(floori(event.position.x / c_t), floori(event.position.y / c_t))
 		if Cartes.dans_grille(c):
-			ecran.toucher(role, c)
+			if ecran.peut_arranger():
+				ecran.appuyer(role, c, p)
+			else:
+				ecran.toucher(role, c)
 		accept_event()
 
 
@@ -1115,9 +1368,11 @@ class CoucheEffets extends Control:
 # =============================================================================
 ## Un choix d'événement présenté comme une carte illustrée.
 class OptionCarte extends Control:
+	const COULEURS_DIFFICULTE := [Color(0.55, 0.85, 0.45), Color(0.95, 0.82, 0.45), Color(1.0, 0.45, 0.35)]
 	var ecran
 	var option: Dictionary
 	var action: Callable
+	var porte := false   # dessinée comme une porte entrouverte sur la récompense
 
 	func _init(e, o: Dictionary, a: Callable, taille := Vector2(190, 300)) -> void:
 		ecran = e
@@ -1131,9 +1386,30 @@ class OptionCarte extends Control:
 		draw_rect(r, Color(0.1, 0.09, 0.08, 0.92))
 		draw_rect(r, Color(0.6, 0.5, 0.35), false, 2.0)
 		var zone := Rect2(Vector2(8, 8), Vector2(size.x - 16, size.y * 0.62))
+		if porte:
+			zone = _dessiner_porte()
 		var titre := ""
 		var detail := ""
 		match option["type"]:
+			"groupe":
+				var g: Dictionary = option["groupe"]
+				var k := int(g["difficulte"])
+				draw_rect(zone, Color(0.08, 0.07, 0.07))
+				var maxi := Vector2i.ONE
+				for c in g["plateau"]:
+					for q in Cartes.cases(ecran.defs[c["id"]], c["ancre"]):
+						maxi = Vector2i(maxi.x if maxi.x > q.x + 1 else q.x + 1, maxi.y if maxi.y > q.y + 1 else q.y + 1)
+				var c_t := minf((zone.size.x - 8) / maxi.x, (zone.size.y - 8) / maxi.y)
+				var o := zone.position + (zone.size - Vector2(maxi) * c_t) / 2.0
+				for c in g["plateau"]:
+					var d: Dictionary = ecran.defs[c["id"]]
+					var cellules := []
+					for q in Cartes.cases(d, c["ancre"]):
+						cellules.append(Rect2(o + Vector2(q) * c_t + Vector2(1, 1), Vector2.ONE * (c_t - 2)))
+					RenduCarte.dessiner(self, cellules, d, int(c["niveau"]))
+				draw_rect(zone, COULEURS_DIFFICULTE[k], false, 3.0)
+				titre = "%s · %s" % [g["nom"], Incursion.DIFFICULTES[k]["nom"]]
+				detail = "%d cartes\nVictoire : +%d butin, +%d XP" % [g["plateau"].size(), g["butin"], g["xp"]]
 			"carte":
 				var d: Dictionary = ecran.defs[option["id"]]
 				var n := int(option.get("niveau", 1))
@@ -1191,9 +1467,57 @@ class OptionCarte extends Control:
 					draw_arc(zone.get_center() + Vector2(-36 + (i % 4) * 24, 20 - (i / 4) * 18), 13, 0, TAU, 16, Color(0.5, 0.38, 0.1), 2)
 				titre = "Fouiller"
 				detail = "+%d butin" % option.get("n", 0)
-		draw_string(police, Vector2(0, zone.end.y + 28), titre, HORIZONTAL_ALIGNMENT_CENTER, size.x, 22, Color(0.95, 0.82, 0.45))
+		if porte:
+			_battant(zone)
+		var tt := 22
+		while tt > 13 and police.get_string_size(titre, HORIZONTAL_ALIGNMENT_LEFT, -1, tt).x > size.x - 8:
+			tt -= 1
+		draw_string(police, Vector2(0, zone.end.y + 28), titre, HORIZONTAL_ALIGNMENT_CENTER, size.x, tt, Color(0.95, 0.82, 0.45))
 		draw_multiline_string(police, Vector2(10, zone.end.y + 52), detail, HORIZONTAL_ALIGNMENT_CENTER, size.x - 20, 14, -1,
 				Color(0.85, 0.85, 0.8))
+
+	## Encadrement de pierre en arc et battant de bois entrouvert ; renvoie la zone visible derrière la porte.
+	func _dessiner_porte() -> Rect2:
+		var l := size.x - 16
+		var h := size.y * 0.66
+		var o := Vector2(8, 8)
+		var pierre := Color(0.32, 0.29, 0.26)
+		var joint := Color(0.16, 0.14, 0.12)
+		# montants et arc de pierre
+		var rayon := l / 2.0
+		var centre := o + Vector2(rayon, rayon)
+		draw_rect(Rect2(o + Vector2(0, rayon), Vector2(l, h - rayon)), pierre)
+		draw_circle(centre, rayon, pierre)
+		for j in 7:   # joints des pierres de l'arc
+			var a := PI + j * PI / 6.0
+			draw_line(centre + Vector2.from_angle(a) * (rayon - 16), centre + Vector2.from_angle(a) * rayon, joint, 2.0)
+		for j in range(1, 5):
+			var y := o.y + rayon + (h - rayon) * j / 5.0
+			draw_line(Vector2(o.x, y), Vector2(o.x + 16, y), joint, 2.0)
+			draw_line(Vector2(o.x + l - 16, y), Vector2(o.x + l, y), joint, 2.0)
+		# ouverture : arc intérieur sombre
+		var r_in := rayon - 16
+		var dedans := Rect2(o + Vector2(16, rayon), Vector2(l - 32, h - rayon))
+		draw_circle(centre, r_in, Color(0.04, 0.03, 0.03))
+		draw_rect(dedans, Color(0.04, 0.03, 0.03))
+		# lueur qui filtre de derrière la porte
+		var lueur := Color(1, 0.75, 0.35, 0.10 + 0.05 * sin(Time.get_ticks_msec() / 400.0 + get_index()))
+		draw_circle(dedans.get_center(), dedans.size.x * 0.55, lueur)
+		queue_redraw()
+		var zone := Rect2(Vector2(o.x + 22, o.y + rayon * 0.45), Vector2(l - 44, h - rayon * 0.45 - 6))
+		return zone
+
+	## Battant entrouvert, dessiné par-dessus la récompense (à gauche).
+	func _battant(zone: Rect2) -> void:
+		var bois := Color(0.33, 0.21, 0.12)
+		var w := zone.size.x * 0.18
+		var pts := PackedVector2Array([zone.position + Vector2(-6, 0), zone.position + Vector2(w, 14),
+			zone.position + Vector2(w, zone.size.y - 4), zone.position + Vector2(-6, zone.size.y + 6)])
+		draw_colored_polygon(pts, bois)
+		for j in range(1, 4):
+			var t := j / 4.0
+			draw_line(pts[0].lerp(pts[1], t), pts[3].lerp(pts[2], t), Color(0.18, 0.11, 0.06), 2.0)
+		draw_circle(zone.position + Vector2(w - 10, zone.size.y * 0.5), 4, Color(0.75, 0.6, 0.3))
 
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:

@@ -20,6 +20,12 @@ var decalage := Vector2.ZERO     # bond d'attaque, secousse
 var _tremble := 0.0
 var _tween: Tween
 
+## Carte tenue au doigt : elle suit `vise` avec un peu de retard, flotte et ondule comme au vent.
+var flotte := false
+var vise := Vector2.ZERO
+var _temps := 0.0
+var _vitesse := Vector2.ZERO
+
 
 ## Met à jour ce que la carte affiche (appelé à chaque image par le plateau).
 func regler(d: Dictionary, n: int, ancre: Vector2i, c_t: float) -> void:
@@ -54,7 +60,23 @@ func placer(secousse_plateau: Vector2) -> void:
 
 func tick(delta: float) -> void:
 	_tremble = maxf(0.0, _tremble - delta * 3.0)
+	if flotte:
+		_flotter(delta)
 	queue_redraw()
+
+
+func _flotter(delta: float) -> void:
+	_temps += delta
+	var avant := position
+	position = position.lerp(vise + Vector2(0, sin(_temps * 2.2) * 5.0), 1.0 - exp(-delta * 16.0))
+	if delta > 0.0:
+		_vitesse = _vitesse.lerp((position - avant) / delta, 1.0 - exp(-delta * 10.0))
+	# penche dans le sens du mouvement, et se balance doucement même immobile
+	var penche := clampf(_vitesse.x * 0.00035, -0.3, 0.3)
+	rotation = lerpf(rotation, penche + sin(_temps * 2.6) * 0.045, 1.0 - exp(-delta * 8.0))
+	skew = sin(_temps * 1.9) * 0.07 - clampf(_vitesse.x * 0.0002, -0.15, 0.15)
+	var gonfle := 1.12 + sin(_temps * 3.1) * 0.018
+	scale = Vector2(gonfle + sin(_temps * 2.3) * 0.012, gonfle - sin(_temps * 2.3) * 0.012)
 
 
 func _draw() -> void:
@@ -64,9 +86,10 @@ func _draw() -> void:
 	var cellules := []
 	for k in cases:
 		cellules.append(Rect2(Vector2(k) * taille_case - demi + Vector2(2, 2), Vector2.ONE * (taille_case - 4)))
-	if selectionnee:   # ombre portée : la carte « se soulève »
+	if selectionnee or flotte:   # ombre portée : la carte « se soulève »
+		var o := Vector2(16, 24) if flotte else Vector2(6, 8)
 		for r in cellules:
-			draw_rect(Rect2(r.position + Vector2(6, 8), r.size), Color(0, 0, 0, 0.45))
+			draw_rect(Rect2(r.position + o, r.size), Color(0, 0, 0, 0.4 if flotte else 0.45))
 	RenduCarte.dessiner(self, cellules, def, niveau, progression, flash, selectionnee, valeurs, etat)
 	if float(etat.get("gel", 0.0)) > 0.0:
 		RenduCarte.givre(self, cellules)

@@ -1,7 +1,8 @@
 class_name Incursion
 extends RefCounted
 ## Déroulement d'une incursion (prototype) : 9 étages (3 égouts, 3 catacombes, 3 Underdark).
-## Chaque étage : un événement, un combat PvE, un combat JCJ (plateau généré en attendant les vrais joueurs).
+## Chaque étage : une porte (trois au choix), un combat contre des monstres (trois groupes au choix),
+## une deuxième porte, puis un combat JCJ (plateau généré en attendant les vrais joueurs).
 
 const ETAGES := 9
 const ZONES := ["Égouts", "Catacombes", "Underdark"]
@@ -14,7 +15,10 @@ var defs: Dictionary            # id -> définition de carte
 var faction := "HR"
 var adverse := "G"
 var etage := 1
-var phase := "evenement"        # evenement, preparation_pve, preparation_jcj, niveau, palier, fin
+var phase := "evenement"        # evenement (portes), monstres, preparation_pve, preparation_jcj, niveau, palier, fin
+var porte := 1                  # première ou deuxième porte de l'étage
+var monstres: Array = []        # groupes de monstres proposés : [{nom, plateau, difficulte, butin, xp}]
+var groupe: Dictionary = {}     # groupe de monstres choisi pour le combat PvE
 var effectifs := EFFECTIFS_DEPART
 var butin := 0
 var plateau: Array = []         # [{id, niveau, ancre}]
@@ -82,7 +86,7 @@ func pv_combat() -> int:
 
 ## Niveau attendu d'un seigneur à cet étage (adversaires générés).
 func niveau_adverse() -> int:
-	return 1 + roundi((etage - 1) * 0.45)
+	return 1 + roundi((etage - 1) * 0.6)
 
 
 func mort_subite() -> bool:
@@ -148,6 +152,11 @@ func generer_options() -> void:
 	else:
 		var n := 3 * zone()
 		options.append({"type": "butin", "n": n, "texte": "Fouiller les décombres : +%d butin" % n})
+	# trois portes : la première recrue, puis deux des autres possibilités tirées au hasard
+	if options.size() > 3:
+		var reste := options.slice(1)
+		reste.shuffle()
+		options = [options[0]] + reste.slice(0, 2)
 
 
 func _option_recrue(id: String, niveau: int) -> Dictionary:
@@ -226,6 +235,49 @@ func choisir_option(i: int) -> void:
 		"butin":
 			butin += int(o["n"])
 	options.clear()
+	if porte == 1:
+		generer_monstres()
+		phase = "monstres"
+	else:
+		phase = "preparation_jcj"
+
+
+# --- Monstres ----------------------------------------------------------------
+
+const DIFFICULTES := [
+	{"nom": "facile", "cartes": -1, "niveau": -0.35, "butin": 0.6, "xp": 2},
+	{"nom": "normal", "cartes": 0, "niveau": 0.0, "butin": 1.0, "xp": 3},
+	{"nom": "redoutable", "cartes": 1, "niveau": 0.4, "butin": 1.6, "xp": 4},
+]
+
+
+## Trois groupes de monstres au choix, du plus facile au plus redoutable, chacun avec sa récompense.
+func generer_monstres() -> void:
+	monstres.clear()
+	for k in DIFFICULTES.size():
+		var dif: Dictionary = DIFFICULTES[k]
+		var p := generer_adversaire(true, int(dif["cartes"]), float(dif["niveau"]))
+		monstres.append({"nom": _nom_groupe(p), "plateau": p, "difficulte": k,
+			"butin": roundi(5 * zone() * float(dif["butin"])), "xp": int(dif["xp"])})
+
+
+## Nom d'un groupe : la famille la plus présente (« Bande — Formation »).
+func _nom_groupe(p: Array) -> String:
+	var compte := {}
+	for c in p:
+		var f := Cartes.famille(defs[c["id"]])
+		if f != "":
+			compte[f] = compte.get(f, 0) + 1
+	var meilleure := ""
+	for f in compte:
+		if meilleure == "" or compte[f] > compte[meilleure]:
+			meilleure = f
+	return "Patrouille" if meilleure == "" else Cartes.nom_famille(meilleure)
+
+
+func choisir_monstre(i: int) -> void:
+	groupe = monstres[i]
+	monstres.clear()
 	phase = "preparation_pve"
 
 
@@ -259,6 +311,25 @@ func deplacer_carte(source: String, i: int, dest: String, ancre: Vector2i) -> bo
 	return true
 
 
+## Échange deux cartes de même forme (dans une grille ou d'une grille à l'autre).
+func echanger(source: String, i: int, dest: String, j: int) -> bool:
+	var src: Array = plateau if source == "plateau" else reserve
+	var dst: Array = plateau if dest == "plateau" else reserve
+	if source == dest and i == j:
+		return false
+	var a: Dictionary = src[i]
+	var b: Dictionary = dst[j]
+	if defs[a["id"]]["forme"] != defs[b["id"]]["forme"]:
+		return false
+	var ancre_a: Vector2i = a["ancre"]
+	a["ancre"] = b["ancre"]
+	b["ancre"] = ancre_a
+	if source != dest:
+		src[i] = b
+		dst[j] = a
+	return true
+
+
 ## Range une carte du plateau dans la première place libre de la réserve.
 func ranger(i: int) -> bool:
 	var a = Cartes.place_libre(reserve, defs, plateau[i]["id"])
@@ -270,15 +341,15 @@ func ranger(i: int) -> bool:
 # --- Combats -----------------------------------------------------------------
 
 ## Plateau adverse généré : plus de cartes et de meilleurs niveaux en profondeur.
-func generer_adversaire(pve: bool) -> Array:
+func generer_adversaire(pve: bool, cartes_en_plus := 0, niveau_en_plus := 0.0) -> Array:
 	var p := []
 	var pool := _cartes_disponibles(adverse)
 	if pool.is_empty():
 		return p
-	var n := clampi(2 + (etage + 1) / 2 - (1 if pve else 0), 2, 7)
+	var n := clampi(2 + (etage * 2 + 1) / 3 - (1 if pve else 0) + cartes_en_plus, 2, 9)
 	# niveau moyen des cartes adverses : 1 au premier étage, 2,6 au neuvième (un peu moins pour les monstres),
 	# chaque carte tirée au-dessus ou au-dessous de la moyenne pour une montée sans palier
-	var moyen := clampf(1.0 + (etage - 1) / 5.0 - (0.4 if pve else 0.0), 1.0, 3.0)
+	var moyen := clampf(1.15 + (etage - 1) / 4.0 - (0.4 if pve else 0.0) + niveau_en_plus, 1.0, 3.0)
 	for essai in 30:
 		if p.size() >= n:
 			break
@@ -297,7 +368,8 @@ func nouveau_duel(pve: bool) -> DuelCartes:
 	pool.shuffle()
 	for t in pool.slice(0, talents_adverses_nombre(pve)):
 		talents_adverses.append(t["effet"])
-	return DuelCartes.new(defs, plateau, generer_adversaire(pve), [pv_combat(), pv_niveau(niveau_adverse())],
+	var p: Array = groupe["plateau"] if pve and not groupe.is_empty() else generer_adversaire(pve)
+	return DuelCartes.new(defs, plateau, p, [pv_combat(), pv_niveau(niveau_adverse())],
 		[effets_talents(), talents_adverses])
 
 
@@ -367,7 +439,7 @@ func choisir_niveau(i: int) -> void:
 ## Applique le résultat d'un combat terminé, puis propose les montées de niveau éventuelles.
 func fin_combat(duel: DuelCartes, pve: bool) -> void:
 	_fin_combat(duel, pve)
-	var gain := (3 if pve else 5) if duel.vainqueur == 0 else 1
+	var gain := (int(groupe.get("xp", 3)) if pve else 5) if duel.vainqueur == 0 else 1
 	var zone_avant := zone_plateau()
 	gagner_xp(gain)
 	dernier += " +%d XP." % gain
@@ -382,7 +454,7 @@ func fin_combat(duel: DuelCartes, pve: bool) -> void:
 
 
 func _fin_combat(duel: DuelCartes, pve: bool) -> void:
-	var base := (5 if pve else 10) * zone()
+	var base: int = (int(groupe.get("butin", 5 * zone())) if pve else 10 * zone())
 	var quoi := "Combat PvE" if pve else "Combat JCJ"
 	if duel.vainqueur == 0:
 		butin += base
@@ -400,7 +472,10 @@ func _fin_combat(duel: DuelCartes, pve: bool) -> void:
 			quoi, zone(), partiel, roundi(duel.entame_adverse() * 100),
 			" Mort subite : la prochaine défaite vous élimine !" if mort_subite() else ""]
 	if pve:
-		phase = "preparation_jcj"
+		groupe = {}
+		porte = 2
+		phase = "evenement"
+		generer_options()
 		return
 	franchis = etage
 	if etage >= ETAGES:
@@ -412,6 +487,7 @@ func _fin_combat(duel: DuelCartes, pve: bool) -> void:
 
 func continuer() -> void:
 	etage += 1
+	porte = 1
 	phase = "evenement"
 	generer_options()
 
