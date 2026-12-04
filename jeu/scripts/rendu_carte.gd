@@ -43,11 +43,26 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 	# assombrir le bas pour lire les chiffres
 	for r in morceaux:
 		ci.draw_rect(Rect2(r.position + Vector2(0, r.size.y * 0.55), Vector2(r.size.x, r.size.y * 0.45)), Color(0, 0, 0, 0.45))
+	# recharge : une lueur monte du bas de la carte, crête ondulante et étincelles ; prête, la carte brille
+	var rech := float(def.get("recharge", 0.0))
+	var col_charge := Color(1, 0.8, 0.3)
+	if float(etat.get("gel", 0.0)) > 0.0:
+		col_charge = Color(0.8, 0.95, 1.0)
+	elif float(etat.get("lent", 0.0)) > 0.0:
+		col_charge = Color(0.35, 0.6, 1.0)
+	var p := clampf(progression, 0.0, 1.0)
+	var t := Time.get_ticks_msec() / 1000.0
+	if progression >= 0.0 and rech > 0.0:
+		_charge(ci, morceaux, bbox, p, col_charge, t)
 	if flash > 0.0:
 		for r in morceaux:
 			ci.draw_rect(r, Color(1, 0.95, 0.8, clampf(flash * 2.2, 0.0, 0.6)))
 	var bord := Color(1, 1, 1) if selectionnee else type_col.lightened(0.25)
 	var ep := 4.0 if selectionnee else 3.0
+	if progression >= 0.0 and rech > 0.0 and p > 0.8:   # sur le point d'agir : le cadre s'embrase
+		var k := (p - 0.8) / 0.2
+		bord = bord.lerp(col_charge.lightened(0.3), k * (0.6 + 0.4 * sin(t * 18.0)))
+		ep += 2.0 * k
 	# cadre : on ne trace que les bords extérieurs de la forme
 	for r in cellules:
 		var dirs := {"h": Vector2(0, -1), "b": Vector2(0, 1), "g": Vector2(-1, 0), "d": Vector2(1, 0)}
@@ -113,23 +128,50 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 					larg - 10, 11, Color(0.95, 0.8, 0.3))
 			y_mot += 13
 	# recharge
-	var rech := float(def.get("recharge", 0.0))
 	if progression >= 0.0:
 		var barre := Rect2(r0.position + Vector2(4, r0.size.y - 9), Vector2(larg - 8, 6))
 		if rech > 0.0:
-			ci.draw_rect(barre, Color(0, 0, 0, 0.7))
-			var col_barre := Color(1, 0.85, 0.35)
-			if float(etat.get("gel", 0.0)) > 0.0:
-				col_barre = Color(0.85, 0.95, 1.0)
-			elif float(etat.get("lent", 0.0)) > 0.0:
-				col_barre = Color(0.35, 0.6, 1.0)
-			ci.draw_rect(Rect2(barre.position, Vector2(barre.size.x * clampf(progression, 0, 1), barre.size.y)), col_barre)
+			# fin liseré de rappel en bas, pour lire l'avancement d'un coup d'œil
+			ci.draw_rect(Rect2(barre.position + Vector2(0, 3), Vector2(barre.size.x, 3)), Color(0, 0, 0, 0.6))
+			ci.draw_rect(Rect2(barre.position + Vector2(0, 3), Vector2(barre.size.x * p, 3)), col_charge)
 		else:
 			ci.draw_string(police, barre.position + Vector2(0, 4), "PASSIF", HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
 					Color(0.9, 0.8, 0.6))
 	elif rech > 0.0:
 		ci.draw_string(police, r0.position + Vector2(larg - 40, r0.size.y - 4), "%.1fs" % rech, HORIZONTAL_ALIGNMENT_RIGHT,
 				36, 11, Color(0.85, 0.85, 0.8))
+
+
+## Lueur de recharge : un voile coloré monte du bas de la carte jusqu'à `p`, avec une crête ondulante et
+## quelques étincelles qui s'en échappent.
+static func _charge(ci: CanvasItem, morceaux: Array, bbox: Rect2, p: float, col: Color, t: float) -> void:
+	var y := bbox.end.y - bbox.size.y * p
+	var plein := Rect2(Vector2(bbox.position.x, y), Vector2(bbox.size.x, bbox.end.y - y))
+	for r in morceaux:
+		var z: Rect2 = r.intersection(plein)
+		if z.has_area():
+			# dégradé : plus dense près de la crête
+			ci.draw_rect(z, Color(col, 0.10 + 0.10 * p))
+			var haut := Rect2(z.position, Vector2(z.size.x, minf(z.size.y, 14.0)))
+			ci.draw_rect(haut, Color(col, 0.18))
+	if p <= 0.01 or p >= 0.999:
+		return
+	for r in morceaux:
+		if y < r.position.y or y > r.end.y or r.size.x < 10:
+			continue
+		var pts := PackedVector2Array()
+		var n := int(r.size.x / 6.0) + 1
+		for i in n + 1:
+			var x: float = r.position.x + r.size.x * i / n
+			pts.append(Vector2(x, y + sin(x * 0.12 + t * 7.0) * 2.0))
+		ci.draw_polyline(pts, Color(col, 0.35), 6.0)
+		ci.draw_polyline(pts, Color(col.lightened(0.5), 0.95), 2.0)
+		for k in 3:   # étincelles qui montent depuis la crête
+			var f := fmod(t * 0.9 + k * 0.33 + r.position.x * 0.01, 1.0)
+			var sx: float = r.position.x + r.size.x * fmod(k * 0.37 + r.position.y * 0.013 + floorf(t * 0.9 + k * 0.33) * 0.29, 1.0)
+			var sy := y - f * 18.0
+			if sy > r.position.y:
+				ci.draw_circle(Vector2(sx, sy), 2.0 * (1.0 - f) + 0.5, Color(col.lightened(0.6), 1.0 - f))
 
 
 ## Voile violet (peste) ou halo doré (ferveur) sur une carte en combat.

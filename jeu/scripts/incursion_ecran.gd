@@ -46,6 +46,10 @@ var appui := {}                 # {role, c, p0, t} : doigt posé, pas encore de 
 var prise := {}                 # {grille, i, saisie} : carte tenue
 var flottante: NoeudCarte = null
 var couche_prise: CouchePrise
+# choix (portes, monstres, récompenses de niveau) : un premier toucher désigne, un second confirme
+var vise_choix := -1
+var vise_neuf := false
+var bouton_combat: Button
 
 
 func _ready() -> void:
@@ -105,6 +109,14 @@ func _ready() -> void:
 	effets.set_anchors_preset(Control.PRESET_FULL_RECT)
 	effets.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(effets)
+	bouton_combat = Button.new()
+	bouton_combat.add_theme_font_size_override("font_size", 30)
+	bouton_combat.add_theme_color_override("font_color", Color(1, 0.92, 0.75))
+	bouton_combat.add_theme_stylebox_override("normal", _style_bouton(Color(0.42, 0.07, 0.04), Color(1, 0.78, 0.35)))
+	bouton_combat.add_theme_stylebox_override("hover", _style_bouton(Color(0.52, 0.1, 0.05), Color(1, 0.85, 0.45)))
+	bouton_combat.add_theme_stylebox_override("pressed", _style_bouton(Color(0.3, 0.05, 0.03), Color(1, 0.78, 0.35)))
+	bouton_combat.pressed.connect(func(): Sons.jouer("clic", -6.0, 0.03); _lancer(inc.phase == "preparation_pve"))
+	add_child(bouton_combat)
 	couche_prise = CouchePrise.new()
 	couche_prise.ecran = self
 	couche_prise.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -149,6 +161,10 @@ func _disposer() -> void:
 	chrono.position = Vector2(t.x / 2.0 - 130, HAUT - 2)   # entre les deux noms, au-dessus des barres de vie
 	chrono.size = Vector2(260, 44)
 	actions.position = Vector2(t.x - 8 - actions.get_combined_minimum_size().x, 6)
+	bouton_combat.size = Vector2(minf(zone_droite.size.x - 60, 460), 96)
+	bouton_combat.pivot_offset = bouton_combat.size / 2.0
+	bouton_combat.position = Vector2(zone_droite.get_center().x - bouton_combat.size.x / 2.0,
+		zone_droite.position.y + zone_droite.size.y * 0.72 - bouton_combat.size.y / 2.0)
 	banniere.position = (t - banniere.size) / 2.0
 
 
@@ -161,6 +177,9 @@ func _process(delta: float) -> void:
 		appui["t"] += delta
 		if appui["t"] >= DELAI_PRISE:
 			_prendre()
+	if bouton_combat.visible:   # le bouton respire doucement pour attirer l'œil
+		var b := 1.0 + 0.025 * sin(Time.get_ticks_msec() / 260.0)
+		bouton_combat.scale = Vector2(b, b)
 	if flottante != null:
 		flottante.tick(delta)
 		couche_prise.queue_redraw()
@@ -294,7 +313,12 @@ func _vue(k: int) -> VuePlateau:
 	return vue_joueur if k == 0 else vue_adverse
 
 
+var _phase_vue := ""
+
 func rafraichir() -> void:
+	if inc.phase != _phase_vue or (inc.phase == "evenement" and inc.options.is_empty()):
+		vise_choix = -1
+	_phase_vue = inc.phase
 	info.text = "Étage %d / %d — %s  ·  Effectifs %d / %d%s  ·  Butin %d  ·  Niv. %d (%d / %d XP)" % [
 		inc.etage, Incursion.ETAGES, inc.nom_zone(), inc.effectifs, Incursion.EFFECTIFS_DEPART,
 		" (mort subite !)" if inc.mort_subite() else "", inc.butin, inc.niveau, inc.xp, inc.seuil()]
@@ -343,10 +367,10 @@ func _remplir_actions() -> void:
 			var b := _bouton(actions, "x%d" % int(v), func(): vitesse = v; rafraichir(), 70, 46)
 			b.add_theme_color_override("font_color", Color(0.95, 0.82, 0.45) if vitesse == v else Color.WHITE)
 		_bouton(actions, "Passer", _passer, 100, 46)
-	elif duel == null and inc.phase.begins_with("preparation"):
-		var pve: bool = inc.phase == "preparation_pve"
-		var b := _bouton(actions, "⚔  Combat " + ("PvE" if pve else "JCJ"), func(): _lancer(pve), 0, 46)
-		b.add_theme_font_size_override("font_size", 20)
+	var prepa: bool = duel == null and inc.phase.begins_with("preparation")
+	bouton_combat.visible = prepa and not reserve_ouverte
+	if prepa:
+		bouton_combat.text = "⚔  Combat " + ("contre les monstres" if inc.phase == "preparation_pve" else "JCJ")
 
 
 func _passer() -> void:
@@ -393,10 +417,11 @@ func _remplir_panneau() -> void:
 			for i in inc.options.size():
 				var k := i
 				var o := OptionCarte.new(self, inc.options[i], func(): inc.choisir_option(k); message = ""; rafraichir(),
-					Vector2(larg, minf(zone_droite.size.y - 150, larg * 1.9)))
+					Vector2(larg, minf(zone_droite.size.y - 190, larg * 1.9)), k)
 				o.porte = true
 				ligne.add_child(o)
 			panneau.add_child(ligne)
+			_confirmation("Ouvrir cette porte", inc.options)
 		"monstres":
 			_titre("Étage %d — des monstres barrent le passage" % inc.etage)
 			_texte("Choisis ton adversaire : plus il est redoutable, plus la récompense est grosse.")
@@ -407,8 +432,9 @@ func _remplir_panneau() -> void:
 				var k := i
 				var g: Dictionary = inc.monstres[i]
 				ligne.add_child(OptionCarte.new(self, {"type": "groupe", "groupe": g},
-					func(): inc.choisir_monstre(k); rafraichir(), Vector2(larg, minf(zone_droite.size.y - 150, larg * 1.9))))
+					func(): inc.choisir_monstre(k); rafraichir(), Vector2(larg, minf(zone_droite.size.y - 190, larg * 1.9)), k))
 			panneau.add_child(ligne)
+			_confirmation("⚔  Affronter ce groupe", inc.monstres)
 		"preparation_pve", "preparation_jcj":
 			var pve: bool = inc.phase == "preparation_pve"
 			_titre("Préparation — " + ("combat contre : %s (%s)" % [inc.groupe.get("nom", "monstres"),
@@ -441,8 +467,9 @@ func _remplir_panneau() -> void:
 			for i in inc.choix_niveau.size():
 				var k := i
 				ligne.add_child(OptionCarte.new(self, inc.choix_niveau[i], func(): inc.choisir_niveau(k); rafraichir(),
-					Vector2(larg, minf(zone_droite.size.y - 160, larg * 1.75))))
+					Vector2(larg, minf(zone_droite.size.y - 200, larg * 1.75)), k))
 			panneau.add_child(ligne)
+			_confirmation("Prendre cette récompense", inc.choix_niveau)
 			_texte_talents()
 		"palier":
 			_titre("Étage %d franchi" % inc.etage)
@@ -460,6 +487,40 @@ func _remplir_panneau() -> void:
 			_texte("Butin conservé : %d%s" % [inc.butin_final(), " (3/4 de %d)" % inc.butin if inc.issue == "elimine" else ""],
 					Color(0.95, 0.8, 0.3))
 			_bouton(panneau, "Nouvelle incursion", nouvelle_incursion, 0, 64)
+
+
+## Bouton de confirmation sous une rangée de choix : grisé tant que rien n'est désigné.
+func _confirmation(texte: String, liste: Array) -> void:
+	var b := _bouton(panneau, texte if vise_choix >= 0 and vise_choix < liste.size()
+		else "Touche un choix pour le regarder de plus près", _confirmer_vise, 0, 60)
+	b.disabled = vise_choix < 0
+	b.add_theme_font_size_override("font_size", 22)
+	if vise_choix >= 0:
+		b.add_theme_stylebox_override("normal", _style_bouton(Color(0.32, 0.2, 0.06), Color(1, 0.8, 0.35)))
+		b.add_theme_stylebox_override("hover", _style_bouton(Color(0.4, 0.26, 0.08), Color(1, 0.85, 0.45)))
+		b.add_theme_stylebox_override("pressed", _style_bouton(Color(0.22, 0.14, 0.04), Color(1, 0.8, 0.35)))
+
+
+func _confirmer_vise() -> void:
+	for l in panneau.get_children():
+		if l is HBoxContainer:
+			for o in l.get_children():
+				if o is OptionCarte and o.indice == vise_choix:
+					o.confirmer()
+					return
+
+
+func _style_bouton(fond: Color, bord: Color) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = fond
+	st.border_color = bord
+	st.set_border_width_all(3)
+	st.set_corner_radius_all(10)
+	st.shadow_color = Color(0, 0, 0, 0.6)
+	st.shadow_size = 10
+	st.shadow_offset = Vector2(0, 5)
+	st.set_content_margin_all(12)
+	return st
 
 
 func _texte_talents() -> void:
@@ -1372,18 +1433,52 @@ class OptionCarte extends Control:
 	var option: Dictionary
 	var action: Callable
 	var porte := false   # dessinée comme une porte entrouverte sur la récompense
+	var indice := -1
+	var ouverture := 0.0   # 0 → 1 quand le choix est désigné (porte qui s'ouvre, carte qui se soulève)
 
-	func _init(e, o: Dictionary, a: Callable, taille := Vector2(190, 300)) -> void:
+	func _init(e, o: Dictionary, a: Callable, taille := Vector2(190, 300), k := -1) -> void:
 		ecran = e
 		option = o
 		action = a
+		indice = k
 		custom_minimum_size = taille
+		# reprend directement l'état d'avant la reconstruction du panneau, sauf pour le choix qu'on vient de toucher
+		if not (ecran.vise_neuf and ecran.vise_choix == indice):
+			ouverture = 1.0 if ecran.vise_choix == indice and indice >= 0 else 0.0
+			var c := _cible_echelle()
+			scale = Vector2(c, c)
+			modulate = _cible_teinte()
+
+	func _cible_echelle() -> float:
+		if ecran.vise_choix < 0:
+			return 1.0
+		return 1.05 if ecran.vise_choix == indice else 0.94
+
+	func _cible_teinte() -> Color:
+		return Color(0.5, 0.5, 0.5) if ecran.vise_choix >= 0 and ecran.vise_choix != indice else Color.WHITE
+
+	func _process(delta: float) -> void:
+		pivot_offset = size / 2.0
+		var f := 1.0 - exp(-delta * 12.0)
+		var c := _cible_echelle()
+		scale = scale.lerp(Vector2(c, c), f)
+		modulate = modulate.lerp(_cible_teinte(), f)
+		ouverture = lerpf(ouverture, 1.0 if ecran.vise_choix == indice else 0.0, 1.0 - exp(-delta * 7.0))
+		queue_redraw()
+
+	func confirmer() -> void:
+		ecran.vise_choix = -1
+		action.call()
 
 	func _draw() -> void:
 		var police := ThemeDB.fallback_font
 		var r := Rect2(Vector2.ZERO, size)
+		if ouverture > 0.02:   # choix désigné : halo doré qui palpite autour
+			var a := ouverture * (0.55 + 0.25 * sin(Time.get_ticks_msec() / 180.0))
+			for k in 3:
+				draw_rect(r.grow(3 + k * 4), Color(1, 0.8, 0.35, a / (k + 1.5)), false, 4.0)
 		draw_rect(r, Color(0.1, 0.09, 0.08, 0.92))
-		draw_rect(r, Color(0.6, 0.5, 0.35), false, 2.0)
+		draw_rect(r, Color(0.6, 0.5, 0.35).lerp(Color(1, 0.85, 0.45), ouverture), false, 2.0 + 2.0 * ouverture)
 		var zone := Rect2(Vector2(8, 8), Vector2(size.x - 16, size.y * 0.62))
 		if porte:
 			zone = _dessiner_porte()
@@ -1500,7 +1595,7 @@ class OptionCarte extends Control:
 		draw_circle(centre, r_in, Color(0.04, 0.03, 0.03))
 		draw_rect(dedans, Color(0.04, 0.03, 0.03))
 		# lueur qui filtre de derrière la porte
-		var lueur := Color(1, 0.75, 0.35, 0.10 + 0.05 * sin(Time.get_ticks_msec() / 400.0 + get_index()))
+		var lueur := Color(1, 0.75, 0.35, 0.10 + 0.05 * sin(Time.get_ticks_msec() / 400.0 + get_index()) + 0.25 * ouverture)
 		draw_circle(dedans.get_center(), dedans.size.x * 0.55, lueur)
 		queue_redraw()
 		var zone := Rect2(Vector2(o.x + 22, o.y + rayon * 0.45), Vector2(l - 44, h - rayon * 0.45 - 6))
@@ -1509,7 +1604,7 @@ class OptionCarte extends Control:
 	## Battant entrouvert, dessiné par-dessus la récompense (à gauche).
 	func _battant(zone: Rect2) -> void:
 		var bois := Color(0.33, 0.21, 0.12)
-		var w := zone.size.x * 0.18
+		var w := zone.size.x * lerpf(0.18, 0.05, ouverture)
 		var pts := PackedVector2Array([zone.position + Vector2(-6, 0), zone.position + Vector2(w, 14),
 			zone.position + Vector2(w, zone.size.y - 4), zone.position + Vector2(-6, zone.size.y + 6)])
 		draw_colored_polygon(pts, bois)
@@ -1521,8 +1616,14 @@ class OptionCarte extends Control:
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			Sons.jouer("clic", -6.0, 0.03)
-			action.call()
 			accept_event()
+			if indice < 0 or ecran.vise_choix == indice:   # second toucher sur le même choix : on confirme
+				confirmer()
+			else:
+				ecran.vise_choix = indice
+				ecran.vise_neuf = true
+				ecran.rafraichir()
+				ecran.vise_neuf = false
 
 
 
