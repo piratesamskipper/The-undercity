@@ -38,6 +38,7 @@ var panneau: VBoxContainer
 var onglet: Button
 var banniere: PanelContainer
 var effets: CoucheEffets
+var arret := 0.0                # « hit-stop » : le combat se fige une fraction de seconde à l'impact
 
 
 func _ready() -> void:
@@ -140,9 +141,13 @@ func _disposer() -> void:
 
 
 func _process(delta: float) -> void:
-	for v in [vue_joueur, vue_adverse]:
-		v.tick(delta)
+	for v in [vue_joueur, vue_adverse, vue_reserve]:
+		if v.visible:
+			v.tick(delta)
 	effets.tick(delta)
+	if arret > 0.0:
+		arret -= delta
+		return
 	if duel != null and not duel.fini:
 		duel.avancer(delta * vitesse)
 		_animer_evenements()
@@ -154,12 +159,16 @@ func _process(delta: float) -> void:
 
 
 func _fin_du_duel() -> void:
+	var t := get_viewport_rect().size
+	var gagne := duel.vainqueur == 0
+	effets.ajouter(Vector2(t.x / 2.0, t.y * 0.42), "VICTOIRE" if gagne else ("ÉGALITÉ" if duel.vainqueur == 2 else "DÉFAITE"),
+		Color(1, 0.85, 0.35) if gagne else Color(0.9, 0.35, 0.3), 64, 1.8, 0.0)
 	inc.fin_combat(duel, duel_pve)
 	Sons.jouer("victoire" if duel.vainqueur == 0 else "defaite", 0.0, 0.0)
 	rafraichir()
 
 
-## Transforme les nouveaux événements du duel en chiffres flottants et secousses.
+## Transforme les nouveaux événements du duel en animations : bonds, projectiles, impacts, chiffres.
 func _animer_evenements() -> void:
 	while lus < duel.evenements.size():
 		var e: Dictionary = duel.evenements[lus]
@@ -167,67 +176,103 @@ func _animer_evenements() -> void:
 		var t: String = e.get("type", "")
 		var v := roundi(float(e.get("valeur", 0)))
 		var k: int = e["camp"]
+		var i: int = int(e.get("carte", -1))
 		match t:
 			"degats":
-				Sons.jouer("coup")
-				_flotter(1 - k, "-%d" % v, Color(1, 0.35, 0.3), 34)
-				_vue(1 - k).secouer(0.25)
-			"tic_poison":
-				_flotter(1 - k, "-%d" % v, Color(0.65, 0.85, 0.2), 24)
-			"tic_brulure":
-				_flotter(1 - k, "-%d" % v, Color(1, 0.55, 0.15), 24)
-			"brulure":
-				Sons.jouer("coup", -6.0)
-				_flotter(1 - k, "+%d brûlure" % v, Color(1, 0.55, 0.15), 22)
-			"gel":
-				_flotter_carte(k, int(e["carte"]), "gel", Color(0.7, 0.9, 1), 20)
-			"peste":
-				_flotter_carte(k, int(e["carte"]), "peste", Color(0.75, 0.5, 0.9), 18)
-			"ferveur":
-				_flotter_carte(k, int(e["carte"]), "ferveur", Color(1, 0.85, 0.3), 18)
-			"ralentir":
-				_flotter_carte(k, int(e["carte"]), "ralenti", Color(0.45, 0.7, 1), 18)
-			"bouclier":
-				Sons.jouer("bouclier", -4.0)
-				_flotter(k, "+%d" % v, Color(0.55, 0.75, 1), 28)
-			"soin":
-				Sons.jouer("soin", -4.0)
-				_flotter(k, "+%d" % v, Color(0.45, 0.95, 0.5), 28)
+				_attaque(k, i, 1 - k, Color(1, 0.35, 0.25), "-%d" % v, Color(1, 0.35, 0.3), 38, v, "coup")
 			"poison":
-				Sons.jouer("poison", -4.0)
-				_flotter(1 - k, "☠%d" % v, Color(0.65, 0.85, 0.2), 24)
+				_attaque(k, i, 1 - k, Color(0.6, 0.85, 0.2), "☠%d" % v, Color(0.65, 0.85, 0.2), 28, 0, "poison")
+			"brulure":
+				_attaque(k, i, 1 - k, Color(1, 0.55, 0.15), "+%d brûlure" % v, Color(1, 0.55, 0.15), 24, 0, "coup")
+			"bouclier":
+				_attaque(k, i, k, Color(0.55, 0.75, 1), "+%d" % v, Color(0.55, 0.75, 1), 30, 0, "bouclier")
+			"soin":
+				_attaque(k, i, k, Color(0.45, 0.95, 0.5), "+%d" % v, Color(0.45, 0.95, 0.5), 30, 0, "soin")
+			"tic_poison":
+				_impact_barre(1 - k, "-%d" % v, Color(0.65, 0.85, 0.2), 24, 0)
+			"tic_brulure":
+				_impact_barre(1 - k, "-%d" % v, Color(1, 0.55, 0.15), 24, 0)
+			"gel":
+				_effet_carte(k, i, "gel", Color(0.7, 0.9, 1), 1.0)
+			"peste":
+				_effet_carte(k, i, "peste", Color(0.75, 0.5, 0.9), 0.8)
+			"ferveur":
+				_effet_carte(k, i, "ferveur", Color(1, 0.85, 0.3), 0.0)
+			"ralentir":
+				_effet_carte(k, i, "ralenti", Color(0.45, 0.7, 1), 0.6)
 			"elan":
-				_flotter_carte(k, int(e["carte"]), "+" + Cartes._nombre(e.get("valeur", 0)), Color(1, 0.7, 0.25), 22)
+				_effet_carte(k, i, "+" + Cartes._nombre(e.get("valeur", 0)), Color(1, 0.7, 0.25), 0.0)
 			"charge":
-				_flotter_carte(k, int(e["carte"]), "charge", Color(1, 0.9, 0.4), 18)
+				_effet_carte(k, i, "charge", Color(1, 0.9, 0.4), 0.0)
 			"eboulement":
 				Sons.jouer("eboulement")
 				var vs: Array = e.get("valeurs", [v, v])
 				for c in 2:
-					_flotter(c, "-%d" % roundi(vs[c]), Color(1, 0.6, 0.25), 30)
-					_vue(c).secouer(0.35)
+					_impact_barre(c, "-%d" % roundi(vs[c]), Color(1, 0.6, 0.25), 32, 40)
+					_vue(c).secouer(0.45)
+				arret = 0.12
+
+
+## Centre d'une carte à l'écran (ou, faute de carte, le centre de son plateau).
+func _centre_carte(k: int, i: int) -> Vector2:
+	var vue := _vue(k)
+	var n := vue.noeud(i)
+	if n == null:
+		return vue.position + vue.size / 2.0
+	return vue.position + n.position
+
+
+func _centre_barre(k: int) -> Vector2:
+	var vue := _vue(k)
+	return vue.position + vue.point_barre()
+
+
+## Une carte agit sur un seigneur : elle bondit, un projectile part vers la barre de vie visée,
+## et l'impact (chiffre, éclats, secousse, arrêt sur image) tombe à son arrivée.
+func _attaque(k: int, i: int, cible: int, couleur_tir: Color, texte: String, couleur: Color, taille: int,
+		degats: int, son: String) -> void:
+	var n := _vue(k).noeud(i)
+	var de := _centre_carte(k, i)
+	var a := _centre_barre(cible) + Vector2(randf_range(-40, 40), 0)
+	if n != null:
+		if cible != k:
+			n.bondir(Vector2(1 if k == 0 else -1, -0.25))
+		else:
+			n.pulser()
+	var duree := clampf(de.distance_to(a) / 1600.0, 0.12, 0.3) / maxf(1.0, vitesse * 0.6)
+	effets.tirer(de, a, couleur_tir, duree, func():
+		Sons.jouer(son, -4.0 if son != "coup" else 0.0)
+		_impact_barre(cible, texte, couleur, taille, degats, a))
+
+
+## Impact sur la barre de vie d'un camp : chiffre, éclats ; si ce sont des dégâts, secousse et arrêt sur image.
+func _impact_barre(k: int, texte: String, couleur: Color, taille: int, degats: int, p := Vector2.INF) -> void:
+	if p == Vector2.INF:
+		p = _centre_barre(k) + Vector2(randf_range(-60, 60), 0)
+	effets.ajouter(p - Vector2(60, 0), texte, couleur, taille)
+	var soin := couleur.g > 0.9 and couleur.r < 0.6
+	effets.eclats(p, couleur, 14 if degats > 0 else 8, 300.0 if degats > 0 else 160.0, soin)
+	if degats > 0:
+		_vue(k).coup_recu()
+		_vue(k).secouer(clampf(0.12 + degats / 60.0, 0.15, 0.45))
+		arret = maxf(arret, clampf(0.03 + degats / 400.0, 0.04, 0.1))
+
+
+## Effet reçu par une carte (contrôle, élan, charge) : elle tremble ou gonfle, et un mot s'affiche.
+func _effet_carte(k: int, i: int, texte: String, couleur: Color, tremble: float) -> void:
+	var n := _vue(k).noeud(i)
+	if n != null:
+		if tremble > 0.0:
+			n.trembler(tremble)
+		else:
+			n.pulser(1.1)
+	var p := _centre_carte(k, i)
+	effets.ajouter(p - Vector2(60, 20), texte, couleur, 18)
+	effets.eclats(p, couleur, 6, 120.0, tremble == 0.0)
 
 
 func _vue(k: int) -> VuePlateau:
 	return vue_joueur if k == 0 else vue_adverse
-
-
-func _flotter(k: int, texte: String, couleur: Color, taille: int) -> void:
-	var v := _vue(k)
-	var p := v.position + v.size / 2.0 + Vector2(randf_range(-0.3, 0.3), randf_range(-0.25, 0.25)) * v.size.x - Vector2(60, 0)
-	effets.ajouter(p, texte, couleur, taille)
-
-
-## Texte flottant au-dessus d'une carte précise d'un plateau.
-func _flotter_carte(k: int, i: int, texte: String, couleur: Color, taille: int) -> void:
-	var v := _vue(k)
-	var c: Dictionary = duel.camps[k]["plateau"][i]
-	var c_t := v.size.x / Cartes.COLONNES
-	var a: Vector2i = c["ancre"]
-	for cel in Cartes.cases(defs[c["id"]], a):
-		a = cel
-		break
-	effets.ajouter(v.position + (Vector2(a) + Vector2(0.5, 0.45)) * c_t - Vector2(60, 0), texte, couleur, taille)
 
 
 func rafraichir() -> void:
@@ -719,6 +764,11 @@ class VuePlateau extends Control:
 	var ecran
 	var role := "joueur"            # joueur, adverse, reserve
 	var secousse := 0.0
+	var noeuds: Array = []          # un NoeudCarte par carte, dans l'ordre de _cartes()
+	var cles: Array = []            # identité de chaque carte affichée, pour détecter une nouvelle venue
+	var pv_fantome := -1.0          # PV affichés en rouge clair, qui rattrapent les vrais PV après un coup
+	var attente_fantome := 0.0
+	var flash_barre := 0.0
 
 	func _init(e, r: String) -> void:
 		ecran = e
@@ -730,8 +780,82 @@ class VuePlateau extends Control:
 	func tick(delta: float) -> void:
 		if secousse > 0.0:
 			secousse = maxf(0.0, secousse - delta)
-		if ecran.duel != null or secousse > 0.0:
-			queue_redraw()
+		flash_barre = maxf(0.0, flash_barre - delta * 4.0)
+		# barre « fantôme » : reste un instant, puis fond vers les vrais PV
+		var pv := _pv()
+		if pv_fantome < pv:
+			pv_fantome = pv
+		elif attente_fantome > 0.0:
+			attente_fantome -= delta
+		else:
+			pv_fantome = maxf(pv, pv_fantome - delta * maxf(30.0, (pv_fantome - pv) * 3.0))
+		_synchroniser()
+		for n in noeuds:
+			n.tick(delta)
+		queue_redraw()
+
+	func _pv() -> float:
+		if role == "reserve":
+			return 0.0
+		if ecran.duel != null:
+			return float(ecran.duel.camps[_camp()]["pv"])
+		return float(ecran.inc.pv_combat())
+
+	## Coup reçu : la barre de vie clignote et garde un instant les PV perdus en rouge clair.
+	func coup_recu() -> void:
+		flash_barre = 1.0
+		attente_fantome = 0.35
+
+	## Un nœud par carte, réglé sur l'état du moment (plateau, réserve ou combat).
+	func _synchroniser() -> void:
+		var cartes := _cartes()
+		while noeuds.size() < cartes.size():
+			var n := NoeudCarte.new()
+			add_child(n)
+			noeuds.append(n)
+			cles.append("")
+		while noeuds.size() > cartes.size():
+			noeuds.pop_back().queue_free()
+			cles.pop_back()
+		var c_t := size.x / Cartes.COLONNES
+		var o := Vector2.ZERO
+		if secousse > 0.0:
+			o = Vector2(randf_range(-6, 6), randf_range(-4, 4)) * (secousse / 0.35)
+		var grille := "reserve" if role == "reserve" else "plateau"
+		for i in cartes.size():
+			var c: Dictionary = cartes[i]
+			var d: Dictionary = ecran.defs[c["id"]]
+			var n: NoeudCarte = noeuds[i]
+			n.regler(d, int(c["niveau"]), c["ancre"], c_t)
+			n.valeurs = Cartes.valeurs(d, c)
+			n.progression = -1.0
+			n.flash = 0.0
+			n.etat = {}
+			if ecran.duel != null and role != "reserve":
+				var etat: Dictionary = ecran.duel.camps[_camp()]["cartes"][i]
+				n.progression = etat["temps"] / etat["recharge"] if etat["recharge"] > 0.0 else 0.0
+				n.flash = etat["flash"]
+				n.valeurs = etat["effets"]
+				n.etat = etat
+			n.selectionnee = role != "adverse" and ecran.selection.get("grille", "") == grille and ecran.selection.get("i", -1) == i
+			n.z_index = 1 if n.selectionnee else 0
+			n.placer(o)
+			var cle := "%s/%d/%s" % [c["id"], int(c["niveau"]), str(c["ancre"])]
+			if cles[i] != cle:
+				if cles[i] != "" or ecran.duel == null:
+					n.apparaitre()
+				cles[i] = cle
+
+	## Le nœud de la carte i (null si elle n'est pas affichée).
+	func noeud(i: int) -> NoeudCarte:
+		_synchroniser()
+		return noeuds[i] if i >= 0 and i < noeuds.size() else null
+
+	## Centre de la barre de vie, dans les coordonnées du plateau.
+	func point_barre() -> Vector2:
+		var b := size.x
+		var y := -CADRE - 14
+		return Vector2(b * 0.55, y) if _camp() == 0 else Vector2(b * 0.45, y)
 
 	func _camp() -> int:
 		return 1 if role == "adverse" else 0
@@ -762,33 +886,7 @@ class VuePlateau extends Control:
 					draw_rect(r, Color(0.3, 0.27, 0.22, 0.6), false, 1.0)
 				else:
 					_case_fermee(r, police, x, y)
-		var defs: Dictionary = ecran.defs
-		var cartes := _cartes()
-		var sens := 1.0 if role == "joueur" else -1.0
-		var grille := "reserve" if role == "reserve" else "plateau"
-		for i in cartes.size():
-			var c: Dictionary = cartes[i]
-			var d: Dictionary = defs[c["id"]]
-			var prog := -1.0
-			var flash := 0.0
-			var etat_carte := {}
-			var valeurs := Cartes.valeurs(d, c)
-			if ecran.duel != null and role != "reserve":
-				var etat: Dictionary = ecran.duel.camps[_camp()]["cartes"][i]
-				prog = etat["temps"] / etat["recharge"] if etat["recharge"] > 0.0 else 0.0
-				flash = etat["flash"]
-				valeurs = etat["effets"]
-				etat_carte = etat
-			var bond := Vector2(sens * 18.0 * (flash / 0.3), 0)
-			var cellules := []
-			for k in Cartes.cases(d, c["ancre"]):
-				cellules.append(Rect2(o + bond + Vector2(k) * c_t + Vector2(2, 2), Vector2.ONE * (c_t - 4)))
-			var sel: bool = role != "adverse" and ecran.selection.get("grille", "") == grille and ecran.selection.get("i", -1) == i
-			RenduCarte.dessiner(self, cellules, d, int(c["niveau"]), prog, flash, sel, valeurs, etat_carte)
-			if float(etat_carte.get("gel", 0.0)) > 0.0:
-				RenduCarte.givre(self, cellules)
-			if not etat_carte.is_empty():
-				RenduCarte.aura(self, cellules, etat_carte)
+		# les cartes sont des nœuds enfants (NoeudCarte), dessinés par-dessus
 		if role == "reserve":
 			draw_string(police, Vector2(0, -CADRE - 14), "Réserve", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.95, 0.85, 0.6))
 		else:
@@ -821,10 +919,17 @@ class VuePlateau extends Control:
 		var f := clampf(pv / pv_max, 0.0, 1.0)
 		draw_rect(barre.grow(2), Color(0.05, 0.04, 0.03, 0.9))
 		draw_rect(barre, Color(0.12, 0.2, 0.08))
+		var ff := clampf(maxf(pv_fantome, pv) / pv_max, 0.0, 1.0)
+		var fantome := Rect2(barre.position, Vector2(barre.size.x * ff, barre.size.y))
+		if k == 1:
+			fantome = Rect2(Vector2(barre.end.x - barre.size.x * ff, barre.position.y), Vector2(barre.size.x * ff, barre.size.y))
+		draw_rect(fantome, Color(0.95, 0.45, 0.35))
 		var plein := Rect2(barre.position, Vector2(barre.size.x * f, barre.size.y))
 		if k == 1:
 			plein = Rect2(Vector2(barre.end.x - barre.size.x * f, barre.position.y), Vector2(barre.size.x * f, barre.size.y))
 		draw_rect(plein, Color(0.3, 0.72, 0.22))
+		if flash_barre > 0.0:
+			draw_rect(barre.grow(2), Color(1, 1, 1, 0.55 * flash_barre))
 		draw_rect(Rect2(plein.position, Vector2(plein.size.x, 6)), Color(0.5, 0.88, 0.38))
 		if bouclier > 0:
 			var bl := minf(barre.size.x, barre.size.x * bouclier / pv_max)
@@ -908,35 +1013,103 @@ class VuePlateau extends Control:
 
 
 # =============================================================================
-## Chiffres qui s'envolent (dégâts, soins, bouclier, poison).
+## Chiffres qui s'envolent, projectiles et étincelles, par-dessus tout l'écran.
 class CoucheEffets extends Control:
 	const DUREE := 0.9
-	var items: Array = []
+	var items: Array = []          # textes flottants
+	var traits: Array = []         # projectiles : {de, a, t, d, c, fin}
+	var grains: Array = []         # étincelles : {p, v, t, d, c, r}
 
-	func ajouter(p: Vector2, texte: String, couleur: Color, taille: int, duree := DUREE, largeur := 120.0) -> void:
-		items.append({"p": p, "t": 0.0, "texte": texte, "c": couleur, "taille": taille, "d": duree, "l": largeur})
+	## `attente` : délai avant d'apparaître (pour tomber pile à l'impact d'un projectile).
+	func ajouter(p: Vector2, texte: String, couleur: Color, taille: int, duree := DUREE, largeur := 120.0,
+			attente := 0.0) -> void:
+		# Deux textes récents au même endroit se gêneraient : le nouveau se range en dessous.
+		for _essai in 4:
+			var libre := true
+			for it in items:
+				if float(it["t"]) < 0.5 and (it["p"] as Vector2).distance_to(p) < 40.0:
+					libre = false
+					break
+			if libre:
+				break
+			p += Vector2(0, taille + 10)
+		items.append({"p": p, "t": -attente, "texte": texte, "c": couleur, "taille": taille, "d": duree, "l": largeur,
+			"dx": randf_range(-18, 18)})
+
+	## Projectile de `de` à `a` ; `fin` est appelé à l'impact.
+	func tirer(de: Vector2, a: Vector2, couleur: Color, duree: float, fin: Callable) -> void:
+		traits.append({"de": de, "a": a, "t": 0.0, "d": duree, "c": couleur, "fin": fin,
+			"h": randf_range(-40, -10)})
+
+	func eclats(p: Vector2, couleur: Color, nombre := 10, vitesse := 260.0, montee := false) -> void:
+		for i in nombre:
+			var v := Vector2.from_angle(randf() * TAU) * randf_range(0.35, 1.0) * vitesse
+			if montee:
+				v = Vector2(randf_range(-40, 40), -randf_range(60, 160))
+			grains.append({"p": p + Vector2(randf_range(-6, 6), randf_range(-6, 6)), "v": v, "t": 0.0,
+				"d": randf_range(0.35, 0.7), "c": couleur, "r": randf_range(2.0, 4.5), "monte": montee})
 
 	func tick(delta: float) -> void:
-		if items.is_empty():
+		if items.is_empty() and traits.is_empty() and grains.is_empty():
 			return
 		for it in items:
 			it["t"] += delta
 		items = items.filter(func(it): return it["t"] < it["d"])
+		var arrives := []
+		for tr in traits:
+			tr["t"] += delta
+			if tr["t"] >= tr["d"]:
+				arrives.append(tr)
+		traits = traits.filter(func(tr): return tr["t"] < tr["d"])
+		for tr in arrives:
+			tr["fin"].call()
+		for g in grains:
+			g["t"] += delta
+			g["p"] += g["v"] * delta
+			if not g["monte"]:
+				g["v"] = g["v"] * 0.9 + Vector2(0, 600) * delta
+		grains = grains.filter(func(g): return g["t"] < g["d"])
 		queue_redraw()
 
 	func _draw() -> void:
 		var police := ThemeDB.fallback_font
+		for g in grains:
+			var f: float = g["t"] / g["d"]
+			var c: Color = g["c"]
+			c.a = 1.0 - f
+			draw_circle(g["p"], g["r"] * (1.0 - f * 0.5), c)
+		for tr in traits:
+			var f: float = tr["t"] / tr["d"]
+			var c: Color = tr["c"]
+			# trajectoire en léger arc, avec une traînée
+			for k in 8:
+				var g := clampf(f - k * 0.04, 0.0, 1.0)
+				var p: Vector2 = (tr["de"] as Vector2).lerp(tr["a"], g) + Vector2(0, tr["h"] * sin(g * PI))
+				var cc := c
+				cc.a = 0.85 - k * 0.1
+				draw_circle(p, 13.0 - k * 1.3, cc)
+			var tete: Vector2 = (tr["de"] as Vector2).lerp(tr["a"], f) + Vector2(0, tr["h"] * sin(f * PI))
+			var halo := c
+			halo.a = 0.35
+			draw_circle(tete, 20.0, halo)
+			draw_circle(tete, 7.0, Color(1, 1, 0.9, 0.95))
 		for it in items:
+			if it["t"] < 0.0:
+				continue
 			var f: float = it["t"] / it["d"]
 			var c: Color = it["c"]
-			c.a = 1.0 - f * f
-			var p: Vector2 = it["p"] - Vector2(0, 50 * f)
-			var taille: int = it["taille"] + int(8 * (1.0 - f))
+			c.a = 1.0 - f * f * f
+			# « pop » : le chiffre arrive gros puis se pose, et monte en dérivant
+			var ampleur := 0.7 if it["taille"] >= 28 else 0.25
+			var pop := 1.0 + ampleur * maxf(0.0, 1.0 - it["t"] / 0.14)
+			var taille := int((it["taille"] + 4) * pop)
 			var l: float = it["l"]
+			var p: Vector2 = it["p"] + Vector2(it["dx"] * f - l / 2.0 * (pop - 1.0), -60 * (1.0 - pow(1.0 - f, 2)))
 			if l > 120.0:   # annonce : bandeau sombre derrière le texte
-				draw_rect(Rect2(p + Vector2(-10, -taille - 6), Vector2(l + 20, taille + 22)), Color(0, 0, 0, 0.6 * c.a))
-			draw_string(police, p + Vector2(2, 2), it["texte"], HORIZONTAL_ALIGNMENT_CENTER, l, taille, Color(0, 0, 0, c.a * 0.8))
-			draw_string(police, p, it["texte"], HORIZONTAL_ALIGNMENT_CENTER, l, taille, c)
+				draw_rect(Rect2(p + Vector2(-10, -taille - 6), Vector2(l * pop + 20, taille + 22)), Color(0, 0, 0, 0.6 * c.a))
+			draw_string_outline(police, p, it["texte"], HORIZONTAL_ALIGNMENT_CENTER, l * pop, taille, 7,
+					Color(0.05, 0.02, 0.02, c.a))
+			draw_string(police, p, it["texte"], HORIZONTAL_ALIGNMENT_CENTER, l * pop, taille, c)
 
 
 # =============================================================================
