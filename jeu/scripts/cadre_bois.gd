@@ -9,12 +9,30 @@ const TEINTES := [
 ]
 
 
+## Planches illustrées (jeu/images/cadre/planche_N.png) : si elles existent, le cadre est fait avec elles.
+static var _planches: Array = []
+static var _planches_lues := false
+
+
+static func planches() -> Array:
+	if not _planches_lues:
+		_planches_lues = true
+		for i in range(1, 10):
+			var chemin := "res://images/cadre/planche_%d.png" % i
+			if ResourceLoader.exists(chemin):
+				_planches.append(load(chemin))
+	return _planches
+
+
 ## Dessine le cadre autour de `r` (le cadre déborde vers l'extérieur d'environ `ep` pixels).
 static func dessiner(ci: CanvasItem, r: Rect2, graine: int, ep := 24.0) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = graine
 	# ombre portée
 	ci.draw_rect(r.grow(ep + 4).grow_individual(0, 0, 4, 6), Color(0, 0, 0, 0.35))
+	if not planches().is_empty():
+		_dessiner_illustre(ci, r, rng, ep)
+		return
 	# côtés : haut, bas, gauche, droite (le haut et le bas débordent sur les coins)
 	var cotes := [
 		[Vector2(r.position.x - ep - 6, r.position.y - ep), r.size.x + 2 * ep + 12, true],
@@ -123,3 +141,33 @@ static func _ferrure(ci: CanvasItem, rng: RandomNumberGenerator, c: Vector2, ep:
 	ci.draw_rect(Rect2(c - Vector2(t, t), Vector2(t * 2, t * 2)), fer.darkened(0.5), false, 1.5)
 	for k in [Vector2(-0.55, -0.55), Vector2(0.55, -0.55), Vector2(-0.55, 0.55), Vector2(0.55, 0.55)]:
 		ci.draw_circle(c + k * t, 2.2, Color(0.55, 0.53, 0.5))
+
+
+## Cadre fait des planches illustrées : montants d'abord, traverses par-dessus (elles couvrent les coins).
+static func _dessiner_illustre(ci: CanvasItem, r: Rect2, rng: RandomNumberGenerator, ep: float) -> void:
+	var th := ep * 1.45   # les planches débordent un peu de la bande du cadre, comme du bois rapporté
+	_bande(ci, rng, Vector2(r.position.x - ep / 2.0, r.position.y - ep), r.size.y + 2 * ep, th, false)
+	_bande(ci, rng, Vector2(r.end.x + ep / 2.0, r.position.y - ep), r.size.y + 2 * ep, th, false)
+	_bande(ci, rng, Vector2(r.position.x - ep - 8, r.position.y - ep / 2.0), r.size.x + 2 * ep + 16, th, true)
+	_bande(ci, rng, Vector2(r.position.x - ep - 8, r.end.y + ep / 2.0), r.size.x + 2 * ep + 16, th, true)
+	ci.draw_rect(r.grow(1), Color(0.03, 0.03, 0.04), false, 3.0)
+
+
+## Une bande de planches mises bout à bout. `depart` est le début de l'axe central de la bande.
+static func _bande(ci: CanvasItem, rng: RandomNumberGenerator, depart: Vector2, longueur: float, th: float,
+		horiz: bool) -> void:
+	ci.draw_set_transform(depart, 0.0 if horiz else PI / 2.0, Vector2.ONE)
+	var x := 0.0
+	while x < longueur - 2.0:
+		var tex: Texture2D = _planches[rng.randi() % _planches.size()]
+		var s := th / tex.get_height()
+		var l := tex.get_width() * s
+		var part := minf(l, longueur - x)
+		# d'une planche à l'autre : petit décalage et légère inclinaison
+		var dy := rng.randf_range(-2.0, 2.0)
+		var src := Rect2(0, 0, part / s, tex.get_height())
+		ci.draw_texture_rect_region(tex, Rect2(x, -th / 2.0 + dy, part, th), src)
+		if part < l:   # dernière planche, coupée à la longueur de la bande
+			break
+		x += part - rng.randf_range(6.0, 14.0)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
