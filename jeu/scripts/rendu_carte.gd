@@ -142,8 +142,8 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 				36, 11, Color(0.85, 0.85, 0.8))
 
 
-## Lueur de recharge : un voile coloré monte du bas de la carte jusqu'à `p`, avec une crête ondulante et
-## quelques étincelles qui s'en échappent.
+## Lueur de recharge : un voile coloré monte du bas de la carte jusqu'à `p`, avec une crête droite,
+## des étincelles qui s'en échappent et une poussière lumineuse dans la partie chargée.
 static func _charge(ci: CanvasItem, morceaux: Array, bbox: Rect2, p: float, col: Color, t: float) -> void:
 	var y := bbox.end.y - bbox.size.y * p
 	var plein := Rect2(Vector2(bbox.position.x, y), Vector2(bbox.size.x, bbox.end.y - y))
@@ -159,19 +159,29 @@ static func _charge(ci: CanvasItem, morceaux: Array, bbox: Rect2, p: float, col:
 	for r in morceaux:
 		if y < r.position.y or y > r.end.y or r.size.x < 10:
 			continue
-		var pts := PackedVector2Array()
-		var n := int(r.size.x / 6.0) + 1
-		for i in n + 1:
-			var x: float = r.position.x + r.size.x * i / n
-			pts.append(Vector2(x, y + sin(x * 0.12 + t * 7.0) * 2.0))
-		ci.draw_polyline(pts, Color(col, 0.35), 6.0)
-		ci.draw_polyline(pts, Color(col.lightened(0.5), 0.95), 2.0)
-		for k in 3:   # étincelles qui montent depuis la crête
-			var f := fmod(t * 0.9 + k * 0.33 + r.position.x * 0.01, 1.0)
-			var sx: float = r.position.x + r.size.x * fmod(k * 0.37 + r.position.y * 0.013 + floorf(t * 0.9 + k * 0.33) * 0.29, 1.0)
-			var sy := y - f * 18.0
-			if sy > r.position.y:
-				ci.draw_circle(Vector2(sx, sy), 2.0 * (1.0 - f) + 0.5, Color(col.lightened(0.6), 1.0 - f))
+		# crête droite, avec un léger halo
+		var g := Vector2(r.position.x, y)
+		var d := Vector2(r.end.x, y)
+		ci.draw_line(g, d, Color(col, 0.3), 6.0)
+		ci.draw_line(g, d, Color(col.lightened(0.5), 0.95), 2.0)
+		# étincelles qui s'échappent de la crête et montent en dérivant
+		for k in 6:
+			var phase: float = t * 0.8 + k / 6.0 + r.position.x * 0.01
+			var f: float = fmod(phase, 1.0)
+			var tirage: float = floorf(phase) * 0.61 + k * 0.37 + r.position.y * 0.013
+			var sx: float = r.position.x + 4 + (r.size.x - 8) * fmod(tirage, 1.0) + sin(t * 3.0 + k) * 3.0
+			var sy: float = y - f * 26.0
+			if sy > r.position.y + 2:
+				ci.draw_circle(Vector2(sx, sy), 2.2 * (1.0 - f) + 0.6, Color(col.lightened(0.6), 0.9 * (1.0 - f)))
+		# poussière lumineuse qui flotte dans la partie chargée
+		for k in 4:
+			var phase: float = t * 0.35 + k / 4.0 + r.position.y * 0.007
+			var f: float = fmod(phase, 1.0)
+			var tirage: float = floorf(phase) * 0.43 + k * 0.29 + r.position.x * 0.017
+			var mx: float = r.position.x + 6 + (r.size.x - 12) * fmod(tirage, 1.0)
+			var my: float = r.end.y - 4 - f * (r.end.y - 4 - y)
+			if my > y + 3:
+				ci.draw_circle(Vector2(mx, my), 1.4, Color(col.lightened(0.4), 0.5 * sin(f * PI)))
 
 
 ## Voile violet (peste) ou halo doré (ferveur) sur une carte en combat.
