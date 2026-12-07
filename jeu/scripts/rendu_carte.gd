@@ -99,12 +99,9 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 	ci.draw_rect(Rect2(r0.position + Vector2(c, m), Vector2(larg - 2.0 * c, 20)), Color(0, 0, 0, 0.65))
 	# à droite du bandeau, la place est prise par la pastille des chiffres
 	var place := rayon_pastille(r0) * 1.45
-	var etoiles := "★".repeat(niveau)
-	var l_et := police.get_string_size(etoiles, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	# plus d'étoiles : le métal des coins (bronze, argent, or) montre déjà le niveau
 	ci.draw_string(police, r0.position + Vector2(c + 3, 15 + m), def.get("nom", ""), HORIZONTAL_ALIGNMENT_LEFT,
-			larg - place - l_et - 8 - c, 13, Color.WHITE)
-	ci.draw_string(police, r0.position + Vector2(larg - place - l_et - 2, 15 + m), etoiles, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
-			Color(0.95, 0.8, 0.3))
+			larg - place - 8 - c, 13, Color.WHITE)
 	var y_mot := 34.0 + m
 	# sur le plateau (details = false) ou les toutes petites cartes, pas de mots-clés : l'illustration d'abord
 	var assez_grande := details and r0.size.y >= 110.0
