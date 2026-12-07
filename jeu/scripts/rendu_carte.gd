@@ -64,14 +64,11 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 		var k := (p - 0.8) / 0.2
 		bord = bord.lerp(col_charge.lightened(0.3), k * (0.6 + 0.4 * sin(t * 18.0)))
 		ep += 2.0 * k
-	# cadre illustré de la faction (bois, os, ferrures), entièrement à l'intérieur des cases ;
+	# cadre de bois et coins de métal (selon le niveau), entièrement à l'intérieur des cases ;
 	# le trait de couleur ne sert plus qu'à la sélection et à l'embrasement juste avant d'agir
-	var prefixe := cadre_faction(def, niveau)
-	var m := 0.0
-	if prefixe != "":
-		m = epaisseur_cadre(cellules[0])
-		_cadre_illustre(ci, cellules, prefixe, m)
-	var avec_trait := prefixe == "" or selectionnee or (progression >= 0.0 and rech > 0.0 and p > 0.8)
+	var m := epaisseur_cadre(cellules[0])
+	_cadre_sobre(ci, cellules, def, niveau, m)
+	var avec_trait := selectionnee or (progression >= 0.0 and rech > 0.0 and p > 0.8)
 	# cadre : on ne trace que les bords extérieurs de la forme
 	for r in cellules:
 		if not avec_trait:
@@ -97,13 +94,15 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 	for r in cellules:
 		if absf(r.position.y - r0.position.y) < 2:
 			larg = maxf(larg, r.end.x - r0.position.x)
-	ci.draw_rect(Rect2(r0.position + Vector2(m, m), Vector2(larg - 2.0 * m, 20)), Color(0, 0, 0, 0.65))
+	# le bandeau passe entre les deux coins de métal du haut
+	var c := m * COIN
+	ci.draw_rect(Rect2(r0.position + Vector2(c, m), Vector2(larg - 2.0 * c, 20)), Color(0, 0, 0, 0.65))
 	# à droite du bandeau, la place est prise par la pastille des chiffres
 	var place := rayon_pastille(r0) * 1.45
 	var etoiles := "★".repeat(niveau)
 	var l_et := police.get_string_size(etoiles, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-	ci.draw_string(police, r0.position + Vector2(5 + m, 15 + m), def.get("nom", ""), HORIZONTAL_ALIGNMENT_LEFT,
-			larg - place - l_et - 10 - m, 13, Color.WHITE)
+	ci.draw_string(police, r0.position + Vector2(c + 3, 15 + m), def.get("nom", ""), HORIZONTAL_ALIGNMENT_LEFT,
+			larg - place - l_et - 8 - c, 13, Color.WHITE)
 	ci.draw_string(police, r0.position + Vector2(larg - place - l_et - 2, 15 + m), etoiles, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 			Color(0.95, 0.8, 0.3))
 	var y_mot := 34.0 + m
@@ -135,57 +134,28 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 		chiffres(ci, cellules, def, niveau, valeurs, etat)
 
 
-# --- Cadres illustrés par faction -------------------------------------------------------------
-# Chaque cadre est découpé en 4 coins et 4 bouts de poutre (res://images/cadres/<prefixe>_*.png) :
-# les poutres sont répétées le long des bords, les coins posés aux angles saillants de la forme.
-const EPAISSEUR_SOURCE := 50.0   # épaisseur d'une poutre dans les images sources (pixels)
+# --- Cadre des cartes : bois sombre biseauté, coins de métal selon le niveau ---------------------
+# Dessiné par le jeu plutôt qu'illustré : à la taille d'une carte sur téléphone, seules des formes
+# franches restent lisibles. Tout reste à l'intérieur des cases : les cartes voisines ne se chevauchent pas.
 const ECART_CASES := 4.0
-const ECHELLE_COINS := 1.35      # coins un peu plus gros que les poutres : os, crâne et ferrures lisibles
-static var _cadres := {}
-
-
-## Préfixe du cadre d'une carte, "" si sa faction n'a pas encore de cadre illustré.
-## Le métal suit le niveau (bronze, argent, or) ; seul le bronze existe pour l'instant.
-static func cadre_faction(def: Dictionary, _niveau: int) -> String:
-	match String(def.get("faction", "")):
-		"HR":
-			return "rats_bronze"
-	return ""
+const COIN := 2.1   # côté des coins de métal, en épaisseurs de cadre
+const BOIS := {"HR": Color(0.27, 0.17, 0.11), "G": Color(0.17, 0.2, 0.27)}
+const METAUX := [Color(0.74, 0.47, 0.24), Color(0.8, 0.82, 0.86), Color(0.98, 0.78, 0.28)]   # bronze, argent, or
 
 
 static func epaisseur_cadre(r: Rect2) -> float:
-	return clampf(minf(r.size.x, r.size.y) * 0.085, 5.0, 13.0)
+	return clampf(minf(r.size.x, r.size.y) * 0.06, 4.0, 9.0)
 
 
-static func _morceau(prefixe: String, nom: String) -> Texture2D:
-	var cle := prefixe + "_" + nom
-	if not _cadres.has(cle):
-		var chemin := "res://images/cadres/%s.png" % cle
-		_cadres[cle] = load(chemin) if ResourceLoader.exists(chemin) else null
-	return _cadres[cle]
+## Couleur du métal des coins : bronze au niveau 1, argent au 2, or au 3 et plus.
+static func metal(niveau: int) -> Color:
+	return METAUX[clampi(niveau, 1, 3) - 1]
 
 
-## Répète une poutre le long d'un rectangle (horizontal ou vertical), à l'échelle s.
-static func _poutre(ci: CanvasItem, tex: Texture2D, zone: Rect2, horiz: bool, s: float) -> void:
-	if tex == null:
-		return
-	var tw := tex.get_width() * s if horiz else tex.get_height() * s
-	var longueur := zone.size.x if horiz else zone.size.y
-	var fait := 0.0
-	while fait < longueur - 0.5:
-		var n := minf(tw, longueur - fait)
-		var part := n / tw
-		if horiz:
-			ci.draw_texture_rect_region(tex, Rect2(zone.position + Vector2(fait, 0), Vector2(n, zone.size.y)),
-				Rect2(0, 0, tex.get_width() * part, tex.get_height()))
-		else:
-			ci.draw_texture_rect_region(tex, Rect2(zone.position + Vector2(0, fait), Vector2(zone.size.x, n)),
-				Rect2(0, 0, tex.get_width(), tex.get_height() * part))
-		fait += n
-
-
-static func _cadre_illustre(ci: CanvasItem, cellules: Array, prefixe: String, ep: float) -> void:
-	var s := ep / EPAISSEUR_SOURCE
+static func _cadre_sobre(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: int, ep: float) -> void:
+	var bois: Color = BOIS.get(String(def.get("faction", "")), Color(0.24, 0.2, 0.16))
+	var clair := bois.lightened(0.28)
+	var sombre := bois.darkened(0.55)
 	var pas := ECART_CASES
 	var voisins := []
 	for r in cellules:
@@ -198,40 +168,46 @@ static func _cadre_illustre(ci: CanvasItem, cellules: Array, prefixe: String, ep
 				if r2.get_center().distance_to(attendu) < 6.0:
 					v[k] = true
 		voisins.append(v)
-	# poutres : le long des bords extérieurs, prolongées sur l'écart quand la carte continue
+	# bordures : aplat, arête claire côté extérieur, arête sombre côté illustration
 	for i in cellules.size():
 		var r: Rect2 = cellules[i]
 		var v: Dictionary = voisins[i]
 		var lx := r.size.x + (pas if v["d"] else 0.0)
 		var ly := r.size.y + (pas if v["b"] else 0.0)
 		if not v["h"]:
-			_poutre(ci, _morceau(prefixe, "poutre_h"), Rect2(r.position, Vector2(lx, ep)), true, s)
+			ci.draw_rect(Rect2(r.position, Vector2(lx, ep)), bois)
+			ci.draw_rect(Rect2(r.position, Vector2(lx, 1.5)), clair)
+			ci.draw_rect(Rect2(r.position + Vector2(0, ep - 1.5), Vector2(lx, 1.5)), sombre)
 		if not v["b"]:
-			_poutre(ci, _morceau(prefixe, "poutre_b"), Rect2(Vector2(r.position.x, r.end.y - ep), Vector2(lx, ep)), true, s)
+			ci.draw_rect(Rect2(Vector2(r.position.x, r.end.y - ep), Vector2(lx, ep)), bois)
+			ci.draw_rect(Rect2(Vector2(r.position.x, r.end.y - ep), Vector2(lx, 1.5)), sombre)
+			ci.draw_rect(Rect2(Vector2(r.position.x, r.end.y - 1.5), Vector2(lx, 1.5)), sombre.darkened(0.3))
 		if not v["g"]:
-			_poutre(ci, _morceau(prefixe, "poutre_g"), Rect2(r.position, Vector2(ep, ly)), false, s)
+			ci.draw_rect(Rect2(r.position, Vector2(ep, ly)), bois)
+			ci.draw_rect(Rect2(r.position, Vector2(1.5, ly)), clair)
+			ci.draw_rect(Rect2(r.position + Vector2(ep - 1.5, 0), Vector2(1.5, ly)), sombre)
 		if not v["d"]:
-			_poutre(ci, _morceau(prefixe, "poutre_d"), Rect2(Vector2(r.end.x - ep, r.position.y), Vector2(ep, ly)), false, s)
-	# coins : aux angles saillants seulement
+			ci.draw_rect(Rect2(Vector2(r.end.x - ep, r.position.y), Vector2(ep, ly)), bois)
+			ci.draw_rect(Rect2(Vector2(r.end.x - ep, r.position.y), Vector2(1.5, ly)), sombre)
+			ci.draw_rect(Rect2(Vector2(r.end.x - 1.5, r.position.y), Vector2(1.5, ly)), sombre.darkened(0.3))
+	# coins de métal aux angles saillants, avec un rivet
+	var m := metal(niveau)
+	var c := ep * COIN
 	for i in cellules.size():
 		var r: Rect2 = cellules[i]
 		var v: Dictionary = voisins[i]
-		var coins := {"hg": [not v["h"] and not v["g"], r.position, Vector2(0, 0)],
-			"hd": [not v["h"] and not v["d"], Vector2(r.end.x, r.position.y), Vector2(1, 0)],
-			"bg": [not v["b"] and not v["g"], Vector2(r.position.x, r.end.y), Vector2(0, 1)],
-			"bd": [not v["b"] and not v["d"], r.end, Vector2(1, 1)]}
+		var coins := [[not v["h"] and not v["g"], r.position], [not v["h"] and not v["d"], Vector2(r.end.x - c, r.position.y)],
+			[not v["b"] and not v["g"], Vector2(r.position.x, r.end.y - c)], [not v["b"] and not v["d"], r.end - Vector2(c, c)]]
 		for k in coins:
-			if not coins[k][0]:
+			if not k[0]:
 				continue
-			var tex := _morceau(prefixe, "coin_" + k)
-			if tex == null:
-				continue
-			var taille := tex.get_size() * s * ECHELLE_COINS
-			# un coin ne dépasse jamais la moitié de la case
-			taille = taille.min(r.size * 0.45)
-			var ancre: Vector2 = coins[k][1]
-			var cote: Vector2 = coins[k][2]
-			ci.draw_texture_rect(tex, Rect2(ancre - taille * cote, taille), false)
+			var q := Rect2(k[1], Vector2(c, c))
+			ci.draw_rect(q, m.darkened(0.25))
+			ci.draw_rect(q.grow(-1.2), m)
+			ci.draw_rect(Rect2(q.position + Vector2(1.2, 1.2), Vector2(c - 2.4, 1.2)), m.lightened(0.45))
+			ci.draw_rect(q, Color(0.05, 0.03, 0.02), false, 1.0)
+			ci.draw_circle(q.get_center(), c * 0.17, m.darkened(0.45))
+			ci.draw_circle(q.get_center() - Vector2(0.6, 0.6), c * 0.09, m.lightened(0.5))
 
 
 ## Chiffres de l'action (dégâts, bouclier, soin…) : des pastilles rondes en haut à droite de la carte,

@@ -119,8 +119,8 @@ func _draw() -> void:
 		for r in cellules:
 			bas = bas.merge(r)
 		var f := clampf(float(etat["pv"]) / maxf(1.0, float(etat["pv_max"])), 0.0, 1.0)
-		# au-dessus de la poutre du bas quand la carte a un cadre illustré
-		var m := RenduCarte.epaisseur_cadre(cellules[0]) if RenduCarte.cadre_faction(def, niveau) != "" else 0.0
+		# au-dessus de la bordure du bas du cadre
+		var m := RenduCarte.epaisseur_cadre(cellules[0])
 		var barre := Rect2(Vector2(bas.position.x + 4 + m, bas.end.y - 10 - m), Vector2(bas.size.x - 8 - 2.0 * m, 7))
 		draw_rect(barre, Color(0, 0, 0, 0.7))
 		draw_rect(Rect2(barre.position, Vector2(barre.size.x * f, barre.size.y)),
