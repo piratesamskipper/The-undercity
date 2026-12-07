@@ -37,6 +37,8 @@ var niveaux_a_choisir := 0
 var phase_apres := ""           # phase à reprendre après le choix de niveau
 var choix_niveau: Array = []               # dernière fusion (affichée par l'écran puis effacée)
 var rng := RandomNumberGenerator.new()
+## Moteur de combat : « temps » (recharges en secondes) ou « initiative » (prototype en simulation).
+static var moteur := "temps"
 
 
 func _init(definitions: Dictionary, camp := "HR") -> void:
@@ -369,6 +371,9 @@ func nouveau_duel(pve: bool) -> DuelCartes:
 	for t in pool.slice(0, talents_adverses_nombre(pve)):
 		talents_adverses.append(t["effet"])
 	var p: Array = groupe["plateau"] if pve and not groupe.is_empty() else generer_adversaire(pve)
+	if moteur == "initiative":
+		return DuelInitiative.new(defs, plateau, p, [pv_combat(), pv_niveau(niveau_adverse())],
+			[effets_talents(), talents_adverses])
 	return DuelCartes.new(defs, plateau, p, [pv_combat(), pv_niveau(niveau_adverse())],
 		[effets_talents(), talents_adverses])
 
