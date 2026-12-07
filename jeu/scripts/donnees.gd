@@ -48,7 +48,43 @@ var partie := {}           # {or, temps, batiments: {id: niveau}, armee: [{nom, 
 
 
 func _ready() -> void:
+	_charger_polices()
 	charger()
+
+
+# --- Polices : titres en Pirata One, texte en Fira Sans Condensed, chiffres en Luckiest Guy ---------
+var _titre: Font
+var _chiffres: Font
+var _texte: Font
+
+
+func _charger_polices() -> void:
+	var ancienne := ThemeDB.fallback_font   # garde les symboles (★ ☠ ⚔) absents des nouvelles polices
+	_texte = _police("res://polices/FiraSansCondensed-600.woff2", ancienne)
+	_titre = _police("res://polices/PirataOne.woff2", ancienne)
+	_chiffres = _police("res://polices/LuckiestGuy.woff2", ancienne)
+	ThemeDB.fallback_font = _texte
+
+
+func _police(chemin: String, secours: Font) -> Font:
+	var f := load(chemin) as FontFile
+	if f == null:
+		return secours
+	f.fallbacks = [secours]
+	return f
+
+
+func police_titre() -> Font:
+	return _titre if _titre else ThemeDB.fallback_font
+
+
+func police_chiffres() -> Font:
+	return _chiffres if _chiffres else ThemeDB.fallback_font
+
+
+## Applique la police des titres à un Label (ou un bouton).
+func en_titre(c: Control) -> void:
+	c.add_theme_font_override("font", police_titre())
 
 
 ## Les éditeurs ne sont disponibles que dans les versions de test (APK debug).
@@ -151,6 +187,8 @@ func exporter(donnees) -> String:
 func theme_tactile() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 20
+	if _texte:
+		t.default_font = _texte
 	for type in ["Button", "OptionButton", "CheckBox", "CheckButton"]:
 		t.set_constant("h_separation", type, 8)
 	return t

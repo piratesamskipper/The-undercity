@@ -128,7 +128,7 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 ## Chiffres de l'action (dégâts, bouclier, soin…) : des pastilles rondes en haut à droite de la carte,
 ## qui débordent un peu du cadre. Le plateau les dessine au-dessus des cartes voisines.
 static func chiffres(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: int, valeurs := {}, etat := {}) -> void:
-	var police := ThemeDB.fallback_font
+	var police := Donnees.police_chiffres()
 	var r0: Rect2 = cellules[0]
 	var larg := 0.0
 	for r in cellules:

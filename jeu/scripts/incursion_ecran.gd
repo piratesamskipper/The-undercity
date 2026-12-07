@@ -98,6 +98,7 @@ func _ready() -> void:
 	add_child(haut)
 	chrono = Label.new()
 	chrono.add_theme_font_size_override("font_size", 30)
+	Donnees.en_titre(chrono)
 	chrono.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(chrono)
 	actions = HBoxContainer.new()
@@ -561,6 +562,7 @@ func _titre(t: String, taille := 26) -> void:
 	var l := Label.new()
 	l.text = t
 	l.add_theme_font_size_override("font_size", taille)
+	Donnees.en_titre(l)
 	l.add_theme_color_override("font_color", Color(0.95, 0.88, 0.7))
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	panneau.add_child(l)
@@ -709,6 +711,7 @@ func _remplir_banniere() -> void:
 	l.text = "Victoire !" if duel.vainqueur == 0 else ("Égalité" if duel.vainqueur == 2 else "Défaite")
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", 36)
+	Donnees.en_titre(l)
 	l.add_theme_color_override("font_color", Color(0.6, 0.95, 0.5) if duel.vainqueur == 0 else Color(1, 0.5, 0.4))
 	v.add_child(l)
 	var d := Label.new()
@@ -761,6 +764,7 @@ func _descendre() -> void:
 	titre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	titre.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	titre.add_theme_font_size_override("font_size", 56)
+	Donnees.en_titre(titre)
 	titre.add_theme_color_override("font_color", Color(0.95, 0.85, 0.6))
 	var zone: String = Incursion.ZONES[inc.etage / 3]
 	titre.text = ("Descente vers : %s\n" % zone if nouvelle_zone else "%s\n" % zone) + "Étage %d" % (inc.etage + 1)
@@ -1626,7 +1630,7 @@ class CoucheEffets extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		var police := ThemeDB.fallback_font
+		var police := Donnees.police_chiffres()
 		for g in grains:
 			var f: float = g["t"] / g["d"]
 			var c: Color = g["c"]
@@ -1661,9 +1665,11 @@ class CoucheEffets extends Control:
 			var p: Vector2 = it["p"] + Vector2(it["dx"] * f - l / 2.0 * (pop - 1.0), -60 * (1.0 - pow(1.0 - f, 2)))
 			if l > 120.0:   # annonce : bandeau sombre derrière le texte
 				draw_rect(Rect2(p + Vector2(-10, -taille - 6), Vector2(l * pop + 20, taille + 22)), Color(0, 0, 0, 0.6 * c.a))
-			draw_string_outline(police, p, it["texte"], HORIZONTAL_ALIGNMENT_CENTER, l * pop, taille, 7,
+			# annonces (VICTOIRE…) en police de titre, chiffres flottants en police de chiffres
+			var pol: Font = Donnees.police_titre() if l > 120.0 else police
+			draw_string_outline(pol, p, it["texte"], HORIZONTAL_ALIGNMENT_CENTER, l * pop, taille, 7,
 					Color(0.05, 0.02, 0.02, c.a))
-			draw_string(police, p, it["texte"], HORIZONTAL_ALIGNMENT_CENTER, l * pop, taille, c)
+			draw_string(pol, p, it["texte"], HORIZONTAL_ALIGNMENT_CENTER, l * pop, taille, c)
 
 
 # =============================================================================
@@ -1962,7 +1968,7 @@ class FileAction extends Control:
 				draw_rect(rect.grow(1), Color(1, 0.85, 0.35), false, 2.5)
 			var ty := rect.position.y + rect.size.y / 2.0 + 5.0
 			var fs := int(clampf(h * 0.5, 11, 15))
-			draw_string(police, Vector2(rect.position.x + 4, ty), str(roundi(r["ini"])), HORIZONTAL_ALIGNMENT_LEFT, 26, fs,
+			draw_string(Donnees.police_chiffres(), Vector2(rect.position.x + 4, ty), str(roundi(r["ini"])), HORIZONTAL_ALIGNMENT_LEFT, 26, fs,
 				Color(1, 0.88, 0.5))
 			var txt: String = "libre" if libre else ("?" if not moi else ecran.defs[d.camps[0]["cartes"][r["carte"]]["id"]]["nom"])
 			draw_string(police, Vector2(rect.position.x + 30, ty), txt, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 34, fs,

@@ -22,7 +22,8 @@ func _ready() -> void:
 	var titre := Label.new()
 	titre.text = "The Undercity"
 	titre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	titre.add_theme_font_size_override("font_size", 44)
+	titre.add_theme_font_size_override("font_size", 52)
+	Donnees.en_titre(titre)
 	titre.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7))
 	boite.add_child(titre)
 	var sous := Label.new()
