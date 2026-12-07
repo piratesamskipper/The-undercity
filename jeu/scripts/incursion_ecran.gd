@@ -21,7 +21,7 @@ var inc: Incursion
 var duel: DuelCartes = null
 var duel_pve := false
 var vitesse := 1.0
-var selection := {}             # {} ou {"grille": "plateau"|"reserve", "i": index}
+var selection := {}             # carte dont le détail est ouvert : {"grille", "i", "role"} (surlignée)
 var message := ""
 var reserve_ouverte := false
 var lus := 0
@@ -50,7 +50,7 @@ var couche_prise: CouchePrise
 var vise_choix := -1
 var vise_neuf := false
 var bouton_combat: Button
-var bulle: PanelContainer          # détail d'une carte touchée pendant le combat
+var bulle: PanelContainer          # détail d'une carte touchée (à tout moment)
 var bulle_temps := 0.0
 
 
@@ -194,8 +194,10 @@ func _process(delta: float) -> void:
 			_prendre()
 	if bulle.visible:
 		bulle_temps -= delta
-		if bulle_temps <= 0.0 or duel == null:
+		if bulle_temps <= 0.0:
 			bulle.visible = false
+			if not selection.is_empty():
+				selection = {}
 	if bouton_combat.visible:   # le bouton respire doucement pour attirer l'œil
 		var b := 1.0 + 0.025 * sin(Time.get_ticks_msec() / 260.0)
 		bouton_combat.scale = Vector2(b, b)
@@ -458,23 +460,10 @@ func _remplir_panneau() -> void:
 			var pve: bool = inc.phase == "preparation_pve"
 			_titre("Préparation — " + ("combat contre : %s (%s)" % [inc.groupe.get("nom", "monstres"),
 				Incursion.DIFFICULTES[int(inc.groupe.get("difficulte", 1))]["nom"]] if pve else "combat contre un autre joueur"))
-			_texte("Reste appuyé sur une carte pour la prendre, puis lâche-la où tu veux. Sur une carte de même taille, elles s'échangent ; sur une carte identique de même niveau, elles fusionnent. Ouvre la réserve (en haut à droite) pour y ranger des cartes ou en sortir.")
+			_texte("Touche une carte pour voir son détail. Reste appuyé dessus pour la prendre, puis lâche-la où tu veux. Sur une carte de même taille, elles s'échangent ; sur une carte identique de même niveau, elles fusionnent. Ouvre la réserve (en haut à droite) pour y ranger des cartes ou en sortir.")
 			if inc.dernier != "":
 				_texte(inc.dernier, Color(0.95, 0.8, 0.3))
 			_texte_talents()
-			if not selection.is_empty():
-				var liste: Array = inc.plateau if selection["grille"] == "plateau" else inc.reserve
-				var c: Dictionary = liste[selection["i"]]
-				var d: Dictionary = defs[c["id"]]
-				var h := HBoxContainer.new()
-				h.add_theme_constant_override("separation", 16)
-				h.add_child(GrandeCarte.new(d, int(c["niveau"]), Cartes.valeurs(d, c)))
-				var tb := Cartes.texte_bonus(c)
-				var croiss := ("\nBonus acquis : " + tb) if tb != "" else ""
-				var l := _texte("%s\n%s — niveau %d\n%s\n\n%s%s" % [d["nom"], Cartes.texte_types(d), c["niveau"],
-					Cartes.texte_familles(d), Cartes.resume(d, c["niveau"]), croiss], Color.WHITE, h)
-				l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				panneau.add_child(h)
 		"niveau":
 			_titre("Niveau %d !" % inc.niveau)
 			var z := inc.zone_plateau()
@@ -588,29 +577,11 @@ func _lancer(pve: bool) -> void:
 	rafraichir()
 
 
-## Toucher une case d'une grille : « joueur » (le plateau) ou « reserve ».
+## Toucher une case d'une grille (« joueur » ou « reserve ») hors combat : ouvre le détail de la carte.
 func toucher(role: String, c: Vector2i) -> void:
 	if role == "adverse" or duel != null:
 		return
-	if not (inc.phase in ["evenement", "monstres"] or inc.phase.begins_with("preparation")):
-		return
-	Sons.jouer("carte", -3.0)
-	var grille := "plateau" if role == "joueur" else "reserve"
-	var liste: Array = inc.plateau if grille == "plateau" else inc.reserve
-	var occ := Cartes.occupation(liste, defs)
-	if not selection.is_empty():
-		if selection["grille"] == grille and occ.get(c, -1) == selection["i"]:
-			selection = {}
-		elif inc.deplacer_carte(selection["grille"], selection["i"], grille, c):
-			selection = {}
-			message = ""
-		elif occ.has(c):
-			selection = {"grille": grille, "i": occ[c]}
-		else:
-			message = "La carte ne rentre pas là."
-	elif occ.has(c):
-		selection = {"grille": grille, "i": occ[c]}
-	rafraichir()
+	montrer_detail(role, c)
 
 
 ## Passage à l'étage suivant. Version provisoire de l'écran de transition : fondu au noir et nom
@@ -642,39 +613,67 @@ func _descendre() -> void:
 	tw.tween_callback(voile.queue_free)
 
 
-## Combat : détail de la carte touchée (grande carte, familles, règles), par-dessus l'autre plateau.
+## Détail de la carte touchée (grande carte, familles, règles, bonus acquis), à tout moment.
+## En combat, il s'affiche par-dessus l'autre plateau ; sinon dans la partie droite de l'écran
+## (ou sur le plateau, pour une carte de la réserve). Toucher une case vide le referme.
 func montrer_detail(role: String, c: Vector2i) -> void:
 	var camp := 1 if role == "adverse" else 0
-	var cartes: Array = duel.camps[camp]["plateau"]
+	var cartes: Array
+	if duel != null:
+		cartes = duel.camps[camp]["plateau"]
+	elif role == "reserve":
+		cartes = inc.reserve
+	elif role == "joueur":
+		cartes = inc.plateau
+	else:
+		return
 	var i: int = Cartes.occupation(cartes, defs).get(c, -1)
-	if i < 0:
-		bulle.visible = false
+	if i < 0 or (bulle.visible and selection.get("role", "") == role and selection.get("i", -1) == i):
+		bulle.visible = false   # case vide, ou la même carte touchée une deuxième fois : on referme
+		selection = {}
+		rafraichir()
 		return
 	var carte: Dictionary = cartes[i]
 	var d: Dictionary = defs[carte["id"]]
+	var valeurs: Dictionary = duel.camps[camp]["cartes"][i]["effets"] if duel != null else Cartes.valeurs(d, carte)
 	for n in bulle.get_children():
 		n.queue_free()
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 14)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var g := GrandeCarte.new(d, int(carte["niveau"]), duel.camps[camp]["cartes"][i]["effets"])
+	var g := GrandeCarte.new(d, int(carte["niveau"]), valeurs)
 	g.custom_minimum_size = Vector2(170, 210)
 	h.add_child(g)
 	var l := Label.new()
-	l.text = "%s — niveau %d\n%s\n%s\n\n%s" % [d["nom"], carte["niveau"], Cartes.texte_types(d), Cartes.texte_familles(d),
-		Cartes.resume(d, int(carte["niveau"]))]
+	var tb := Cartes.texte_bonus(carte)
+	l.text = "%s — niveau %d\n%s\n%s\n\n%s%s" % [d["nom"], carte["niveau"], Cartes.texte_types(d), Cartes.texte_familles(d),
+		Cartes.resume(d, int(carte["niveau"])), ("\n\nBonus acquis : " + tb) if tb != "" else ""]
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(260, 0)
 	l.add_theme_font_size_override("font_size", 15)
 	h.add_child(l)
 	bulle.add_child(h)
+	move_child(bulle, -1)
 	bulle.reset_size()
-	var autre := vue_adverse if camp == 0 else vue_joueur
+	var cadre: Rect2
+	if duel != null:
+		var autre := vue_adverse if camp == 0 else vue_joueur
+		cadre = Rect2(autre.position, autre.size)
+	elif role == "reserve":
+		cadre = Rect2(vue_joueur.position, vue_joueur.size)
+	else:
+		cadre = zone_droite
 	(func():
 		bulle.reset_size()
-		bulle.position = autre.position + (autre.size - bulle.size) / 2.0).call_deferred()
+		var pos := cadre.position + (cadre.size - bulle.size) / 2.0
+		if duel == null and role == "joueur":
+			pos.y = cadre.position.y + 10.0   # en haut de la partie droite, au-dessus du bouton de combat
+		bulle.position = pos).call_deferred()
 	bulle.visible = true
-	bulle_temps = 3.5
+	bulle_temps = 3.5 if duel != null else 6.0
+	if duel == null:
+		selection = {"grille": "reserve" if role == "reserve" else "plateau", "i": i, "role": role}
+		rafraichir()
 	Sons.jouer("clic", -8.0, 0.03)
 
 
@@ -727,6 +726,7 @@ func _prendre() -> void:
 	var n := v.noeud(i)
 	var centre: Vector2 = v.global_position + n.repos
 	selection = {}
+	bulle.visible = false
 	prise = {"grille": grille, "i": i, "saisie": centre - (appui["p0"] as Vector2), "role": role}
 	appui = {}
 	flottante = NoeudCarte.new()
@@ -1203,7 +1203,7 @@ class VuePlateau extends Control:
 			n.selectionnee = role != "adverse" and ecran.selection.get("grille", "") == grille and ecran.selection.get("i", -1) == i
 			var tenue: bool = ecran.duel == null and ecran.prise.get("grille", "") == grille and ecran.prise.get("i", -1) == i
 			n.self_modulate.a = (0.0 if ecran.prise.has("retour") else 0.25) if tenue else 1.0
-			n.z_index = 1 if n.selectionnee else 0
+			n.z_index = 0   # les chiffres (calque du plateau) restent au-dessus, même de la carte surlignée
 			n.placer(o)
 			var cle := "%s/%d/%s" % [c["id"], int(c["niveau"]), str(c["ancre"])]
 			if cles[i] != cle:
