@@ -64,8 +64,18 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 		var k := (p - 0.8) / 0.2
 		bord = bord.lerp(col_charge.lightened(0.3), k * (0.6 + 0.4 * sin(t * 18.0)))
 		ep += 2.0 * k
+	# cadre illustré de la faction (bois, os, ferrures), entièrement à l'intérieur des cases ;
+	# le trait de couleur ne sert plus qu'à la sélection et à l'embrasement juste avant d'agir
+	var prefixe := cadre_faction(def, niveau)
+	var m := 0.0
+	if prefixe != "":
+		m = epaisseur_cadre(cellules[0])
+		_cadre_illustre(ci, cellules, prefixe, m)
+	var avec_trait := prefixe == "" or selectionnee or (progression >= 0.0 and rech > 0.0 and p > 0.8)
 	# cadre : on ne trace que les bords extérieurs de la forme
 	for r in cellules:
+		if not avec_trait:
+			break
 		var dirs := {"h": Vector2(0, -1), "b": Vector2(0, 1), "g": Vector2(-1, 0), "d": Vector2(1, 0)}
 		for k in dirs:
 			var d: Vector2 = dirs[k]
@@ -87,30 +97,30 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 	for r in cellules:
 		if absf(r.position.y - r0.position.y) < 2:
 			larg = maxf(larg, r.end.x - r0.position.x)
-	ci.draw_rect(Rect2(r0.position, Vector2(larg, 20)), Color(0, 0, 0, 0.65))
+	ci.draw_rect(Rect2(r0.position + Vector2(m, m), Vector2(larg - 2.0 * m, 20)), Color(0, 0, 0, 0.65))
 	# à droite du bandeau, la place est prise par la pastille des chiffres
 	var place := rayon_pastille(r0) * 1.45
 	var etoiles := "★".repeat(niveau)
 	var l_et := police.get_string_size(etoiles, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-	ci.draw_string(police, r0.position + Vector2(5, 15), def.get("nom", ""), HORIZONTAL_ALIGNMENT_LEFT,
-			larg - place - l_et - 10, 13, Color.WHITE)
-	ci.draw_string(police, r0.position + Vector2(larg - place - l_et - 2, 15), etoiles, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+	ci.draw_string(police, r0.position + Vector2(5 + m, 15 + m), def.get("nom", ""), HORIZONTAL_ALIGNMENT_LEFT,
+			larg - place - l_et - 10 - m, 13, Color.WHITE)
+	ci.draw_string(police, r0.position + Vector2(larg - place - l_et - 2, 15 + m), etoiles, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 			Color(0.95, 0.8, 0.3))
-	var y_mot := 34.0
+	var y_mot := 34.0 + m
 	# sur le plateau (details = false) ou les toutes petites cartes, pas de mots-clés : l'illustration d'abord
 	var assez_grande := details and r0.size.y >= 110.0
 	if assez_grande and not Cartes.familles(def).is_empty():
-		ci.draw_string(police, r0.position + Vector2(5, y_mot), Cartes.texte_familles(def), HORIZONTAL_ALIGNMENT_LEFT,
-				larg - 10, 11, Color(0.8, 0.9, 1.0))
+		ci.draw_string(police, r0.position + Vector2(5 + m, y_mot), Cartes.texte_familles(def), HORIZONTAL_ALIGNMENT_LEFT,
+				larg - 10 - 2.0 * m, 11, Color(0.8, 0.9, 1.0))
 		y_mot += 14
 	if assez_grande:
 		for r in Cartes.regles(def).slice(0, 3):
-			ci.draw_string(police, r0.position + Vector2(5, y_mot), Cartes.mot_regle(r, def, niveau), HORIZONTAL_ALIGNMENT_LEFT,
-					larg - 10, 11, Color(0.95, 0.8, 0.3))
+			ci.draw_string(police, r0.position + Vector2(5 + m, y_mot), Cartes.mot_regle(r, def, niveau), HORIZONTAL_ALIGNMENT_LEFT,
+					larg - 10 - 2.0 * m, 11, Color(0.95, 0.8, 0.3))
 			y_mot += 13
 	# recharge
 	if progression >= 0.0:
-		var barre := Rect2(r0.position + Vector2(4, r0.size.y - 9), Vector2(larg - 8, 6))
+		var barre := Rect2(r0.position + Vector2(4 + m, r0.size.y - 9 - m), Vector2(larg - 8 - 2.0 * m, 6))
 		if rech > 0.0:
 			# fin liseré de rappel en bas, pour lire l'avancement d'un coup d'œil
 			ci.draw_rect(Rect2(barre.position + Vector2(0, 3), Vector2(barre.size.x, 3)), Color(0, 0, 0, 0.6))
@@ -119,10 +129,109 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 			ci.draw_string(police, barre.position + Vector2(0, 4), "PASSIF", HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
 					Color(0.9, 0.8, 0.6))
 	elif rech > 0.0 and not etat.has("pv_max"):
-		ci.draw_string(police, r0.position + Vector2(larg - 40, r0.size.y - 4), "%.1fs" % rech, HORIZONTAL_ALIGNMENT_RIGHT,
+		ci.draw_string(police, r0.position + Vector2(larg - 40 - m, r0.size.y - 4 - m), "%.1fs" % rech, HORIZONTAL_ALIGNMENT_RIGHT,
 				36, 11, Color(0.85, 0.85, 0.8))
 	if avec_chiffres:
 		chiffres(ci, cellules, def, niveau, valeurs, etat)
+
+
+# --- Cadres illustrés par faction -------------------------------------------------------------
+# Chaque cadre est découpé en 4 coins et 4 bouts de poutre (res://images/cadres/<prefixe>_*.png) :
+# les poutres sont répétées le long des bords, les coins posés aux angles saillants de la forme.
+const EPAISSEUR_SOURCE := 50.0   # épaisseur d'une poutre dans les images sources (pixels)
+const ECART_CASES := 4.0
+const ECHELLE_COINS := 1.35      # coins un peu plus gros que les poutres : os, crâne et ferrures lisibles
+static var _cadres := {}
+
+
+## Préfixe du cadre d'une carte, "" si sa faction n'a pas encore de cadre illustré.
+## Le métal suit le niveau (bronze, argent, or) ; seul le bronze existe pour l'instant.
+static func cadre_faction(def: Dictionary, _niveau: int) -> String:
+	match String(def.get("faction", "")):
+		"HR":
+			return "rats_bronze"
+	return ""
+
+
+static func epaisseur_cadre(r: Rect2) -> float:
+	return clampf(minf(r.size.x, r.size.y) * 0.085, 5.0, 13.0)
+
+
+static func _morceau(prefixe: String, nom: String) -> Texture2D:
+	var cle := prefixe + "_" + nom
+	if not _cadres.has(cle):
+		var chemin := "res://images/cadres/%s.png" % cle
+		_cadres[cle] = load(chemin) if ResourceLoader.exists(chemin) else null
+	return _cadres[cle]
+
+
+## Répète une poutre le long d'un rectangle (horizontal ou vertical), à l'échelle s.
+static func _poutre(ci: CanvasItem, tex: Texture2D, zone: Rect2, horiz: bool, s: float) -> void:
+	if tex == null:
+		return
+	var tw := tex.get_width() * s if horiz else tex.get_height() * s
+	var longueur := zone.size.x if horiz else zone.size.y
+	var fait := 0.0
+	while fait < longueur - 0.5:
+		var n := minf(tw, longueur - fait)
+		var part := n / tw
+		if horiz:
+			ci.draw_texture_rect_region(tex, Rect2(zone.position + Vector2(fait, 0), Vector2(n, zone.size.y)),
+				Rect2(0, 0, tex.get_width() * part, tex.get_height()))
+		else:
+			ci.draw_texture_rect_region(tex, Rect2(zone.position + Vector2(0, fait), Vector2(zone.size.x, n)),
+				Rect2(0, 0, tex.get_width(), tex.get_height() * part))
+		fait += n
+
+
+static func _cadre_illustre(ci: CanvasItem, cellules: Array, prefixe: String, ep: float) -> void:
+	var s := ep / EPAISSEUR_SOURCE
+	var pas := ECART_CASES
+	var voisins := []
+	for r in cellules:
+		var v := {}
+		for k in ["h", "b", "g", "d"]:
+			var d: Vector2 = {"h": Vector2(0, -1), "b": Vector2(0, 1), "g": Vector2(-1, 0), "d": Vector2(1, 0)}[k]
+			var attendu: Vector2 = r.get_center() + d * (r.size + Vector2(pas, pas))
+			v[k] = false
+			for r2 in cellules:
+				if r2.get_center().distance_to(attendu) < 6.0:
+					v[k] = true
+		voisins.append(v)
+	# poutres : le long des bords extérieurs, prolongées sur l'écart quand la carte continue
+	for i in cellules.size():
+		var r: Rect2 = cellules[i]
+		var v: Dictionary = voisins[i]
+		var lx := r.size.x + (pas if v["d"] else 0.0)
+		var ly := r.size.y + (pas if v["b"] else 0.0)
+		if not v["h"]:
+			_poutre(ci, _morceau(prefixe, "poutre_h"), Rect2(r.position, Vector2(lx, ep)), true, s)
+		if not v["b"]:
+			_poutre(ci, _morceau(prefixe, "poutre_b"), Rect2(Vector2(r.position.x, r.end.y - ep), Vector2(lx, ep)), true, s)
+		if not v["g"]:
+			_poutre(ci, _morceau(prefixe, "poutre_g"), Rect2(r.position, Vector2(ep, ly)), false, s)
+		if not v["d"]:
+			_poutre(ci, _morceau(prefixe, "poutre_d"), Rect2(Vector2(r.end.x - ep, r.position.y), Vector2(ep, ly)), false, s)
+	# coins : aux angles saillants seulement
+	for i in cellules.size():
+		var r: Rect2 = cellules[i]
+		var v: Dictionary = voisins[i]
+		var coins := {"hg": [not v["h"] and not v["g"], r.position, Vector2(0, 0)],
+			"hd": [not v["h"] and not v["d"], Vector2(r.end.x, r.position.y), Vector2(1, 0)],
+			"bg": [not v["b"] and not v["g"], Vector2(r.position.x, r.end.y), Vector2(0, 1)],
+			"bd": [not v["b"] and not v["d"], r.end, Vector2(1, 1)]}
+		for k in coins:
+			if not coins[k][0]:
+				continue
+			var tex := _morceau(prefixe, "coin_" + k)
+			if tex == null:
+				continue
+			var taille := tex.get_size() * s * ECHELLE_COINS
+			# un coin ne dépasse jamais la moitié de la case
+			taille = taille.min(r.size * 0.45)
+			var ancre: Vector2 = coins[k][1]
+			var cote: Vector2 = coins[k][2]
+			ci.draw_texture_rect(tex, Rect2(ancre - taille * cote, taille), false)
 
 
 ## Chiffres de l'action (dégâts, bouclier, soin…) : des pastilles rondes en haut à droite de la carte,
