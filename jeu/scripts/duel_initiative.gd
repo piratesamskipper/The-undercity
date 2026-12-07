@@ -67,12 +67,41 @@ func _effet_carte(ct: Dictionary, effet: String, v: float) -> bool:
 
 
 func resoudre() -> void:
+	# une manche peut être en cours (combat joué pas à pas à l'écran) : on la termine d'abord
+	if en_cours and not fini:
+		while not fini:
+			var v := prochaine()
+			if v.x < 0:
+				break
+			executer(v)
+		if not fini:
+			terminer_manche()
 	while not fini:
 		jouer_manche()
 
 
 func jouer_manche() -> void:
+	preparer_manche()
+	debut_resolution()
+	# file : on reprend à chaque action la plus petite initiative, car gel ou avance la modifient
+	while not fini:
+		var suivante := prochaine()
+		if suivante.x < 0:
+			break
+		executer(suivante)
+	if not fini:
+		terminer_manche()
+
+
+# --- Pas à pas (pour l'écran) ---------------------------------------------------------------
+
+var en_cours := false   # une manche est préparée et pas encore terminée
+
+
+## Nouvelle manche : distribue les 24 valeurs et place les cartes des deux camps (selon leur stratégie).
+func preparer_manche() -> void:
 	manche += 1
+	en_cours = true
 	var tirage := range(1, VALEURS + 1)
 	_melanger(tirage)
 	valeurs_tirees = [tirage.slice(0, PAR_CAMP), tirage.slice(PAR_CAMP)]
@@ -84,18 +113,52 @@ func jouer_manche() -> void:
 			if camps[k]["cartes"][i]["recharge"] > 0.0:
 				actives.append(i)
 		placements[k] = _placer(k, actives, valeurs_tirees[k])
+
+
+## Le placement est arrêté : les valeurs inutilisées donnent leur bouclier.
+func debut_resolution() -> void:
+	for k in 2:
 		var restes: int = PAR_CAMP - placements[k].size()
 		camps[k]["bouclier"] += restes * BONUS_RESTE * camps[k]["pv_max"]
-	# file : on reprend à chaque action la plus petite initiative, car gel ou avance la modifient
-	while not fini:
-		var suivante := _suivante()
-		if suivante.x < 0:
-			break
-		var carte: Dictionary = camps[suivante.x]["cartes"][suivante.y]
-		carte["agi"] = true
-		carte["decal"] = 0.0
-		_declencher(suivante.x, suivante.y)
-		_verifier_fin_sans_temps()
+
+
+## Valeurs tirées par le camp k et non occupées.
+func valeurs_libres(k: int) -> Array:
+	var prises: Array = placements[k].values()
+	return valeurs_tirees[k].filter(func(v): return not v in prises)
+
+
+## Pose la carte i du camp k sur la valeur v (tirée par ce camp) : échange si une autre carte l'occupe.
+func poser(k: int, i: int, v: int) -> bool:
+	if not v in valeurs_tirees[k] or not placements[k].has(i):
+		return false
+	var ancienne: int = placements[k][i]
+	for j in placements[k]:
+		if j != i and placements[k][j] == v:
+			placements[k][j] = ancienne
+	placements[k][i] = v
+	return true
+
+
+## Prochaine action : Vector2i(camp, carte), ou (-1, -1) si la manche est finie.
+func prochaine() -> Vector2i:
+	return _suivante()
+
+
+func initiative(k: int, i: int) -> float:
+	return _initiative(k, i)
+
+
+func executer(v: Vector2i) -> void:
+	var carte: Dictionary = camps[v.x]["cartes"][v.y]
+	carte["agi"] = true
+	carte["decal"] = 0.0
+	_declencher(v.x, v.y)
+	_verifier_fin_sans_temps()
+
+
+func terminer_manche() -> void:
+	en_cours = false
 	if not fini:
 		_fin_de_manche()
 

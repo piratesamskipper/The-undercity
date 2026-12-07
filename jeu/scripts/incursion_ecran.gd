@@ -53,6 +53,17 @@ var bouton_combat: Button
 var bulle: PanelContainer          # détail d'une carte touchée (à tout moment)
 var bulle_temps := 0.0
 
+# --- Combat B (prototype) : file d'initiative entre les plateaux --------------------------------
+const ECART_B := 200.0           # écart entre les plateaux quand la file est affichée
+const PAUSE_ACTION := 0.85       # secondes entre deux actions (à x1)
+var file_action: FileAction
+var bouton_manche: Button
+var etat_b := ""                 # placement, resolution
+var file_sel := -1               # carte du joueur choisie dans la file pour changer sa valeur
+var attente_b := 0.0
+var montee := 0.0                # la file monte doucement d'une rangée après chaque action
+var en_scene := Vector2i(-1, -1) # carte qui agit en ce moment (affichée en haut de la file)
+
 
 func _ready() -> void:
 	theme = Donnees.theme_tactile()
@@ -132,6 +143,19 @@ func _ready() -> void:
 	bulle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bulle.visible = false
 	add_child(bulle)
+	file_action = FileAction.new()
+	file_action.ecran = self
+	file_action.visible = false
+	add_child(file_action)
+	bouton_manche = Button.new()
+	bouton_manche.add_theme_font_size_override("font_size", 20)
+	bouton_manche.add_theme_color_override("font_color", Color(1, 0.92, 0.75))
+	bouton_manche.add_theme_stylebox_override("normal", _style_bouton(Color(0.42, 0.07, 0.04), Color(1, 0.78, 0.35)))
+	bouton_manche.add_theme_stylebox_override("hover", _style_bouton(Color(0.52, 0.1, 0.05), Color(1, 0.85, 0.45)))
+	bouton_manche.add_theme_stylebox_override("pressed", _style_bouton(Color(0.3, 0.05, 0.03), Color(1, 0.78, 0.35)))
+	bouton_manche.pressed.connect(_lancer_manche)
+	bouton_manche.visible = false
+	add_child(bouton_manche)
 	couche_prise = CouchePrise.new()
 	couche_prise.ecran = self
 	couche_prise.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -156,12 +180,12 @@ func _disposer() -> void:
 	var t := get_viewport_rect().size
 	# taille d'une case : la plus grande qui laisse tenir les deux plateaux de 4x3
 	var c_t := floorf(minf((t.y - HAUT - RANGEE - 2 * CADRE - MARGE) / Cartes.RANGEES,
-		(t.x / 2.0 - ECART / 2.0 - 2 * CADRE - MARGE) / Cartes.COLONNES))
+		(t.x / 2.0 - _ecart() / 2.0 - 2 * CADRE - MARGE) / Cartes.COLONNES))
 	var b := c_t * Cartes.COLONNES
 	var h := c_t * Cartes.RANGEES
 	var haut_plateau := HAUT + RANGEE + CADRE
-	var x_gauche := t.x / 2.0 - ECART / 2.0 - CADRE - b
-	var x_droite := t.x / 2.0 + ECART / 2.0 + CADRE
+	var x_gauche := t.x / 2.0 - _ecart() / 2.0 - CADRE - b
+	var x_droite := t.x / 2.0 + _ecart() / 2.0 + CADRE
 	for v in [vue_joueur, vue_adverse, vue_reserve]:
 		v.custom_minimum_size = Vector2(b, h)
 		v.size = Vector2(b, h)
@@ -181,6 +205,21 @@ func _disposer() -> void:
 	bouton_combat.position = Vector2(zone_droite.get_center().x - bouton_combat.size.x / 2.0,
 		zone_droite.position.y + zone_droite.size.y * 0.72 - bouton_combat.size.y / 2.0)
 	banniere.position = (t - banniere.size) / 2.0
+	# file d'action : entre les deux cadres, sur toute leur hauteur, bouton de manche en dessous
+	var fx := x_gauche + b + CADRE + 6.0
+	file_action.position = Vector2(fx, haut_plateau - CADRE)
+	file_action.size = Vector2(x_droite - CADRE - 6.0 - fx, h + 2 * CADRE - 58.0)
+	bouton_manche.position = Vector2(fx - 20.0, haut_plateau + h + CADRE - 50.0)
+	bouton_manche.size = Vector2(file_action.size.x + 40.0, 50.0)
+
+
+## Écart entre les plateaux : plus large en mode B, pour la file d'action.
+func _ecart() -> float:
+	return ECART_B if Incursion.moteur == "melee" else ECART
+
+
+func _mode_b() -> bool:
+	return duel is DuelMelee
 
 
 func _process(delta: float) -> void:
@@ -206,6 +245,9 @@ func _process(delta: float) -> void:
 		couche_prise.queue_redraw()
 	if arret > 0.0:
 		arret -= delta
+		return
+	if _mode_b():
+		_tick_b(delta)
 		return
 	if duel != null and not duel.fini:
 		duel.avancer(delta * vitesse)
@@ -263,6 +305,22 @@ func _animer_evenements() -> void:
 				_effet_carte(k, i, "+" + Cartes._nombre(e.get("valeur", 0)), Color(1, 0.7, 0.25), 0.0)
 			"charge":
 				_effet_carte(k, i, "charge", Color(1, 0.9, 0.4), 0.0)
+			"coup_carte":
+				_attaque_carte(k, i, int(e["cible_camp"]), int(e["cible"]), "-%d" % v, Color(1, 0.35, 0.3), v)
+			"tic_carte":
+				_effet_carte(k, i, "-%d" % v, Color(0.75, 0.85, 0.3), 0.4)
+			"dot_carte":
+				var c_dot := Color(0.6, 0.85, 0.2) if e["effet"] == "poison" else Color(1, 0.55, 0.15)
+				_effet_carte(1 - k, int(e["cible"]), ("☠%d" if e["effet"] == "poison" else "+%d brûlure") % v, c_dot, 0.3)
+			"soin_carte":
+				_effet_carte(k, int(e["cible"]), "+%d" % v, Color(0.45, 0.95, 0.5), 0.0)
+			"mort":
+				var p_mort := _centre_carte(k, i)
+				effets.eclats(p_mort, Color(0.8, 0.2, 0.15), 24, 380.0, false)
+				effets.ajouter(p_mort - Vector2(60, 10), "K.O.", Color(1, 0.3, 0.25), 30)
+				_vue(k).secouer(0.3)
+				Sons.jouer("coup", 2.0)
+				arret = maxf(arret, 0.12)
 			"eboulement":
 				Sons.jouer("eboulement")
 				var vs: Array = e.get("valeurs", [v, v])
@@ -302,6 +360,97 @@ func _attaque(k: int, i: int, cible: int, couleur_tir: Color, texte: String, cou
 	effets.tirer(de, a, couleur_tir, duree, func():
 		Sons.jouer(son, -4.0 if son != "coup" else 0.0)
 		_impact_barre(cible, texte, couleur, taille, degats, a))
+
+
+## Combat B : une carte frappe une carte adverse (bond, projectile, impact sur la carte touchée).
+func _attaque_carte(k: int, i: int, kc: int, ic: int, texte: String, couleur: Color, degats: int) -> void:
+	var n := _vue(k).noeud(i) if i >= 0 else null
+	var de := _centre_carte(k, i) if i >= 0 else _centre_barre(k)
+	var a := _centre_carte(kc, ic)
+	if n != null:
+		n.bondir(Vector2(1 if k == 0 else -1, 0.0))
+	var duree := clampf(de.distance_to(a) / 1600.0, 0.12, 0.3) / maxf(1.0, vitesse * 0.6)
+	effets.tirer(de, a, Color(1, 0.35, 0.25), duree, func():
+		Sons.jouer("coup")
+		effets.ajouter(a - Vector2(60, 10), texte, couleur, 34)
+		effets.eclats(a, couleur, 12, 280.0, false)
+		var cible := _vue(kc).noeud(ic)
+		if cible != null:
+			cible.trembler(clampf(degats / 25.0, 0.4, 1.0))
+		_vue(kc).coup_recu()
+		arret = maxf(arret, clampf(0.03 + degats / 400.0, 0.04, 0.1)))
+
+
+## Combat B : une étape. En placement, on attend le bouton ; en résolution, une action toutes les
+## PAUSE_ACTION secondes, la file monte d'une rangée, puis on passe à la manche suivante.
+func _tick_b(delta: float) -> void:
+	var d := duel as DuelMelee
+	montee = maxf(0.0, montee - delta * 4.0 * maxf(1.0, vitesse * 0.7))
+	file_action.queue_redraw()
+	if d.fini or etat_b != "resolution":
+		return
+	attente_b -= delta * vitesse
+	if attente_b > 0.0:
+		return
+	var v := d.prochaine()
+	if v.x < 0:
+		d.terminer_manche()
+		_animer_evenements()
+		en_scene = Vector2i(-1, -1)
+		if d.fini:
+			etat_b = ""
+			_fin_du_duel()
+			return
+		d.preparer_manche()
+		etat_b = "placement"
+		file_sel = -1
+		effets.ajouter(file_action.position + Vector2(0, 80), "Manche %d" % d.manche, Color(1, 0.85, 0.4), 30, 1.4,
+			file_action.size.x)
+		rafraichir()
+		return
+	en_scene = v
+	d.executer(v)
+	montee = 1.0
+	attente_b = PAUSE_ACTION
+	_animer_evenements()
+	if d.fini:
+		etat_b = ""
+		_fin_du_duel()
+
+
+func _lancer_manche() -> void:
+	if not _mode_b() or etat_b != "placement":
+		return
+	Sons.jouer("clic", -6.0, 0.03)
+	(duel as DuelMelee).debut_resolution()
+	etat_b = "resolution"
+	attente_b = 0.5
+	file_sel = -1
+	selection = {}
+	bulle.visible = false
+	rafraichir()
+
+
+## Toucher une rangée de la file pendant le placement : choisir une de ses cartes, puis la valeur
+## (une autre carte à soi, ou une valeur libre) où la poser.
+func toucher_file(r: Dictionary) -> void:
+	if etat_b != "placement" or int(r["camp"]) != 0:
+		return
+	var d := duel as DuelMelee
+	var i: int = int(r["carte"])
+	if file_sel < 0:
+		if i >= 0:
+			file_sel = i
+	elif i == file_sel:
+		file_sel = -1
+	else:
+		d.poser(0, file_sel, int(r["valeur"]))
+		file_sel = -1
+	selection = {"grille": "plateau", "i": file_sel, "role": "joueur"} if file_sel >= 0 else {}
+	Sons.jouer("carte", -6.0)
+	file_action.queue_redraw()
+	for vue in [vue_joueur, vue_adverse]:
+		vue.queue_redraw()
 
 
 ## Impact sur la barre de vie d'un camp : chiffre, éclats ; si ce sont des dégâts, secousse et arrêt sur image.
@@ -382,12 +531,19 @@ func _bouton(parent: Control, t: String, action: Callable, largeur := 0.0, haute
 
 func _remplir_actions() -> void:
 	for n in actions.get_children():
+		actions.remove_child(n)   # tout de suite : sinon la taille de la barre compte encore les anciens boutons
 		n.queue_free()
 	if duel != null and not duel.fini:
 		for v in [1.0, 3.0]:
 			var b := _bouton(actions, "x%d" % int(v), func(): vitesse = v; rafraichir(), 70, 46)
 			b.add_theme_color_override("font_color", Color(0.95, 0.82, 0.45) if vitesse == v else Color.WHITE)
 		_bouton(actions, "Passer", _passer, 100, 46)
+	file_action.visible = _mode_b() and not duel.fini   # à la fin, la bannière de victoire prend la place
+	bouton_manche.visible = _mode_b() and etat_b == "placement" and not duel.fini
+	if bouton_manche.visible:
+		bouton_manche.text = "⚔  Manche %d" % (duel as DuelMelee).manche
+	if _mode_b():
+		chrono.text = "Manche %d" % (duel as DuelMelee).manche
 	var prepa: bool = duel == null and inc.phase.begins_with("preparation")
 	bouton_combat.visible = prepa and not reserve_ouverte
 	if prepa:
@@ -395,6 +551,7 @@ func _remplir_actions() -> void:
 
 
 func _passer() -> void:
+	etat_b = ""
 	duel.resoudre()
 	lus = duel.evenements.size()
 	_fin_du_duel()
@@ -574,6 +731,12 @@ func _lancer(pve: bool) -> void:
 	duel = inc.nouveau_duel(pve)
 	lus = 0
 	vitesse = 1.0
+	etat_b = ""
+	if _mode_b():
+		(duel as DuelMelee).preparer_manche()
+		etat_b = "placement"
+		file_sel = -1
+		en_scene = Vector2i(-1, -1)
 	rafraichir()
 
 
@@ -671,6 +834,9 @@ func montrer_detail(role: String, c: Vector2i) -> void:
 		bulle.position = pos).call_deferred()
 	bulle.visible = true
 	bulle_temps = 3.5 if duel != null else 6.0
+	if _mode_b() and etat_b == "placement" and role == "joueur" and (duel as DuelMelee).placements[0].has(i):
+		file_sel = i
+		file_action.queue_redraw()
 	if duel == null:
 		selection = {"grille": "reserve" if role == "reserve" else "plateau", "i": i, "role": role}
 		rafraichir()
@@ -1197,12 +1363,16 @@ class VuePlateau extends Control:
 			if ecran.duel != null and role != "reserve":
 				var etat: Dictionary = ecran.duel.camps[_camp()]["cartes"][i]
 				n.progression = etat["temps"] / etat["recharge"] if etat["recharge"] > 0.0 else 0.0
+				if etat.has("pv_max"):   # combat B : pas de recharge, des PV
+					n.progression = -1.0
 				n.flash = etat["flash"]
 				n.valeurs = etat["effets"]
 				n.etat = etat
 			n.selectionnee = role != "adverse" and ecran.selection.get("grille", "") == grille and ecran.selection.get("i", -1) == i
 			var tenue: bool = ecran.duel == null and ecran.prise.get("grille", "") == grille and ecran.prise.get("i", -1) == i
 			n.self_modulate.a = (0.0 if ecran.prise.has("retour") else 0.25) if tenue else 1.0
+			if n.etat.get("mort", false):
+				n.self_modulate.a = 0.22
 			n.z_index = 0   # les chiffres (calque du plateau) restent au-dessus, même de la carte surlignée
 			n.placer(o)
 			var cle := "%s/%d/%s" % [c["id"], int(c["niveau"]), str(c["ancre"])]
@@ -1713,3 +1883,96 @@ class GrandeCarte extends Control:
 
 	func _draw() -> void:
 		RenduCarte.dessiner(self, [Rect2(Vector2.ZERO, size)], def, niveau, -1.0, 0.0, false, valeurs)
+
+
+# =============================================================================
+## Combat B (prototype) : la file d'initiative entre les deux plateaux. Chaque rangée est une action
+## à venir (ma carte, ou « ? » pour une valeur adverse) ; la plus haute agit et la file monte.
+## En placement, on touche une de ses cartes puis une autre valeur à soi pour l'y déplacer.
+class FileAction extends Control:
+	var ecran
+	const HAUT_SCENE := 62.0
+	var _rangees: Array = []   # [{camp, carte, valeur, ini, rect}]
+
+	func _rangees_a_jour() -> Array:
+		var d: DuelMelee = ecran.duel as DuelMelee
+		var res := []
+		if d == null:
+			return res
+		for k in 2:
+			for i in d.placements[k]:
+				var c: Dictionary = d.camps[k]["cartes"][i]
+				if c["agi"] or c["mort"]:
+					continue
+				res.append({"camp": k, "carte": i, "valeur": d.placements[k][i], "ini": d.initiative(k, i)})
+		if ecran.etat_b == "placement":
+			for v in d.valeurs_libres(0):
+				res.append({"camp": 0, "carte": -1, "valeur": v, "ini": float(v)})
+		res.sort_custom(func(a, b):
+			if a["ini"] != b["ini"]:
+				return a["ini"] < b["ini"]
+			return a["camp"] < b["camp"])
+		return res
+
+	func _draw() -> void:
+		var d: DuelMelee = ecran.duel as DuelMelee
+		if d == null:
+			return
+		var police := ThemeDB.fallback_font
+		var w := size.x
+		# fond de la colonne
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.03, 0.02, 0.78))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.6, 0.48, 0.3, 0.8), false, 2.0)
+		# scène : la carte qui agit
+		var scene := Rect2(Vector2(4, 4), Vector2(w - 8, HAUT_SCENE - 8))
+		var v: Vector2i = ecran.en_scene
+		if v.x >= 0 and ecran.etat_b == "resolution":
+			var nom: String = ecran.defs[d.camps[v.x]["cartes"][v.y]["id"]]["nom"]
+			var coul := Color(0.2, 0.45, 0.6) if v.x == 0 else Color(0.55, 0.12, 0.08)
+			draw_rect(scene, coul)
+			draw_string(police, scene.position + Vector2(6, 20), "Toi" if v.x == 0 else "Adversaire",
+				HORIZONTAL_ALIGNMENT_LEFT, scene.size.x - 12, 13, Color(1, 0.9, 0.7))
+			draw_string(police, scene.position + Vector2(6, 42), nom, HORIZONTAL_ALIGNMENT_LEFT, scene.size.x - 12, 16,
+				Color.WHITE)
+		else:
+			var t := "Place tes cartes" if ecran.etat_b == "placement" else "…"
+			draw_string(police, scene.position + Vector2(0, 32), t, HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, 15,
+				Color(0.85, 0.8, 0.65))
+		draw_line(Vector2(0, HAUT_SCENE), Vector2(w, HAUT_SCENE), Color(1, 0.8, 0.35), 2.0)
+		# rangées
+		_rangees = _rangees_a_jour()
+		var dispo := size.y - HAUT_SCENE - 8.0
+		var h := clampf(dispo / maxf(1.0, _rangees.size()), 16.0, 30.0)
+		var y0: float = HAUT_SCENE + 6.0 + float(ecran.montee) * h
+		for j in _rangees.size():
+			var r: Dictionary = _rangees[j]
+			var rect := Rect2(Vector2(4, y0 + j * h), Vector2(w - 8, h - 3))
+			r["rect"] = rect
+			if rect.end.y > size.y:
+				break
+			var moi: bool = r["camp"] == 0
+			var libre: bool = r["carte"] < 0
+			var fond := Color(0.16, 0.36, 0.5) if moi else Color(0.45, 0.1, 0.07)
+			if libre:
+				draw_rect(rect, Color(0.16, 0.36, 0.5, 0.25))
+				draw_rect(rect, Color(0.4, 0.65, 0.8, 0.6), false, 1.0)
+			else:
+				draw_rect(rect, fond)
+			if moi and not libre and r["carte"] == ecran.file_sel:
+				draw_rect(rect.grow(1), Color(1, 0.85, 0.35), false, 2.5)
+			var ty := rect.position.y + rect.size.y / 2.0 + 5.0
+			var fs := int(clampf(h * 0.5, 11, 15))
+			draw_string(police, Vector2(rect.position.x + 4, ty), str(roundi(r["ini"])), HORIZONTAL_ALIGNMENT_LEFT, 26, fs,
+				Color(1, 0.88, 0.5))
+			var txt: String = "libre" if libre else ("?" if not moi else ecran.defs[d.camps[0]["cartes"][r["carte"]]["id"]]["nom"])
+			draw_string(police, Vector2(rect.position.x + 30, ty), txt, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 34, fs,
+				Color(0.75, 0.85, 0.9) if libre else Color.WHITE)
+
+	func _gui_input(event: InputEvent) -> void:
+		if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+			return
+		for r in _rangees:
+			if r.has("rect") and (r["rect"] as Rect2).has_point(event.position):
+				ecran.toucher_file(r)
+				accept_event()
+				return

@@ -33,8 +33,19 @@ func _init(definitions: Dictionary, plateau_joueur: Array, plateau_adverse: Arra
 			c["mort"] = false
 			c["poison_c"] = 0.0
 			c["brulure_c"] = 0.0
-		camps[k]["pv"] = 1.0
-		camps[k]["pv_max"] = 1.0
+	_totaux()
+
+
+## Les PV d'un camp (barre du haut, seuil des 50 %) sont la somme des PV de ses cartes.
+func _totaux() -> void:
+	for k in 2:
+		var pv := 0.0
+		var mx := 0.0
+		for c in camps[k]["cartes"]:
+			pv += float(c.get("pv", 0.0))
+			mx += float(c.get("pv_max", 0.0))
+		camps[k]["pv"] = pv
+		camps[k]["pv_max"] = maxf(1.0, mx)
 
 
 func vivante(k: int, i: int) -> bool:
@@ -76,7 +87,9 @@ func _cibles(k: int, j: int, zone: String, filtre: String) -> Array:
 
 # --- Effets ---------------------------------------------------------------------------------
 
-func _blesser(camp: int, j: int, v: float, par_bouclier := true) -> void:
+## Blessure de la carte j du camp `camp`. src : la carte qui frappe (Vector2i(camp, carte)), ou (-1, -1)
+## pour un poison, une brûlure ou l'éboulement.
+func _blesser(camp: int, j: int, v: float, par_bouclier := true, src := Vector2i(-1, -1)) -> void:
 	if j < 0 or v <= 0.0:
 		return
 	var c: Dictionary = camps[camp]["cartes"][j]
@@ -88,13 +101,20 @@ func _blesser(camp: int, j: int, v: float, par_bouclier := true) -> void:
 		camps[camp]["bouclier"] -= absorbe
 		reste -= absorbe
 	c["pv"] -= reste
+	if src.x >= 0:
+		evenements.append({"temps": temps, "type": "coup_carte", "camp": src.x, "carte": src.y,
+			"cible_camp": camp, "cible": j, "valeur": v})
+	else:
+		evenements.append({"temps": temps, "type": "tic_carte", "camp": camp, "carte": j, "valeur": v})
 	if c["pv"] <= 0.0:
 		c["pv"] = 0.0
 		c["mort"] = true
 		c["agi"] = true   # une carte tuée avant son tour n'agit pas
+		evenements.append({"temps": temps, "type": "mort", "camp": camp, "carte": j})
+	_totaux()
 
 
-func _soigner(k: int, v: float) -> void:
+func _soigner(k: int, v: float, src := -1) -> void:
 	var meilleure := -1
 	var manque := 0.0
 	for j in camps[k]["cartes"].size():
@@ -105,6 +125,8 @@ func _soigner(k: int, v: float) -> void:
 	if meilleure >= 0:
 		var c: Dictionary = camps[k]["cartes"][meilleure]
 		c["pv"] = minf(c["pv_max"], c["pv"] + v)
+		evenements.append({"temps": temps, "type": "soin_carte", "camp": k, "carte": src, "cible": meilleure, "valeur": v})
+		_totaux()
 
 
 ## Règles qui visaient un seigneur : les dégâts frappent la première ligne adverse.
@@ -112,7 +134,7 @@ func _effet_seigneur(k: int, j: int, camp: int, effet: String, v: float) -> void
 	match effet:
 		"degats", "principale":
 			if camp != k:
-				_blesser(camp, _cible_frappe(k, j) if j >= 0 else _cible_frappe(k, 0), v)
+				_blesser(camp, _cible_frappe(k, maxi(j, 0)), v, true, Vector2i(k, j) if j >= 0 else Vector2i(-1, -1))
 		"poison", "brulure":
 			if camp != k and j >= 0:
 				var t := _cible_frappe(k, j)
@@ -120,8 +142,9 @@ func _effet_seigneur(k: int, j: int, camp: int, effet: String, v: float) -> void
 					camps[camp]["cartes"][t][effet + "_c"] += v
 		"bouclier":
 			camps[camp]["bouclier"] += v
+			_log(k, j, "", "bouclier", v)
 		"soin":
-			_soigner(camp, v)
+			_soigner(camp, v, j)
 
 
 func _declencher(k: int, i: int) -> void:
@@ -140,22 +163,25 @@ func _declencher(k: int, i: int) -> void:
 	var def: Dictionary = defs[carte["id"]]
 	var cible := _cible_frappe(k, i)
 	if e.has("degats"):
-		_blesser(1 - k, cible, e["degats"])
+		_blesser(1 - k, cible, e["degats"], true, Vector2i(k, i))
 		carte["effets"]["degats"] += moi["frenesie"]
 	if e.has("bouclier"):
 		moi["bouclier"] += e["bouclier"]
+		_log(k, i, "", "bouclier", e["bouclier"])
 	if e.has("soin"):
-		_soigner(k, e["soin"])
+		_soigner(k, e["soin"], i)
 	if cible >= 0:
 		var ct: Dictionary = camps[1 - k]["cartes"][cible]
-		if e.has("poison"):
-			ct["poison_c"] += e["poison"]
-		if e.has("brulure"):
-			ct["brulure_c"] += e["brulure"]
+		for dot in ["poison", "brulure"]:
+			if e.has(dot):
+				ct[dot + "_c"] += e[dot]
+				evenements.append({"temps": temps, "type": "dot_carte", "camp": k, "carte": i, "cible": cible,
+					"effet": dot, "valeur": e[dot]})
 	for ctl in Cartes.CONTROLES + Cartes.SOUTIENS:
 		if e.has(ctl):
 			for t in _cibles(k, i, Cartes.cible_action(def, ctl), ""):
-				_effet_carte(camps[t.x]["cartes"][t.y], ctl, e[ctl])
+				if _effet_carte(camps[t.x]["cartes"][t.y], ctl, e[ctl]):
+					_log(t.x, t.y, "", ctl, e[ctl])
 	_evenement("agit", k, i)
 
 
