@@ -1122,10 +1122,17 @@ class VuePlateau extends Control:
 	var pv_fantome := -1.0          # PV affichés en rouge clair, qui rattrapent les vrais PV après un coup
 	var attente_fantome := 0.0
 	var flash_barre := 0.0
+	var calque_chiffres := Node2D.new()   # chiffres des cartes, par-dessus toutes les cartes du plateau
 
 	func _init(e, r: String) -> void:
 		ecran = e
 		role = r
+		calque_chiffres.draw.connect(_dessiner_chiffres)
+		add_child(calque_chiffres)
+
+	func _dessiner_chiffres() -> void:
+		for n in noeuds:
+			n.chiffres(calque_chiffres)
 
 	func secouer(d: float) -> void:
 		secousse = maxf(secousse, d)
@@ -1146,6 +1153,7 @@ class VuePlateau extends Control:
 		for n in noeuds:
 			n.tick(delta)
 		queue_redraw()
+		calque_chiffres.queue_redraw()
 
 	func _pv() -> float:
 		if role == "reserve":
@@ -1164,7 +1172,9 @@ class VuePlateau extends Control:
 		var cartes := _cartes()
 		while noeuds.size() < cartes.size():
 			var n := NoeudCarte.new()
+			n.chiffres_dedans = false
 			add_child(n)
+			move_child(calque_chiffres, -1)
 			noeuds.append(n)
 			cles.append("")
 		while noeuds.size() > cartes.size():

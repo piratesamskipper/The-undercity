@@ -14,7 +14,8 @@ const COULEURS_ICONES := {
 ## Dessine une carte qui occupe les rectangles `cellules` (une par case).
 ## `progression` : avancement de la recharge (0 à 1), -1 si on ne l'affiche pas.
 static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: int,
-		progression := -1.0, flash := 0.0, selectionnee := false, valeurs := {}, etat := {}, details := true) -> void:
+		progression := -1.0, flash := 0.0, selectionnee := false, valeurs := {}, etat := {}, details := true,
+		avec_chiffres := true) -> void:
 	var police := ThemeDB.fallback_font
 	var type_col: Color = Cartes.COULEURS_TYPES.get(Cartes.type_principal(def), Color.GRAY)
 	var bbox: Rect2 = cellules[0]
@@ -40,9 +41,9 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 			var src := Rect2(x0 + (r.position.x - bbox.position.x) / s, (r.position.y - bbox.position.y) / s,
 				r.size.x / s, r.size.y / s)
 			ci.draw_texture_rect_region(tex, r, src)
-	# assombrir le bas pour lire les chiffres
+	# assombrir légèrement le bas (recharge, durée)
 	for r in morceaux:
-		ci.draw_rect(Rect2(r.position + Vector2(0, r.size.y * 0.55), Vector2(r.size.x, r.size.y * 0.45)), Color(0, 0, 0, 0.45))
+		ci.draw_rect(Rect2(r.position + Vector2(0, r.size.y * 0.78), Vector2(r.size.x, r.size.y * 0.22)), Color(0, 0, 0, 0.35))
 	# recharge : une lueur monte du bas de la carte, crête ondulante et étincelles ; prête, la carte brille
 	var rech := float(def.get("recharge", 0.0))
 	var col_charge := Color(1, 0.8, 0.3)
@@ -87,35 +88,14 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 		if absf(r.position.y - r0.position.y) < 2:
 			larg = maxf(larg, r.end.x - r0.position.x)
 	ci.draw_rect(Rect2(r0.position, Vector2(larg, 20)), Color(0, 0, 0, 0.65))
-	ci.draw_string(police, r0.position + Vector2(5, 15), def.get("nom", ""), HORIZONTAL_ALIGNMENT_LEFT, larg - 38, 13,
-			Color.WHITE)
-	ci.draw_string(police, r0.position + Vector2(larg - 36, 15), "★".repeat(niveau), HORIZONTAL_ALIGNMENT_RIGHT, 32, 12,
+	# à droite du bandeau, la place est prise par la pastille des chiffres
+	var place := rayon_pastille(r0) * 1.45
+	var etoiles := "★".repeat(niveau)
+	var l_et := police.get_string_size(etoiles, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	ci.draw_string(police, r0.position + Vector2(5, 15), def.get("nom", ""), HORIZONTAL_ALIGNMENT_LEFT,
+			larg - place - l_et - 10, 13, Color.WHITE)
+	ci.draw_string(police, r0.position + Vector2(larg - place - l_et - 2, 15), etoiles, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 			Color(0.95, 0.8, 0.3))
-	# icônes chiffrées, en bas de la première case
-	# valeurs : effets déjà calculés (niveau, croissance, élan en combat) ; sinon ceux de la définition
-	var m := 1.0 if not valeurs.is_empty() else Cartes.multiplicateur(niveau)
-	var eff: Dictionary = valeurs if not valeurs.is_empty() else Cartes.action(def)
-	var x := r0.position.x + 13
-	var y := r0.position.y + r0.size.y - (24 if progression >= 0 else 14)
-	var fp := Cartes.facteur_puissance(etat)
-	var col_val := Color.WHITE if fp == 1.0 else (Color(0.5, 1.0, 0.45) if fp > 1.0 else Color(1.0, 0.45, 0.4))
-	for cle in Cartes.EFFETS_ACTION:
-		if not eff.has(cle):
-			continue
-		var v: float = float(eff[cle]) * (m if valeurs.is_empty() and not cle in Cartes.EFFETS_DUREE else 1.0)
-		if valeurs.is_empty() and cle in Cartes.EFFETS_DUREE:
-			v = float(eff[cle]) * Cartes.multiplicateur_effet(cle, niveau)
-		var col_txt := Color.WHITE
-		if cle in Cartes.VALEURS_PUISSANCE:
-			v = Cartes.puissance(v, fp)
-			col_txt = col_val
-		var txt := ("%.1f" % v) if cle in Cartes.EFFETS_DUREE else str(roundi(v))
-		icone(ci, Vector2(x, y), cle, 10.0)
-		ci.draw_string(police, Vector2(x + 12, y + 6), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col_txt)
-		x += 26 + police.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-		if x > r0.position.x + larg - 20:
-			x = r0.position.x + 13
-			y -= 24
 	var y_mot := 34.0
 	# sur le plateau (details = false) ou les toutes petites cartes, pas de mots-clés : l'illustration d'abord
 	var assez_grande := details and r0.size.y >= 110.0
@@ -141,6 +121,56 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 	elif rech > 0.0:
 		ci.draw_string(police, r0.position + Vector2(larg - 40, r0.size.y - 4), "%.1fs" % rech, HORIZONTAL_ALIGNMENT_RIGHT,
 				36, 11, Color(0.85, 0.85, 0.8))
+	if avec_chiffres:
+		chiffres(ci, cellules, def, niveau, valeurs, etat)
+
+
+## Chiffres de l'action (dégâts, bouclier, soin…) : des pastilles rondes en haut à droite de la carte,
+## qui débordent un peu du cadre. Le plateau les dessine au-dessus des cartes voisines.
+static func chiffres(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: int, valeurs := {}, etat := {}) -> void:
+	var police := ThemeDB.fallback_font
+	var r0: Rect2 = cellules[0]
+	var larg := 0.0
+	for r in cellules:
+		if absf(r.position.y - r0.position.y) < 2:
+			larg = maxf(larg, r.end.x - r0.position.x)
+	# valeurs : effets déjà calculés (niveau, croissance, élan en combat) ; sinon ceux de la définition
+	var m := 1.0 if not valeurs.is_empty() else Cartes.multiplicateur(niveau)
+	var eff: Dictionary = valeurs if not valeurs.is_empty() else Cartes.action(def)
+	var fp := Cartes.facteur_puissance(etat)
+	var col_val := Color.WHITE if fp == 1.0 else (Color(0.6, 1.0, 0.5) if fp > 1.0 else Color(1.0, 0.55, 0.5))
+	var ray := rayon_pastille(r0)
+	var c := r0.position + Vector2(larg - ray * 0.55, ray * 0.35)
+	var taille := roundi(ray * 1.05)
+	for cle in Cartes.EFFETS_ACTION:
+		if not eff.has(cle):
+			continue
+		var v: float = float(eff[cle]) * (m if valeurs.is_empty() and not cle in Cartes.EFFETS_DUREE else 1.0)
+		if valeurs.is_empty() and cle in Cartes.EFFETS_DUREE:
+			v = float(eff[cle]) * Cartes.multiplicateur_effet(cle, niveau)
+		var col_txt := Color.WHITE
+		if cle in Cartes.VALEURS_PUISSANCE:
+			v = Cartes.puissance(v, fp)
+			col_txt = col_val
+		var txt := ("%.1f" % v) if cle in Cartes.EFFETS_DUREE else str(roundi(v))
+		var col: Color = COULEURS_ICONES.get(cle, Color.GRAY)
+		# ombre, anneau sombre, disque de couleur, reflet
+		ci.draw_circle(c + Vector2(1.5, 2.5), ray + 1.0, Color(0, 0, 0, 0.45))
+		ci.draw_circle(c, ray + 1.5, Color(0.12, 0.08, 0.05))
+		ci.draw_circle(c, ray, col.darkened(0.15))
+		ci.draw_circle(c + Vector2(0, -ray * 0.25), ray * 0.7, Color(col.lightened(0.35), 0.35))
+		ci.draw_arc(c, ray - 1.0, 0, TAU, 24, Color(1, 0.85, 0.5, 0.8), 1.5)
+		var t := police.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille)
+		var pos := c + Vector2(-t.x / 2.0, t.y * 0.3 - ray * 0.08)
+		ci.draw_string_outline(police, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, 4, Color(0, 0, 0, 0.85))
+		ci.draw_string(police, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, col_txt)
+		# petit symbole de l'effet, accroché sous la pastille
+		icone(ci, c + Vector2(0, ray * 1.05), cle, maxf(5.0, ray * 0.45))
+		c.y += ray * 2.4 + 6.0
+
+
+static func rayon_pastille(r0: Rect2) -> float:
+	return clampf(r0.size.x * 0.11, 7.0, 15.0)
 
 
 ## Lueur de recharge : un voile coloré monte du bas de la carte jusqu'à `p`, avec une crête droite,

@@ -26,6 +26,10 @@ var vise := Vector2.ZERO
 var _temps := 0.0
 var _vitesse := Vector2.ZERO
 
+## Les chiffres débordent de la carte : sur un plateau, c'est le plateau qui les dessine,
+## par-dessus toutes ses cartes (voir chiffres()), pour qu'aucune voisine ne les recouvre.
+var chiffres_dedans := true
+
 
 ## Met à jour ce que la carte affiche (appelé à chaque image par le plateau).
 func regler(d: Dictionary, n: int, ancre: Vector2i, c_t: float) -> void:
@@ -79,18 +83,33 @@ func _flotter(delta: float) -> void:
 	scale = Vector2(gonfle + sin(_temps * 2.3) * 0.012, gonfle - sin(_temps * 2.3) * 0.012)
 
 
-func _draw() -> void:
-	if def.is_empty():
-		return
+func _cellules() -> Array:
 	var demi := taille() / 2.0
 	var cellules := []
 	for k in cases:
 		cellules.append(Rect2(Vector2(k) * taille_case - demi + Vector2(2, 2), Vector2.ONE * (taille_case - 4)))
+	return cellules
+
+
+## Dessine les chiffres de la carte sur `ci` (le calque du plateau), avec la position, la rotation
+## et l'échelle de la carte à cet instant.
+func chiffres(ci: CanvasItem) -> void:
+	if def.is_empty() or self_modulate.a < 0.99:
+		return
+	ci.draw_set_transform_matrix(transform)
+	RenduCarte.chiffres(ci, _cellules(), def, niveau, valeurs, etat)
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+func _draw() -> void:
+	if def.is_empty():
+		return
+	var cellules := _cellules()
 	if selectionnee or flotte:   # ombre portée : la carte « se soulève »
 		var o := Vector2(16, 24) if flotte else Vector2(6, 8)
 		for r in cellules:
 			draw_rect(Rect2(r.position + o, r.size), Color(0, 0, 0, 0.4 if flotte else 0.45))
-	RenduCarte.dessiner(self, cellules, def, niveau, progression, flash, selectionnee, valeurs, etat, false)
+	RenduCarte.dessiner(self, cellules, def, niveau, progression, flash, selectionnee, valeurs, etat, false, chiffres_dedans)
 	if float(etat.get("gel", 0.0)) > 0.0:
 		RenduCarte.givre(self, cellules)
 	if not etat.is_empty():
