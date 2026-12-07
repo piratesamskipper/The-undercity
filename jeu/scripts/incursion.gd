@@ -38,7 +38,7 @@ var phase_apres := ""           # phase à reprendre après le choix de niveau
 var choix_niveau: Array = []               # dernière fusion (affichée par l'écran puis effacée)
 var rng := RandomNumberGenerator.new()
 ## Moteur de combat : « temps » (recharges en secondes) ou « initiative » (prototype en simulation).
-static var moteur := "temps"
+static var moteur := "temps"     # ou « melee » : version B, les cartes s'affrontent
 
 
 func _init(definitions: Dictionary, camp := "HR") -> void:
@@ -371,6 +371,9 @@ func nouveau_duel(pve: bool) -> DuelCartes:
 	for t in pool.slice(0, talents_adverses_nombre(pve)):
 		talents_adverses.append(t["effet"])
 	var p: Array = groupe["plateau"] if pve and not groupe.is_empty() else generer_adversaire(pve)
+	if moteur == "melee":
+		return DuelMelee.new(defs, plateau, p, [pv_combat(), pv_niveau(niveau_adverse())],
+			[effets_talents(), talents_adverses])
 	if moteur == "initiative":
 		return DuelInitiative.new(defs, plateau, p, [pv_combat(), pv_niveau(niveau_adverse())],
 			[effets_talents(), talents_adverses])
@@ -467,13 +470,23 @@ func _fin_combat(duel: DuelCartes, pve: bool) -> void:
 	else:
 		var partiel := roundi(base * 0.5 * duel.entame_adverse())
 		butin += partiel
-		if mort_subite():
+		if duel is DuelMelee:   # prototype : les effectifs sont les PV du seigneur
+			var perte: int = (duel as DuelMelee).perte_effectifs
+			effectifs -= perte
+			dernier = "%s perdu : −%d effectifs." % [quoi, perte]
+			if effectifs <= 0:
+				effectifs = 0
+				issue = "elimine"
+				phase = "fin"
+				return
+		elif mort_subite():
 			issue = "elimine"
 			phase = "fin"
 			dernier = "%s perdu en mort subite : incursion terminée." % quoi
 			return
-		effectifs = maxi(0, effectifs - zone())
-		dernier = "%s perdu : −%d effectifs, +%d butin (adversaire entamé à %d %%).%s" % [
+		if not duel is DuelMelee:
+			effectifs = maxi(0, effectifs - zone())
+			dernier = "%s perdu : −%d effectifs, +%d butin (adversaire entamé à %d %%).%s" % [
 			quoi, zone(), partiel, roundi(duel.entame_adverse() * 100),
 			" Mort subite : la prochaine défaite vous élimine !" if mort_subite() else ""]
 	if pve:

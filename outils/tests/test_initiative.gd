@@ -12,18 +12,20 @@ func _initialize():
 	print("— 1. Le placement compte-t-il ? (même duel, côtés échangés)")
 	for paire in [["hasard", "hasard"], ["malin", "hasard"], ["malin", "pire"]]:
 		_comparer(defs, paire[0], paire[1])
+	for paire in [["hasard", "hasard"], ["malin", "hasard"], ["malin", "pire"]]:
+		_comparer(defs, paire[0], paire[1], true)
 	if OS.get_cmdline_user_args().has("court"):
 		quit()
 		return
 	print("— 2. Incursions complètes (placement « malin » des deux côtés)")
-	for m in ["temps", "initiative"]:
+	for m in ["temps", "initiative", "melee"]:
 		Incursion.moteur = m
 		_incursions(defs, m)
 	quit()
 
 
 ## Duels miroirs : plateau Hommes-rats contre plateau de la Garde, de l'étage 1 à 9.
-func _comparer(defs: Dictionary, a: String, b: String) -> void:
+func _comparer(defs: Dictionary, a: String, b: String, melee := false) -> void:
 	var gains := 0.0
 	var n := 0
 	var manches := 0
@@ -41,7 +43,11 @@ func _comparer(defs: Dictionary, a: String, b: String) -> void:
 		var gagnants := []
 		for sens in 2:
 			var strat := [a, b] if sens == 0 else [b, a]
-			var d := DuelInitiative.new(defs, p_hr.duplicate(true), p_g.duplicate(true), pv, [[], []], strat, essai)
+			var d: DuelInitiative
+			if melee:
+				d = DuelMelee.new(defs, p_hr.duplicate(true), p_g.duplicate(true), pv, [[], []], strat, essai)
+			else:
+				d = DuelInitiative.new(defs, p_hr.duplicate(true), p_g.duplicate(true), pv, [[], []], strat, essai)
 			d.resoudre()
 			manches += d.manche
 			# victoire de la stratégie a
@@ -52,8 +58,8 @@ func _comparer(defs: Dictionary, a: String, b: String) -> void:
 		n += 2
 		if gagnants[0] != gagnants[1]:
 			serre += 1
-	print("  %-6s contre %-6s : %d %% de victoires · %.1f manches · placement décisif dans %d %% des duels" % [
-		a, b, roundi(gains * 100.0 / n), float(manches) / n, roundi(serre * 100.0 / 600.0)])
+	print("  %s%-6s contre %-6s : %d %% de victoires · %.1f manches · placement décisif dans %d %% des duels" % [
+		"B · " if melee else "A · ", a, b, roundi(gains * 100.0 / n), float(manches) / n, roundi(serre * 100.0 / 600.0)])
 
 
 func _incursions(defs: Dictionary, m: String) -> void:
@@ -62,6 +68,8 @@ func _incursions(defs: Dictionary, m: String) -> void:
 	var duree := 0.0
 	var par_etage := {}
 	var franchis := {}
+	var pertes := []
+	var issues := {}
 	for k in 200:
 		var inc := Incursion.new(defs)
 		var garde := 0
@@ -76,7 +84,9 @@ func _incursions(defs: Dictionary, m: String) -> void:
 					var pve: bool = inc.phase == "preparation_pve"
 					var d := inc.nouveau_duel(pve)
 					d.resoudre()
-					var t: float = d.manche if d is DuelInitiative else d.temps
+					var t: float = (d as DuelInitiative).manche if d is DuelInitiative else d.temps
+					if d is DuelMelee and d.vainqueur != 0:
+						pertes.append((d as DuelMelee).perte_effectifs)
 					duree += t
 					var pe: Array = par_etage.get(inc.etage, [0, 0])
 					pe[0] += 1
@@ -90,10 +100,18 @@ func _incursions(defs: Dictionary, m: String) -> void:
 				"niveau":
 					inc.choisir_niveau(0)
 		franchis[inc.etages_franchis()] = franchis.get(inc.etages_franchis(), 0) + 1
+		issues[inc.issue] = issues.get(inc.issue, 0) + 1
 	var ligne := ""
 	for e in range(1, 10):
 		if par_etage.has(e):
 			ligne += " %d:%d%%" % [e, par_etage[e][1] * 100 / par_etage[e][0]]
 	print("  moteur %-10s : %d %% gagnés · durée moyenne %.1f %s · par étage%s" % [m, victoires * 100 / combats,
-		duree / combats, "manches" if m == "initiative" else "s", ligne])
-	print("    étages franchis : ", franchis)
+		duree / combats, "s" if m == "temps" else "manches", ligne])
+	print("    étages franchis : ", franchis, " · issues : ", issues)
+	if not pertes.is_empty():
+		var tot := 0
+		for x in pertes:
+			tot += x
+		pertes.sort()
+		print("    effectifs perdus par défaite : moyenne %.1f, médiane %d, max %d" % [float(tot) / pertes.size(),
+			pertes[pertes.size() / 2], pertes[-1]])
