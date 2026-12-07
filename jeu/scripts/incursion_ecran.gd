@@ -1666,7 +1666,7 @@ class CoucheEffets extends Control:
 			if l > 120.0:   # annonce : bandeau sombre derrière le texte
 				draw_rect(Rect2(p + Vector2(-10, -taille - 6), Vector2(l * pop + 20, taille + 22)), Color(0, 0, 0, 0.6 * c.a))
 			# annonces (VICTOIRE…) en police de titre, chiffres flottants en police de chiffres
-			var pol: Font = Donnees.police_titre() if l > 120.0 else police
+			var pol: Font = Donnees.police_titre() if int(it["taille"]) >= 48 else police
 			draw_string_outline(pol, p, it["texte"], HORIZONTAL_ALIGNMENT_CENTER, l * pop, taille, 7,
 					Color(0.05, 0.02, 0.02, c.a))
 			draw_string(pol, p, it["texte"], HORIZONTAL_ALIGNMENT_CENTER, l * pop, taille, c)
