@@ -165,6 +165,27 @@ static func _cadre_sobre(ci: CanvasItem, cellules: Array, def: Dictionary, nivea
 				if r2.get_center().distance_to(attendu) < 6.0:
 					v[k] = true
 		voisins.append(v)
+	# légère ombre colorée (couleur du type de la carte) le long des bords intérieurs du cadre
+	var teinte: Color = (Cartes.COULEURS_TYPES.get(Cartes.type_principal(def), Color.GRAY) as Color).lightened(0.3)
+	var largeur_ombre := ep * 1.6
+	var bandes := 6
+	for i in cellules.size():
+		var r: Rect2 = cellules[i]
+		var v: Dictionary = voisins[i]
+		var lx := r.size.x + (pas if v["d"] else 0.0)
+		var ly := r.size.y + (pas if v["b"] else 0.0)
+		for j in bandes:
+			var e := largeur_ombre / bandes
+			var o := ep + j * e
+			var col := Color(teinte.r, teinte.g, teinte.b, 0.7 * pow(1.0 - float(j) / bandes, 1.5))
+			if not v["h"]:
+				ci.draw_rect(Rect2(r.position + Vector2(0, o), Vector2(lx, e)), col)
+			if not v["b"]:
+				ci.draw_rect(Rect2(Vector2(r.position.x, r.end.y - o - e), Vector2(lx, e)), col)
+			if not v["g"]:
+				ci.draw_rect(Rect2(r.position + Vector2(o, 0), Vector2(e, ly)), col)
+			if not v["d"]:
+				ci.draw_rect(Rect2(Vector2(r.end.x - o - e, r.position.y), Vector2(e, ly)), col)
 	# bordures : aplat, arête claire côté extérieur, arête sombre côté illustration
 	for i in cellules.size():
 		var r: Rect2 = cellules[i]
