@@ -14,7 +14,7 @@ const COULEURS_ICONES := {
 ## Dessine une carte qui occupe les rectangles `cellules` (une par case).
 ## `progression` : avancement de la recharge (0 à 1), -1 si on ne l'affiche pas.
 static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: int,
-		progression := -1.0, flash := 0.0, selectionnee := false, valeurs := {}, etat := {}) -> void:
+		progression := -1.0, flash := 0.0, selectionnee := false, valeurs := {}, etat := {}, details := true) -> void:
 	var police := ThemeDB.fallback_font
 	var type_col: Color = Cartes.COULEURS_TYPES.get(Cartes.type_principal(def), Color.GRAY)
 	var bbox: Rect2 = cellules[0]
@@ -117,7 +117,8 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 			x = r0.position.x + 13
 			y -= 24
 	var y_mot := 34.0
-	var assez_grande := r0.size.y >= 110.0   # sur les toutes petites cartes, pas de place pour les mots-clés
+	# sur le plateau (details = false) ou les toutes petites cartes, pas de mots-clés : l'illustration d'abord
+	var assez_grande := details and r0.size.y >= 110.0
 	if assez_grande and not Cartes.familles(def).is_empty():
 		ci.draw_string(police, r0.position + Vector2(5, y_mot), Cartes.texte_familles(def), HORIZONTAL_ALIGNMENT_LEFT,
 				larg - 10, 11, Color(0.8, 0.9, 1.0))
@@ -145,15 +146,16 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 ## Lueur de recharge : un voile coloré monte du bas de la carte jusqu'à `p`, avec une crête droite,
 ## des étincelles qui s'en échappent et une poussière lumineuse dans la partie chargée.
 static func _charge(ci: CanvasItem, morceaux: Array, bbox: Rect2, p: float, col: Color, t: float) -> void:
-	var y := bbox.end.y - bbox.size.y * p
+	# la lueur ne monte que dans le bas de la carte (là où sont les chiffres) : le visage reste dégagé
+	var y := bbox.end.y - minf(bbox.size.y, 140.0) * 0.4 * p
 	var plein := Rect2(Vector2(bbox.position.x, y), Vector2(bbox.size.x, bbox.end.y - y))
 	for r in morceaux:
 		var z: Rect2 = r.intersection(plein)
 		if z.has_area():
 			# dégradé : plus dense près de la crête
-			ci.draw_rect(z, Color(col, 0.10 + 0.10 * p))
-			var haut := Rect2(z.position, Vector2(z.size.x, minf(z.size.y, 14.0)))
-			ci.draw_rect(haut, Color(col, 0.18))
+			ci.draw_rect(z, Color(col, 0.06 + 0.08 * p))
+			var haut := Rect2(z.position, Vector2(z.size.x, minf(z.size.y, 10.0)))
+			ci.draw_rect(haut, Color(col, 0.12))
 	if p <= 0.01 or p >= 0.999:
 		return
 	for r in morceaux:
@@ -170,7 +172,7 @@ static func _charge(ci: CanvasItem, morceaux: Array, bbox: Rect2, p: float, col:
 			var f: float = fmod(phase, 1.0)
 			var tirage: float = floorf(phase) * 0.61 + k * 0.37 + r.position.y * 0.013
 			var sx: float = r.position.x + 4 + (r.size.x - 8) * fmod(tirage, 1.0) + sin(t * 3.0 + k) * 3.0
-			var sy: float = y - f * 26.0
+			var sy: float = y - f * 18.0
 			if sy > r.position.y + 2:
 				ci.draw_circle(Vector2(sx, sy), 2.2 * (1.0 - f) + 0.6, Color(col.lightened(0.6), 0.9 * (1.0 - f)))
 		# poussière lumineuse qui flotte dans la partie chargée

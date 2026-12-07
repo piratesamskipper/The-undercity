@@ -50,6 +50,8 @@ var couche_prise: CouchePrise
 var vise_choix := -1
 var vise_neuf := false
 var bouton_combat: Button
+var bulle: PanelContainer          # détail d'une carte touchée pendant le combat
+var bulle_temps := 0.0
 
 
 func _ready() -> void:
@@ -117,6 +119,19 @@ func _ready() -> void:
 	bouton_combat.add_theme_stylebox_override("pressed", _style_bouton(Color(0.3, 0.05, 0.03), Color(1, 0.78, 0.35)))
 	bouton_combat.pressed.connect(func(): Sons.jouer("clic", -6.0, 0.03); _lancer(inc.phase == "preparation_pve"))
 	add_child(bouton_combat)
+	bulle = PanelContainer.new()
+	var st_bulle := StyleBoxFlat.new()
+	st_bulle.bg_color = Color(0.06, 0.05, 0.04, 0.95)
+	st_bulle.border_color = Color(0.75, 0.6, 0.35)
+	st_bulle.set_border_width_all(2)
+	st_bulle.set_corner_radius_all(8)
+	st_bulle.set_content_margin_all(12)
+	st_bulle.shadow_color = Color(0, 0, 0, 0.6)
+	st_bulle.shadow_size = 12
+	bulle.add_theme_stylebox_override("panel", st_bulle)
+	bulle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bulle.visible = false
+	add_child(bulle)
 	couche_prise = CouchePrise.new()
 	couche_prise.ecran = self
 	couche_prise.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -177,6 +192,10 @@ func _process(delta: float) -> void:
 		appui["t"] += delta
 		if appui["t"] >= DELAI_PRISE:
 			_prendre()
+	if bulle.visible:
+		bulle_temps -= delta
+		if bulle_temps <= 0.0 or duel == null:
+			bulle.visible = false
 	if bouton_combat.visible:   # le bouton respire doucement pour attirer l'œil
 		var b := 1.0 + 0.025 * sin(Time.get_ticks_msec() / 260.0)
 		bouton_combat.scale = Vector2(b, b)
@@ -621,6 +640,42 @@ func _descendre() -> void:
 	tw.tween_property(titre, "modulate:a", 0.0, 0.3)
 	tw.tween_property(voile, "color:a", 0.0, 0.5)
 	tw.tween_callback(voile.queue_free)
+
+
+## Combat : détail de la carte touchée (grande carte, familles, règles), par-dessus l'autre plateau.
+func montrer_detail(role: String, c: Vector2i) -> void:
+	var camp := 1 if role == "adverse" else 0
+	var cartes: Array = duel.camps[camp]["plateau"]
+	var i: int = Cartes.occupation(cartes, defs).get(c, -1)
+	if i < 0:
+		bulle.visible = false
+		return
+	var carte: Dictionary = cartes[i]
+	var d: Dictionary = defs[carte["id"]]
+	for n in bulle.get_children():
+		n.queue_free()
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var g := GrandeCarte.new(d, int(carte["niveau"]), duel.camps[camp]["cartes"][i]["effets"])
+	g.custom_minimum_size = Vector2(170, 210)
+	h.add_child(g)
+	var l := Label.new()
+	l.text = "%s — niveau %d\n%s\n%s\n\n%s" % [d["nom"], carte["niveau"], Cartes.texte_types(d), Cartes.texte_familles(d),
+		Cartes.resume(d, int(carte["niveau"]))]
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(260, 0)
+	l.add_theme_font_size_override("font_size", 15)
+	h.add_child(l)
+	bulle.add_child(h)
+	bulle.reset_size()
+	var autre := vue_adverse if camp == 0 else vue_joueur
+	(func():
+		bulle.reset_size()
+		bulle.position = autre.position + (autre.size - bulle.size) / 2.0).call_deferred()
+	bulle.visible = true
+	bulle_temps = 3.5
+	Sons.jouer("clic", -8.0, 0.03)
 
 
 # --- Glisser-déposer -----------------------------------------------------------
@@ -1301,6 +1356,12 @@ class VuePlateau extends Control:
 				r.size.x, 18, Color(0.8, 0.7, 0.55))
 
 	func _gui_input(event: InputEvent) -> void:
+		if ecran.duel != null:   # en combat : toucher une carte (des deux camps) montre son détail
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				var c_t0 := size.x / Cartes.COLONNES
+				ecran.montrer_detail(role, Vector2i(floori(event.position.x / c_t0), floori(event.position.y / c_t0)))
+				accept_event()
+			return
 		if role == "adverse":
 			return
 		var p: Vector2 = get_global_transform() * (event.position as Vector2) if event is InputEventMouse else Vector2.ZERO
@@ -1500,7 +1561,7 @@ class OptionCarte extends Control:
 					var cellules := []
 					for q in Cartes.cases(d, c["ancre"]):
 						cellules.append(Rect2(o + Vector2(q) * c_t + Vector2(1, 1), Vector2.ONE * (c_t - 2)))
-					RenduCarte.dessiner(self, cellules, d, int(c["niveau"]))
+					RenduCarte.dessiner(self, cellules, d, int(c["niveau"]), -1.0, 0.0, false, {}, {}, false)
 				draw_rect(zone, COULEURS_DIFFICULTE[k], false, 3.0)
 				titre = "%s · %s" % [g["nom"], Incursion.DIFFICULTES[k]["nom"]]
 				detail = "%d cartes\nVictoire : +%d butin, +%d XP" % [g["plateau"].size(), g["butin"], g["xp"]]

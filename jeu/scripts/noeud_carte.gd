@@ -90,7 +90,7 @@ func _draw() -> void:
 		var o := Vector2(16, 24) if flotte else Vector2(6, 8)
 		for r in cellules:
 			draw_rect(Rect2(r.position + o, r.size), Color(0, 0, 0, 0.4 if flotte else 0.45))
-	RenduCarte.dessiner(self, cellules, def, niveau, progression, flash, selectionnee, valeurs, etat)
+	RenduCarte.dessiner(self, cellules, def, niveau, progression, flash, selectionnee, valeurs, etat, false)
 	if float(etat.get("gel", 0.0)) > 0.0:
 		RenduCarte.givre(self, cellules)
 	if not etat.is_empty():
