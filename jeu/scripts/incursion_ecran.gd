@@ -63,6 +63,8 @@ var file_sel := -1               # carte du joueur choisie dans la file pour cha
 var attente_b := 0.0
 var montee := 0.0                # la file monte doucement d'une rangée après chaque action
 var en_scene := Vector2i(-1, -1) # carte qui agit en ce moment (affichée en haut de la file)
+var bouton_ordre: Button
+var ordre_arme := false          # l'ordre de faction attend qu'on touche une carte (le combat est en pause)
 
 
 func _ready() -> void:
@@ -157,6 +159,17 @@ func _ready() -> void:
 	bouton_manche.pressed.connect(_lancer_manche)
 	bouton_manche.visible = false
 	add_child(bouton_manche)
+	bouton_ordre = Button.new()
+	bouton_ordre.add_theme_font_size_override("font_size", 18)
+	bouton_ordre.add_theme_color_override("font_color", Color(1, 0.92, 0.75))
+	bouton_ordre.add_theme_color_override("font_disabled_color", Color(0.6, 0.55, 0.5))
+	bouton_ordre.add_theme_stylebox_override("normal", _style_bouton(Color(0.25, 0.16, 0.06), Color(0.85, 0.65, 0.3)))
+	bouton_ordre.add_theme_stylebox_override("hover", _style_bouton(Color(0.32, 0.2, 0.08), Color(1, 0.8, 0.4)))
+	bouton_ordre.add_theme_stylebox_override("pressed", _style_bouton(Color(0.5, 0.32, 0.08), Color(1, 0.85, 0.45)))
+	bouton_ordre.add_theme_stylebox_override("disabled", _style_bouton(Color(0.14, 0.11, 0.08), Color(0.4, 0.33, 0.25)))
+	bouton_ordre.pressed.connect(_armer_ordre)
+	bouton_ordre.visible = false
+	add_child(bouton_ordre)
 	couche_prise = CouchePrise.new()
 	couche_prise.ecran = self
 	couche_prise.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -212,6 +225,9 @@ func _disposer() -> void:
 	file_action.size = Vector2(x_droite - CADRE - 6.0 - fx, h + 2 * CADRE - 58.0)
 	bouton_manche.position = Vector2(fx - 20.0, haut_plateau + h + CADRE - 50.0)
 	bouton_manche.size = Vector2(file_action.size.x + 40.0, 50.0)
+	# ordre de faction : sous la file, à la place du bouton de manche pendant la résolution
+	bouton_ordre.position = bouton_manche.position
+	bouton_ordre.size = bouton_manche.size
 
 
 ## Écart entre les plateaux : plus large en mode B, pour la file d'action.
@@ -309,12 +325,29 @@ func _animer_evenements() -> void:
 			"coup_carte":
 				_attaque_carte(k, i, int(e["cible_camp"]), int(e["cible"]), "-%d" % v, Color(1, 0.35, 0.3), v)
 			"tic_carte":
-				_effet_carte(k, i, "-%d" % v, Color(0.75, 0.85, 0.3), 0.4)
+				if v > 0:
+					_effet_carte(k, i, "-%d" % v, Color(0.75, 0.85, 0.3), 0.4)
 			"dot_carte":
 				var c_dot := Color(0.6, 0.85, 0.2) if e["effet"] == "poison" else Color(1, 0.55, 0.15)
 				_effet_carte(1 - k, int(e["cible"]), ("☠%d" if e["effet"] == "poison" else "+%d brûlure") % v, c_dot, 0.3)
 			"soin_carte":
-				_effet_carte(k, int(e["cible"]), "+%d" % v, Color(0.45, 0.95, 0.5), 0.0)
+				var retire := roundi(float(e.get("poison_retire", 0.0)))
+				_effet_carte(k, int(e["cible"]), "+%d" % v + ("  −☠%d" % retire if retire > 0 else ""),
+					Color(0.45, 0.95, 0.5), 0.0)
+			"bouclier_carte":
+				_effet_carte(k, int(e["cible"]), "+%d bouclier" % v, Color(0.55, 0.75, 1), 0.0, 200.0)
+			"bloquee":
+				_effet_carte(k, i, "bloquée", Color(0.7, 0.66, 0.6), 0.2)
+			"ordre":
+				var p_o := _centre_carte(k, i)
+				effets.ajouter(p_o - Vector2(110, 50), String(e["nom"]).to_upper() + " !", Color(1, 0.8, 0.3), 34, 1.2, 220.0)
+				effets.eclats(p_o, Color(1, 0.8, 0.3), 18, 300.0, true)
+				Sons.jouer("coup", -2.0, 0.1)
+			"glissement":
+				if k == 1:
+					effets.ajouter(vue_adverse.position + Vector2(vue_adverse.size.x / 2.0 - 200.0, vue_adverse.size.y + 80.0),
+						"L'adversaire fait glisser une %s" % ("rangée" if e["axe"] == "rangee" else "colonne"),
+						Color(0.9, 0.75, 0.6), 18, 1.6, 400.0)
 			"mort":
 				var p_mort := _centre_carte(k, i)
 				effets.eclats(p_mort, Color(0.8, 0.2, 0.15), 24, 380.0, false)
@@ -388,7 +421,7 @@ func _tick_b(delta: float) -> void:
 	var d := duel as DuelMelee
 	montee = maxf(0.0, montee - delta * 4.0 * maxf(1.0, vitesse * 0.7))
 	file_action.queue_redraw()
-	if d.fini or etat_b != "resolution":
+	if d.fini or etat_b != "resolution" or ordre_arme:
 		return
 	attente_b -= delta * vitesse
 	if attente_b > 0.0:
@@ -403,7 +436,9 @@ func _tick_b(delta: float) -> void:
 			_fin_du_duel()
 			return
 		d.preparer_manche()
+		_animer_evenements()
 		etat_b = "placement"
+		ordre_arme = false
 		file_sel = -1
 		effets.ajouter(file_action.position + Vector2(0, 80), "Manche %d" % d.manche, Color(1, 0.85, 0.4), 30, 1.4,
 			file_action.size.x)
@@ -424,11 +459,68 @@ func _lancer_manche() -> void:
 		return
 	Sons.jouer("clic", -6.0, 0.03)
 	(duel as DuelMelee).debut_resolution()
+	_animer_evenements()
 	etat_b = "resolution"
+	ordre_arme = false
 	attente_b = 0.5
 	file_sel = -1
 	selection = {}
 	bulle.visible = false
+	rafraichir()
+
+
+## Bouton d'ordre : arme l'ordre (le combat se met en pause), ou l'annule.
+func _armer_ordre() -> void:
+	if not _mode_b() or etat_b != "resolution" or (duel as DuelMelee).ordres_restants[0] <= 0:
+		return
+	Sons.jouer("clic", -6.0, 0.03)
+	ordre_arme = not ordre_arme
+	rafraichir()
+
+
+## Combat B, toucher une carte : donne l'ordre armé, sinon montre son détail.
+func toucher_combat(role: String, c: Vector2i) -> void:
+	if ordre_arme and role == "joueur" and etat_b == "resolution":
+		var d := duel as DuelMelee
+		var i: int = Cartes.occupation(d.camps[0]["plateau"], defs).get(c, -1)
+		if i >= 0 and d.ordre(0, i):
+			ordre_arme = false
+			en_scene = Vector2i(0, i)
+			montee = 1.0
+			attente_b = PAUSE_ACTION
+			_animer_evenements()
+			if d.fini:
+				etat_b = ""
+				_fin_du_duel()
+				return
+			rafraichir()
+		else:
+			effets.ajouter(_centre_carte(0, i) - Vector2(80, 20) if i >= 0 else vue_joueur.position + vue_joueur.size / 2.0,
+				"Déjà agi" if i >= 0 else "Touche une de tes cartes", Color(0.85, 0.8, 0.7), 20, 1.0, 160.0)
+		return
+	montrer_detail(role, c)
+
+
+## Combat B, glisser le doigt sur son plateau pendant le placement : la rangée (geste horizontal) ou
+## la colonne (geste vertical) touchée glisse d'une case dans ce sens.
+func glisser_ligne(c: Vector2i, dv: Vector2) -> void:
+	if not _mode_b() or etat_b != "placement":
+		return
+	var d := duel as DuelMelee
+	var ok := false
+	if absf(dv.x) >= absf(dv.y):
+		ok = d.glisser(0, "rangee", c.y, 1 if dv.x > 0 else -1)
+	else:
+		ok = d.glisser(0, "colonne", c.x, 1 if dv.y > 0 else -1)
+	if ok:
+		Sons.jouer("clic", -2.0, 0.05)
+		vue_joueur.secouer(0.12)
+		_animer_evenements()
+	else:
+		var pourquoi := "Un glissement par manche" if d.glissements_restants[0] <= 0 \
+			else "Impossible : une carte déborde de la ligne"
+		effets.ajouter(vue_joueur.position + Vector2(vue_joueur.size.x / 2.0 - 220.0, vue_joueur.size.y + 80.0),
+			pourquoi, Color(0.95, 0.6, 0.45), 20, 1.2, 440.0)
 	rafraichir()
 
 
@@ -468,7 +560,7 @@ func _impact_barre(k: int, texte: String, couleur: Color, taille: int, degats: i
 
 
 ## Effet reçu par une carte (contrôle, élan, charge) : elle tremble ou gonfle, et un mot s'affiche.
-func _effet_carte(k: int, i: int, texte: String, couleur: Color, tremble: float) -> void:
+func _effet_carte(k: int, i: int, texte: String, couleur: Color, tremble: float, largeur := 120.0) -> void:
 	var n := _vue(k).noeud(i)
 	if n != null:
 		if tremble > 0.0:
@@ -476,7 +568,7 @@ func _effet_carte(k: int, i: int, texte: String, couleur: Color, tremble: float)
 		else:
 			n.pulser(1.1)
 	var p := _centre_carte(k, i)
-	effets.ajouter(p - Vector2(60, 20), texte, couleur, 18)
+	effets.ajouter(p - Vector2(largeur / 2.0, 20), texte, couleur, 18, CoucheEffets.DUREE, largeur)
 	effets.eclats(p, couleur, 6, 120.0, tremble == 0.0)
 
 
@@ -543,6 +635,13 @@ func _remplir_actions() -> void:
 	bouton_manche.visible = _mode_b() and etat_b == "placement" and not duel.fini
 	if bouton_manche.visible:
 		bouton_manche.text = "⚔  Manche %d" % (duel as DuelMelee).manche
+	bouton_ordre.visible = _mode_b() and etat_b == "resolution" and not duel.fini
+	if bouton_ordre.visible:
+		var dm := duel as DuelMelee
+		var nom: String = DuelMelee.NOMS_ORDRES[dm.ordre_du_camp(0)]
+		bouton_ordre.disabled = dm.ordres_restants[0] <= 0
+		bouton_ordre.text = ("Touche une carte…  (annuler)" if ordre_arme
+			else "Ordre : %s  ·  %d / %d" % [nom, dm.ordres_restants[0], DuelMelee.ORDRES])
 	if _mode_b():
 		chrono.text = "Manche %d" % (duel as DuelMelee).manche
 	var prepa: bool = duel == null and inc.phase.begins_with("preparation")
@@ -735,12 +834,16 @@ func _lancer(pve: bool) -> void:
 	lus = 0
 	vitesse = 1.0
 	etat_b = ""
+	ordre_arme = false
 	if _mode_b():
+		(duel as DuelMelee).reflexes[0] = false   # le joueur glisse et donne ses ordres lui-même
 		(duel as DuelMelee).preparer_manche()
 		etat_b = "placement"
 		file_sel = -1
 		en_scene = Vector2i(-1, -1)
 	rafraichir()
+	if _mode_b():   # glissement adverse et bouclier de départ
+		_animer_evenements.call_deferred()
 
 
 ## Toucher une case d'une grille (« joueur » ou « reserve ») hors combat : ouvre le détail de la carte.
@@ -1293,6 +1396,7 @@ class VuePlateau extends Control:
 	var attente_fantome := 0.0
 	var flash_barre := 0.0
 	var calque_chiffres := Node2D.new()   # chiffres des cartes, par-dessus toutes les cartes du plateau
+	var appui_combat := Vector2(-9999, -9999)   # où le doigt s'est posé en combat
 
 	func _init(e, r: String) -> void:
 		ecran = e
@@ -1430,6 +1534,23 @@ class VuePlateau extends Control:
 			draw_string(police, Vector2(0, -CADRE - 14), "Réserve", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.95, 0.85, 0.6))
 		else:
 			_portrait_et_vie(police, b)
+		_dessiner_aide_b(police, b)
+
+	## Combat B : aide sous son plateau (glissement en placement, ordre armé en résolution).
+	func _dessiner_aide_b(police: Font, b: float) -> void:
+		if role != "joueur" or not ecran._mode_b() or ecran.duel.fini:
+			return
+		var d: DuelMelee = ecran.duel as DuelMelee
+		var texte := ""
+		var couleur := Color(0.9, 0.82, 0.65)
+		if ecran.etat_b == "placement":
+			texte = "↔ ↕  Glisse une rangée ou une colonne de ton plateau (%d)" % d.glissements_restants[0] \
+				if d.glissements_restants[0] > 0 else "Glissement fait pour cette manche"
+		elif ecran.ordre_arme:
+			texte = "%s : touche une de tes cartes qui n'a pas encore agi" % DuelMelee.NOMS_ORDRES[d.ordre_du_camp(0)]
+			couleur = Color(1, 0.85, 0.4)
+		if texte != "":
+			draw_string(police, Vector2(0, size.y + CADRE + 26), texte, HORIZONTAL_ALIGNMENT_CENTER, b, 17, couleur)
 
 	## Portrait au coin haut extérieur + barre de vie verte posée sur le bord haut du cadre.
 	func _portrait_et_vie(police: Font, b: float) -> void:
@@ -1540,10 +1661,20 @@ class VuePlateau extends Control:
 				r.size.x, 18, Color(0.8, 0.7, 0.55))
 
 	func _gui_input(event: InputEvent) -> void:
-		if ecran.duel != null:   # en combat : toucher une carte (des deux camps) montre son détail
-			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if ecran.duel != null:   # en combat : toucher une carte montre son détail (ou reçoit l'ordre) ;
+			# combat B, en placement, glisser le doigt sur son plateau fait glisser une rangée ou une colonne
+			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 				var c_t0 := size.x / Cartes.COLONNES
-				ecran.montrer_detail(role, Vector2i(floori(event.position.x / c_t0), floori(event.position.y / c_t0)))
+				if event.pressed:
+					appui_combat = event.position
+				elif appui_combat.x > -1000.0:
+					var cel := Vector2i(floori(appui_combat.x / c_t0), floori(appui_combat.y / c_t0))
+					var dv: Vector2 = event.position - appui_combat
+					appui_combat = Vector2(-9999, -9999)
+					if role == "joueur" and ecran.etat_b == "placement" and dv.length() > c_t0 * 0.4:
+						ecran.glisser_ligne(cel, dv)
+					else:
+						ecran.toucher_combat(role, cel)
 				accept_event()
 			return
 		if role == "adverse":

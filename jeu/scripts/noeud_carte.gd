@@ -125,6 +125,25 @@ func _draw() -> void:
 		draw_rect(barre, Color(0, 0, 0, 0.7))
 		draw_rect(Rect2(barre.position, Vector2(barre.size.x * f, barre.size.y)),
 			Color(0.35, 0.85, 0.35) if f > 0.35 else Color(0.95, 0.35, 0.25))
+		# bouclier de la carte : liseré bleu sur la barre, et sa valeur ; poison et brûlure à côté
+		var bouclier := float(etat.get("bouclier_c", 0.0))
+		if bouclier > 0.0:
+			var fb := clampf(bouclier / maxf(1.0, float(etat["pv_max"])), 0.0, 1.0)
+			draw_rect(Rect2(barre.position - Vector2(0, 4), Vector2(barre.size.x * fb, 4)), Color(0.6, 0.8, 1))
+		var x := barre.position.x + 2.0
+		var y := barre.position.y - 14.0
+		var police := Donnees.police_chiffres()
+		for cle in [["bouclier_c", "bouclier", Color(0.75, 0.88, 1)], ["poison_c", "poison", Color(0.7, 0.9, 0.3)],
+				["brulure_c", "brulure", Color(1, 0.6, 0.25)]]:
+			var val := float(etat.get(cle[0], 0.0))
+			if val < 0.5:
+				continue
+			draw_circle(Vector2(x + 7, y), 9.0, Color(0, 0, 0, 0.7))
+			RenduCarte.icone(self, Vector2(x + 7, y), cle[1], 6)
+			var t := str(roundi(val))
+			draw_string_outline(police, Vector2(x + 17, y + 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0, 0, 0, 0.9))
+			draw_string(police, Vector2(x + 17, y + 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, cle[2])
+			x += 26.0 + 9.0 * t.length()
 
 
 # ---------------------------------------------------------------------------------------------

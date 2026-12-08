@@ -372,8 +372,10 @@ func nouveau_duel(pve: bool) -> DuelCartes:
 		talents_adverses.append(t["effet"])
 	var p: Array = groupe["plateau"] if pve and not groupe.is_empty() else generer_adversaire(pve)
 	if moteur == "melee":
-		return DuelMelee.new(defs, plateau, p, [pv_combat(), pv_niveau(niveau_adverse())],
+		var dm := DuelMelee.new(defs, plateau, p, [pv_combat(), pv_niveau(niveau_adverse())],
 			[effets_talents(), talents_adverses])
+		dm.zones = [zone_plateau(), Cartes.zone_niveau(niveau_adverse())]
+		return dm
 	if moteur == "initiative":
 		return DuelInitiative.new(defs, plateau, p, [pv_combat(), pv_niveau(niveau_adverse())],
 			[effets_talents(), talents_adverses])
@@ -462,6 +464,8 @@ func fin_combat(duel: DuelCartes, pve: bool) -> void:
 
 
 func _fin_combat(duel: DuelCartes, pve: bool) -> void:
+	if duel is DuelMelee:   # les glissements ne durent que le combat
+		(duel as DuelMelee).remettre_en_place()
 	var base: int = (int(groupe.get("butin", 5 * zone())) if pve else 10 * zone())
 	var quoi := "Combat PvE" if pve else "Combat JCJ"
 	if duel.vainqueur == 0:
