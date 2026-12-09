@@ -43,6 +43,17 @@ func _initialize():
 	d2.zones = [Vector2i(3, 3), Vector2i(3, 3)]
 	_verifier(not d2.glissement_possible(0, "colonne", 0), "colonne refusée : l'esclave (2 cases) déborde")
 	_verifier(d2.glisser(0, "rangee", 0, 1) and d2.camps[0]["plateau"][0]["ancre"] == Vector2i(1, 0), "rangée : l'esclave avance")
+	print("— Carte K.O. : elle quitte le plateau")
+	var moi3 := [{"id": "surineur", "niveau": 1, "ancre": Vector2i(0, 0)}, {"id": "bleusaille", "niveau": 1, "ancre": Vector2i(1, 0)},
+		{"id": "surineur", "niveau": 1, "ancre": Vector2i(2, 0)}]
+	var d3 := DuelMelee.new(defs, moi3, lui.duplicate(true), [100, 100])
+	d3.zones = [Vector2i(3, 3), Vector2i(3, 3)]
+	d3.reflexes = [false, false]
+	d3._blesser(0, 2, 999.0, false)
+	_verifier(not d3.occupation(0).has(Vector2i(2, 0)), "sa case est libre")
+	_verifier(d3.peut_agir(0, 1), "la carte derrière elle est maintenant en tête")
+	_verifier(d3.glisser(0, "rangee", 0, 1) and d3.camps[0]["plateau"][1]["ancre"] == Vector2i(2, 0),
+		"la rangée glisse dans la place laissée libre")
 	print("— Bouclier par carte")
 	d.camps[1]["cartes"][1]["bouclier_c"] = 10.0
 	var pv: float = d.camps[1]["cartes"][1]["pv"]

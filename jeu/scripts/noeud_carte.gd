@@ -4,6 +4,7 @@ extends Node2D
 ## trembler ou lui donner un shader sans toucher aux autres. L'origine du nœud est le centre de la carte.
 ## Le dessin reste celui de RenduCarte ; ce nœud ne fait que porter la carte et ses animations.
 
+var fondu := 1.0   # combat B : une carte K.O. s'efface peu à peu
 var def: Dictionary = {}
 var niveau := 1
 var cases: Array = []            # cases occupées, relatives à la case en haut à gauche de la carte
@@ -114,27 +115,22 @@ func _draw() -> void:
 		RenduCarte.givre(self, cellules)
 	if not etat.is_empty():
 		RenduCarte.aura(self, cellules, etat)
-	if etat.has("pv_max"):   # combat B : barre de PV en bas de la carte
+	if etat.has("pv_max"):   # combat B : barre de PV fine en bas (les chiffres sont dans le coin bas droit)
 		var bas: Rect2 = cellules[0]
 		for r in cellules:
 			bas = bas.merge(r)
 		var f := clampf(float(etat["pv"]) / maxf(1.0, float(etat["pv_max"])), 0.0, 1.0)
-		# au-dessus de la bordure du bas du cadre
 		var m := RenduCarte.epaisseur_cadre(cellules[0])
-		var barre := Rect2(Vector2(bas.position.x + 4 + m, bas.end.y - 10 - m), Vector2(bas.size.x - 8 - 2.0 * m, 7))
+		var ray := RenduCarte.rayon_pastille(cellules[0])
+		var barre := Rect2(Vector2(bas.position.x + 4 + m, bas.end.y - 7 - m),
+			Vector2(bas.size.x - 8 - 2.0 * m - ray * 2.2, 4))
 		draw_rect(barre, Color(0, 0, 0, 0.7))
-		draw_rect(Rect2(barre.position, Vector2(barre.size.x * f, barre.size.y)),
-			Color(0.35, 0.85, 0.35) if f > 0.35 else Color(0.95, 0.35, 0.25))
-		# bouclier de la carte : liseré bleu sur la barre, et sa valeur ; poison et brûlure à côté
-		var bouclier := float(etat.get("bouclier_c", 0.0))
-		if bouclier > 0.0:
-			var fb := clampf(bouclier / maxf(1.0, float(etat["pv_max"])), 0.0, 1.0)
-			draw_rect(Rect2(barre.position - Vector2(0, 4), Vector2(barre.size.x * fb, 4)), Color(0.6, 0.8, 1))
+		draw_rect(Rect2(barre.position, Vector2(barre.size.x * f, barre.size.y)), RenduCarte.couleur_pv(f))
+		# poison et brûlure : petites pastilles en bas à gauche
 		var x := barre.position.x + 2.0
-		var y := barre.position.y - 14.0
+		var y := barre.position.y - 12.0
 		var police := Donnees.police_chiffres()
-		for cle in [["bouclier_c", "bouclier", Color(0.75, 0.88, 1)], ["poison_c", "poison", Color(0.7, 0.9, 0.3)],
-				["brulure_c", "brulure", Color(1, 0.6, 0.25)]]:
+		for cle in [["poison_c", "poison", Color(0.7, 0.9, 0.3)], ["brulure_c", "brulure", Color(1, 0.6, 0.25)]]:
 			var val := float(etat.get(cle[0], 0.0))
 			if val < 0.5:
 				continue

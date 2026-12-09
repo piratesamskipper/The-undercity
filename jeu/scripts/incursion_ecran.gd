@@ -482,7 +482,7 @@ func _armer_ordre() -> void:
 func toucher_combat(role: String, c: Vector2i) -> void:
 	if ordre_arme and role == "joueur" and etat_b == "resolution":
 		var d := duel as DuelMelee
-		var i: int = Cartes.occupation(d.camps[0]["plateau"], defs).get(c, -1)
+		var i: int = d.occupation(0).get(c, -1)
 		if i >= 0 and d.ordre(0, i):
 			ordre_arme = false
 			en_scene = Vector2i(0, i)
@@ -586,7 +586,7 @@ func rafraichir() -> void:
 		inc.etage, Incursion.ETAGES, inc.nom_zone(), inc.effectifs, Incursion.EFFECTIFS_DEPART,
 		" (mort subite !)" if inc.mort_subite() else "", inc.butin, inc.niveau, inc.xp, inc.seuil()]
 	var en_combat := duel != null
-	var arrangement: bool = not en_combat and (inc.phase in ["evenement", "monstres"] or inc.phase.begins_with("preparation"))
+	var arrangement: bool = not en_combat and inc.phase != "fin"
 	if not arrangement:
 		reserve_ouverte = false
 	_disposer()
@@ -897,7 +897,8 @@ func montrer_detail(role: String, c: Vector2i) -> void:
 		cartes = inc.plateau
 	else:
 		return
-	var i: int = Cartes.occupation(cartes, defs).get(c, -1)
+	var occ: Dictionary = (duel as DuelMelee).occupation(camp) if duel is DuelMelee else Cartes.occupation(cartes, defs)
+	var i: int = occ.get(c, -1)
 	if i < 0 or (bulle.visible and selection.get("role", "") == role and selection.get("i", -1) == i):
 		bulle.visible = false   # case vide, ou la même carte touchée une deuxième fois : on referme
 		selection = {}
@@ -953,7 +954,7 @@ func montrer_detail(role: String, c: Vector2i) -> void:
 # --- Glisser-déposer -----------------------------------------------------------
 
 func peut_arranger() -> bool:
-	return duel == null and (inc.phase in ["evenement", "monstres"] or inc.phase.begins_with("preparation"))
+	return duel == null and inc.phase != "fin"   # hors combat, à tout moment
 
 
 func _vue_role(role: String) -> VuePlateau:
@@ -1479,8 +1480,13 @@ class VuePlateau extends Control:
 			n.selectionnee = role != "adverse" and ecran.selection.get("grille", "") == grille and ecran.selection.get("i", -1) == i
 			var tenue: bool = ecran.duel == null and ecran.prise.get("grille", "") == grille and ecran.prise.get("i", -1) == i
 			n.self_modulate.a = (0.0 if ecran.prise.has("retour") else 0.25) if tenue else 1.0
-			if n.etat.get("mort", false):
-				n.self_modulate.a = 0.22
+			if n.etat.get("mort", false):   # K.O. : la carte s'efface et quitte le plateau
+				n.fondu = maxf(0.0, n.fondu - get_process_delta_time() * 1.6)
+				n.self_modulate.a = n.fondu
+				n.visible = n.fondu > 0.0
+			else:
+				n.fondu = 1.0
+				n.visible = true
 			n.z_index = 0   # les chiffres (calque du plateau) restent au-dessus, même de la carte surlignée
 			n.placer(o)
 			var cle := "%s/%d/%s" % [c["id"], int(c["niveau"]), str(c["ancre"])]

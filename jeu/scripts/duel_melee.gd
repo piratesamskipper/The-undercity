@@ -70,6 +70,16 @@ static func portee(def: Dictionary) -> String:
 	return "melee" if Cartes.action(def).has("degats") else "soutien"
 
 
+## Cases occupées par les cartes encore debout du camp k -> index de la carte.
+func occupation(k: int) -> Dictionary:
+	var occ := {}
+	for j in camps[k]["cartes"].size():
+		if not camps[k]["cartes"][j]["mort"]:
+			for c in camps[k]["cartes"][j]["cases"]:
+				occ[c] = j
+	return occ
+
+
 ## Remet les cartes à leur place d'avant le combat (les glissements ne durent qu'un combat).
 func remettre_en_place() -> void:
 	for k in 2:
@@ -413,6 +423,8 @@ func _glissement(k: int, axe: String, index: int, sens: int) -> Dictionary:
 	ligne.fill(-1)
 	var dedans := false
 	for j in camps[k]["cartes"].size():
+		if camps[k]["cartes"][j]["mort"]:
+			continue   # une carte K.O. a quitté le plateau : sa place est libre
 		var cs: Array = camps[k]["cartes"][j]["cases"]
 		var sur := cs.filter(func(c): return (c.y if rang else c.x) == index)
 		if sur.is_empty():

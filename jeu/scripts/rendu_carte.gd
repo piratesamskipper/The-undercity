@@ -270,6 +270,43 @@ static func chiffres(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 		# petit symbole de l'effet, accroché sous la pastille
 		icone(ci, c + Vector2(0, ray * 1.05), cle, maxf(5.0, ray * 0.45))
 		c.y += ray * 2.4 + 6.0
+	if etat.has("pv_max"):
+		_pastilles_vie(ci, cellules, etat, police, ray)
+
+
+## Couleur des PV : vert, puis rouge sous 35 %.
+static func couleur_pv(f: float) -> Color:
+	return Color(0.35, 0.8, 0.3) if f > 0.35 else Color(0.9, 0.3, 0.22)
+
+
+## Combat B : PV dans le coin bas droit de la carte, armure (bouclier) au-dessus, en bleu.
+static func _pastilles_vie(ci: CanvasItem, cellules: Array, etat: Dictionary, police: Font, ray: float) -> void:
+	var coin: Rect2 = cellules[0]
+	for r in cellules:   # la case la plus basse, puis la plus à droite
+		if r.end.y > coin.end.y + 1.0 or (absf(r.end.y - coin.end.y) <= 1.0 and r.end.x > coin.end.x):
+			coin = r
+	var m := epaisseur_cadre(coin)
+	var c := coin.end - Vector2(m + ray * 0.95, m + ray * 0.95)
+	var pv := float(etat["pv"])
+	var f := clampf(pv / maxf(1.0, float(etat["pv_max"])), 0.0, 1.0)
+	_pastille(ci, c, ray, couleur_pv(f), str(ceili(pv)), police)
+	var bouclier := float(etat.get("bouclier_c", 0.0))
+	if bouclier >= 0.5:
+		_pastille(ci, c - Vector2(0, ray * 2.3), ray, Color(0.35, 0.55, 0.95), str(roundi(bouclier)), police)
+		icone(ci, c - Vector2(ray * 1.15, ray * 2.3), "bouclier", maxf(5.0, ray * 0.45))
+
+
+static func _pastille(ci: CanvasItem, c: Vector2, ray: float, col: Color, txt: String, police: Font) -> void:
+	ci.draw_circle(c + Vector2(1.5, 2.5), ray + 1.0, Color(0, 0, 0, 0.45))
+	ci.draw_circle(c, ray + 1.5, Color(0.12, 0.08, 0.05))
+	ci.draw_circle(c, ray, col.darkened(0.15))
+	ci.draw_circle(c + Vector2(0, -ray * 0.25), ray * 0.7, Color(col.lightened(0.35), 0.35))
+	ci.draw_arc(c, ray - 1.0, 0, TAU, 24, Color(1, 0.85, 0.5, 0.8), 1.5)
+	var taille := roundi(ray * (1.05 if txt.length() < 3 else 0.85))
+	var t := police.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille)
+	var pos := c + Vector2(-t.x / 2.0, t.y * 0.3 - ray * 0.08)
+	ci.draw_string_outline(police, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, 4, Color(0, 0, 0, 0.85))
+	ci.draw_string(police, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, Color.WHITE)
 
 
 static func rayon_pastille(r0: Rect2) -> float:
