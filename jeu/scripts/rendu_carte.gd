@@ -289,18 +289,35 @@ static func _pastilles_vie(ci: CanvasItem, cellules: Array, etat: Dictionary, po
 	var c := coin.end - Vector2(m + ray * 0.95, m + ray * 0.95)
 	var pv := float(etat["pv"])
 	var f := clampf(pv / maxf(1.0, float(etat["pv_max"])), 0.0, 1.0)
-	_pastille(ci, c, ray, couleur_pv(f), str(ceili(pv)), police)
+	_pastille(ci, c, ray, couleur_pv(f), str(ceili(pv)), police, f)   # la couleur descend avec les PV
 	var bouclier := float(etat.get("bouclier_c", 0.0))
 	if bouclier >= 0.5:
 		_pastille(ci, c - Vector2(0, ray * 2.3), ray, Color(0.35, 0.55, 0.95), str(roundi(bouclier)), police)
 		icone(ci, c - Vector2(ray * 1.15, ray * 2.3), "bouclier", maxf(5.0, ray * 0.45))
 
 
-static func _pastille(ci: CanvasItem, c: Vector2, ray: float, col: Color, txt: String, police: Font) -> void:
+## Pastille ronde avec un nombre. `plein` < 1 : elle se vide par le haut, comme une jauge.
+static func _pastille(ci: CanvasItem, c: Vector2, ray: float, col: Color, txt: String, police: Font,
+		plein := 1.0) -> void:
 	ci.draw_circle(c + Vector2(1.5, 2.5), ray + 1.0, Color(0, 0, 0, 0.45))
 	ci.draw_circle(c, ray + 1.5, Color(0.12, 0.08, 0.05))
-	ci.draw_circle(c, ray, col.darkened(0.15))
-	ci.draw_circle(c + Vector2(0, -ray * 0.25), ray * 0.7, Color(col.lightened(0.35), 0.35))
+	if plein >= 0.999:
+		ci.draw_circle(c, ray, col.darkened(0.15))
+		ci.draw_circle(c + Vector2(0, -ray * 0.25), ray * 0.7, Color(col.lightened(0.35), 0.35))
+	else:
+		ci.draw_circle(c, ray, Color(0.07, 0.05, 0.04))   # partie vide
+		if plein > 0.0:
+			# segment de disque sous le niveau : angles où le cercle passe sous la ligne
+			var h := clampf(1.0 - 2.0 * plein, -1.0, 1.0)
+			var a0 := asin(h)
+			var pts := PackedVector2Array()
+			for n in 25:
+				var a := lerpf(a0, PI - a0, n / 24.0)
+				pts.append(c + Vector2(cos(a), sin(a)) * ray)
+			if pts.size() >= 3 and absf(PI - 2.0 * a0) > 0.05:
+				ci.draw_colored_polygon(pts, col.darkened(0.15))
+				# surface du liquide : un liseré clair
+				ci.draw_line(pts[0], pts[pts.size() - 1], Color(col.lightened(0.45), 0.8), 1.5)
 	ci.draw_arc(c, ray - 1.0, 0, TAU, 24, Color(1, 0.85, 0.5, 0.8), 1.5)
 	var taille := roundi(ray * (1.05 if txt.length() < 3 else 0.85))
 	var t := police.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille)
