@@ -494,6 +494,21 @@ static func cases(def: Dictionary, ancre: Vector2i) -> Array:
 # case doit être occupée par une carte de cette famille (principale ou non), et chaque carte qui touche
 # le motif doit y tenir entièrement. Les cartes du motif se fondent alors en la légendaire, à leur place.
 
+# --- Robustesse : PV par case selon la carte (15 par case pour une carte « normale ») ----------------
+const PV_CASE := 15.0
+const ROBUSTESSES := {"fragile": 0.6, "normale": 1.0, "robuste": 1.5, "rempart": 2.0}
+const NOMS_ROBUSTESSES := {"fragile": "Fragile", "normale": "Normale", "robuste": "Robuste", "rempart": "Rempart"}
+
+
+static func robustesse(def: Dictionary) -> float:
+	return float(ROBUSTESSES.get(String(def.get("robustesse", "normale")), 1.0))
+
+
+## PV d'une carte en combat B : 15 par case, × sa robustesse, × 2 par fusion.
+static func pv(def: Dictionary, niveau: int) -> float:
+	return roundf(PV_CASE * FORMES.get(def["forme"], [Vector2i.ZERO]).size() * robustesse(def)) * multiplicateur(niveau)
+
+
 static func legendaire(def: Dictionary) -> bool:
 	return bool(def.get("legendaire", false))
 
@@ -633,6 +648,12 @@ static func resume(def: Dictionary, niveau: int) -> String:
 				_:
 					morceaux.append("%s %s" % [_nombre(v), NOMS_EFFETS[k]])
 	var lignes := []
+	var rob := String(def.get("robustesse", "normale"))
+	var pv_txt := "%d PV" % int(pv(def, niveau))
+	if rob != "normale":
+		pv_txt += " (%s)" % NOMS_ROBUSTESSES.get(rob, rob)
+	if Incursion.moteur == "melee":   # combat B : chaque carte a ses PV
+		lignes.append(pv_txt)
 	if float(def.get("recharge", 0)) > 0:
 		if morceaux.is_empty():
 			lignes.append("Agit toutes les %s s" % _nombre(def["recharge"]))

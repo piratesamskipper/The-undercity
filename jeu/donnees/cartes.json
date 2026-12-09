@@ -26,7 +26,8 @@
     "par_filtre": "meme_famille"
    }
   ],
-  "image": "rats/02.png"
+  "image": "rats/02.png",
+  "robustesse": "robuste"
  },
  {
   "id": "surineur",
@@ -57,7 +58,8 @@
     "duree": "combat"
    }
   ],
-  "image": "rats/05.png"
+  "image": "rats/05.png",
+  "robustesse": "fragile"
  },
  {
   "id": "fronde",
@@ -95,7 +97,8 @@
    "bouclier": 12
   },
   "regles": [],
-  "image": "rats/87.png"
+  "image": "rats/87.png",
+  "robustesse": "robuste"
  },
  {
   "id": "nuee",
@@ -398,7 +401,8 @@
    "bouclier": 16
   },
   "regles": [],
-  "image": "garde/14.png"
+  "image": "garde/14.png",
+  "robustesse": "rempart"
  },
  {
   "id": "poix",
@@ -579,7 +583,8 @@
     "par_filtre": "meme_famille"
    }
   ],
-  "image": "garde/38.png"
+  "image": "garde/38.png",
+  "robustesse": "rempart"
  },
  {
   "id": "tireurs_elite",
@@ -610,7 +615,8 @@
     "duree": "combat"
    }
   ],
-  "image": "garde/08.png"
+  "image": "garde/08.png",
+  "robustesse": "fragile"
  },
  {
   "id": "sergent",
@@ -701,7 +707,8 @@
     "duree": "combat"
    }
   ],
-  "image": "rats/52.png"
+  "image": "rats/52.png",
+  "robustesse": "robuste"
  },
  {
   "id": "abomination",

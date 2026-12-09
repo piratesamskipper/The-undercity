@@ -402,6 +402,9 @@ func cartes_jcj_defaut() -> Array:
 
 ## Cartes enregistrées avant l'ajout des familles : on reprend les familles (et nouveaux effets)
 ## des cartes par défaut de même id, et on ajoute les nouvelles cartes par défaut absentes.
+const CHAMPS_AJOUTES := ["robustesse", "portee", "legendaire", "motif"]
+
+
 func _completer_cartes_jcj() -> void:
 	var defaut := cartes_jcj_defaut()
 	var anciennes: bool = not cartes_jcj.is_empty() and not cartes_jcj[0].has("types")
@@ -410,10 +413,13 @@ func _completer_cartes_jcj() -> void:
 		ids[c["id"]] = c
 	for d in defaut:
 		if not ids.has(d["id"]):
-			if anciennes:
+			if anciennes or Cartes.legendaire(d):   # les légendaires n'existent pas dans l'éditeur du jeu
 				cartes_jcj.append(d)
 			continue
 		var c: Dictionary = ids[d["id"]]
+		for cle in CHAMPS_AJOUTES:   # champs apparus après l'enregistrement de ces cartes
+			if d.has(cle) and not c.has(cle):
+				c[cle] = d[cle]
 		if not c.has("types"):   # ancien format : types, familles et règles de la version de base
 			c["types"] = d.get("types", [])
 			c.erase("type")

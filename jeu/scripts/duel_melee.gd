@@ -2,7 +2,7 @@ class_name DuelMelee
 extends DuelInitiative
 ## PROTOTYPE — version B de la file d'initiative : les cartes s'affrontent (fiche système du GDD).
 ##
-## Chaque carte a des PV (pv_case par case occupée, × le multiplicateur de niveau) et meurt à 0.
+## Chaque carte a des PV (pv_case par case occupée, × sa robustesse, × le multiplicateur de niveau) et meurt à 0.
 ## Portée : une carte de mêlée n'agit que si aucune alliée vivante n'est devant elle sur l'une de ses
 ## rangées ; une carte à distance agit d'où elle veut ; une carte de soutien n'attaque pas.
 ## Les coups visent la première carte adverse de la rangée, sinon de la rangée adverse la plus proche.
@@ -47,7 +47,7 @@ func _init(definitions: Dictionary, plateau_joueur: Array, plateau_adverse: Arra
 			_ancres_depart[k].append(plateau[i]["ancre"])
 			var cs: Array = Cartes.cases(d, plateau[i]["ancre"])
 			c["cases"] = cs
-			c["pv_max"] = pv_case * cs.size() * Cartes.multiplicateur(c["niveau"])
+			c["pv_max"] = roundf(pv_case * cs.size() * Cartes.robustesse(d)) * Cartes.multiplicateur(c["niveau"])
 			c["pv"] = c["pv_max"]
 			c["mort"] = false
 			c["poison_c"] = 0.0
