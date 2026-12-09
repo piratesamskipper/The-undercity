@@ -640,5 +640,122 @@
    }
   ],
   "image": "garde/20.png"
+ },
+ {
+  "id": "roi_des_rats",
+  "nom": "Le Roi des rats",
+  "faction": "HR",
+  "types": [
+   "troupe"
+  ],
+  "familles": [
+   "vermine"
+  ],
+  "forme": "O4",
+  "rang": 3,
+  "legendaire": true,
+  "motif": [
+   [
+    0,
+    0,
+    "vermine"
+   ],
+   [
+    1,
+    0,
+    "vermine"
+   ],
+   [
+    0,
+    1,
+    "vermine"
+   ],
+   [
+    1,
+    1,
+    "vermine"
+   ]
+  ],
+  "recharge": 4.0,
+  "action": {
+   "degats": 14
+  },
+  "regles": [
+   {
+    "genre": "passif",
+    "effet": "principale",
+    "valeur": 2,
+    "cible": "soi",
+    "filtre": "",
+    "par": "toutes",
+    "par_filtre": "meme_famille"
+   },
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "source": "soi",
+    "effet": "degats",
+    "valeur": 2,
+    "cible": "toutes",
+    "filtre": "meme_famille",
+    "duree": "combat"
+   }
+  ],
+  "image": "rats/52.png"
+ },
+ {
+  "id": "abomination",
+  "nom": "L'Abomination",
+  "faction": "HR",
+  "types": [
+   "troupe"
+  ],
+  "familles": [
+   "mutation",
+   "vermine"
+  ],
+  "forme": "T4",
+  "rang": 3,
+  "legendaire": true,
+  "motif": [
+   [
+    0,
+    0,
+    "vermine"
+   ],
+   [
+    1,
+    0,
+    "mutation"
+   ],
+   [
+    2,
+    0,
+    "vermine"
+   ],
+   [
+    1,
+    1,
+    "mutation"
+   ]
+  ],
+  "recharge": 6.0,
+  "action": {
+   "degats": 24,
+   "poison": 3
+  },
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "source": "soi",
+    "effet": "principale",
+    "valeur": 4,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat"
+   }
+  ],
+  "image": "rats/63.png"
  }
 ]

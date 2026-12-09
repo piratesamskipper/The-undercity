@@ -64,7 +64,8 @@ var attente_b := 0.0
 var montee := 0.0                # la file monte doucement d'une rangée après chaque action
 var en_scene := Vector2i(-1, -1) # carte qui agit en ce moment (affichée en haut de la file)
 var bouton_ordre: Button
-var ordre_arme := false          # l'ordre de faction attend qu'on touche une carte (le combat est en pause)
+var ordre_arme := false
+var grimoire_ouvert := false     # le grimoire des légendaires remplace le texte de préparation          # l'ordre de faction attend qu'on touche une carte (le combat est en pause)
 
 
 func _ready() -> void:
@@ -645,7 +646,7 @@ func _remplir_actions() -> void:
 	if _mode_b():
 		chrono.text = "Manche %d" % (duel as DuelMelee).manche
 	var prepa: bool = duel == null and inc.phase.begins_with("preparation")
-	bouton_combat.visible = prepa and not reserve_ouverte
+	bouton_combat.visible = prepa and not reserve_ouverte and not grimoire_ouvert
 	if prepa:
 		bouton_combat.text = "⚔  Combat " + ("contre les monstres" if inc.phase == "preparation_pve" else "JCJ")
 
@@ -684,6 +685,14 @@ func _remplir_panneau() -> void:
 		return
 	if message != "":
 		_texte(message, Color(1, 0.6, 0.4))
+	var motifs := 0
+	if inc.phase != "fin":
+		motifs = _motifs_realises()
+	if grimoire_ouvert and inc.phase.begins_with("preparation"):
+		_grimoire()
+		return
+	if motifs > 0 and inc.phase.begins_with("preparation"):
+		return   # l'encart d'invocation prend la place des explications, au-dessus du bouton de combat
 	match inc.phase:
 		"evenement":
 			_titre("Étage %d — %s · %s porte" % [inc.etage, inc.nom_zone(), "première" if inc.porte == 1 else "deuxième"])
@@ -722,6 +731,7 @@ func _remplir_panneau() -> void:
 			if inc.dernier != "":
 				_texte(inc.dernier, Color(0.95, 0.8, 0.3))
 			_texte_talents()
+			_bouton(panneau, "Grimoire des légendaires", func(): grimoire_ouvert = true; rafraichir(), 0, 48)
 		"niveau":
 			_titre("Niveau %d !" % inc.niveau)
 			var z := inc.zone_plateau()
@@ -753,6 +763,79 @@ func _remplir_panneau() -> void:
 			_texte("Butin conservé : %d%s" % [inc.butin_final(), " (3/4 de %d)" % inc.butin if inc.issue == "elimine" else ""],
 					Color(0.95, 0.8, 0.3))
 			_bouton(panneau, "Nouvelle incursion", nouvelle_incursion, 0, 64)
+
+
+## Motifs de légendaires réalisés sur le plateau : un encart par légendaire, avec son bouton d'invocation.
+func _motifs_realises() -> int:
+	var liste := inc.motifs_realises()
+	for m in liste:
+		var id: String = m["id"]
+		var d: Dictionary = defs[id]
+		var cadre := PanelContainer.new()
+		cadre.add_theme_stylebox_override("panel", _style_bouton(Color(0.1, 0.12, 0.2, 0.92), Color(0.6, 0.85, 1.0)))
+		var boite := VBoxContainer.new()
+		cadre.add_child(boite)
+		var t := _texte("✦ Motif réalisé : %s" % d["nom"], Color(0.75, 0.92, 1.0), boite)
+		t.add_theme_font_size_override("font_size", 21)
+		Donnees.en_titre(t)
+		_texte("Les %d cartes du motif (entourées sur ton plateau) peuvent se fondre en cette carte légendaire. Elles disparaissent, avec leurs niveaux et leurs bonus." % (m["indices"] as Array).size(),
+			Color(0.85, 0.88, 0.95), boite)
+		_texte(Cartes.resume(d, 1), Color(0.95, 0.85, 0.55), boite)
+		var b := _bouton(boite, "✦  Invoquer %s" % d["nom"], func(): _invoquer(id), 0, 56)
+		b.add_theme_stylebox_override("normal", _style_bouton(Color(0.2, 0.32, 0.55), Color(0.7, 0.9, 1.0)))
+		panneau.add_child(cadre)
+	return liste.size()
+
+
+func _invoquer(id: String) -> void:
+	if inc.invoquer(id) == "":
+		return
+	var g: Array = Donnees.partie.get("grimoire", [])
+	if not id in g:
+		g.append(id)
+		Donnees.partie["grimoire"] = g
+		Donnees.sauver_partie()
+	selection = {}
+	Sons.jouer("soin", 0.0)
+	vue_joueur.secouer(0.3)
+	rafraichir()
+
+
+## Grimoire : les légendaires de la faction. Découvertes : motif complet et carte ;
+## sinon la silhouette du motif et les familles qu'il demande, sans leur place.
+func _grimoire() -> void:
+	_titre("Grimoire des légendaires")
+	_texte("Une légendaire ne se recrute pas : dispose des cartes de ses familles selon son motif, sur ton plateau, en dehors des combats. Chacune ne s'obtient qu'une fois par incursion.")
+	var connues: Array = Donnees.partie.get("grimoire", [])
+	var ligne := HBoxContainer.new()
+	ligne.add_theme_constant_override("separation", 14)
+	for id in defs:
+		var d: Dictionary = defs[id]
+		if not Cartes.legendaire(d) or d.get("faction", "") != inc.faction:
+			continue
+		var connue: bool = id in connues or id in inc.legendaires
+		var col := VBoxContainer.new()
+		col.custom_minimum_size = Vector2(minf(260.0, (zone_droite.size.x - 40) / 2.0), 0)
+		var nom := _texte(d["nom"] if connue else "???", Color(0.75, 0.92, 1.0), col)
+		Donnees.en_titre(nom)
+		var mm := MotifMini.new()
+		mm.motif = Cartes.motif(d)
+		mm.connu = connue
+		mm.custom_minimum_size = Vector2(150, 90)
+		col.add_child(mm)
+		if connue:
+			_texte(Cartes.resume(d, 1), Color(0.95, 0.85, 0.55), col)
+		else:
+			var compte := {}
+			for e in Cartes.motif(d):
+				compte[e["famille"]] = compte.get(e["famille"], 0) + 1
+			var morceaux := []
+			for f in compte:
+				morceaux.append("%s ×%d" % [Cartes.nom_famille(f), compte[f]])
+			_texte("Demande : " + ", ".join(morceaux), Color(0.85, 0.85, 0.8), col)
+		ligne.add_child(col)
+	panneau.add_child(ligne)
+	_bouton(panneau, "Fermer le grimoire", func(): grimoire_ouvert = false; rafraichir(), 0, 48)
 
 
 ## Bouton de confirmation sous une rangée de choix : grisé tant que rien n'est désigné.
@@ -1408,6 +1491,20 @@ class VuePlateau extends Control:
 	func _dessiner_chiffres() -> void:
 		for n in noeuds:
 			n.chiffres(calque_chiffres)
+		if role == "joueur" and ecran.duel == null and ecran.inc != null:
+			_dessiner_motifs()
+
+	## Motifs de légendaires réalisés : les cases du motif brillent, en attendant l'invocation.
+	func _dessiner_motifs() -> void:
+		var c_t := size.x / Cartes.COLONNES
+		var t := Time.get_ticks_msec() / 1000.0
+		var a := 0.55 + 0.35 * sin(t * 3.0)
+		for m in ecran.inc.motifs_realises():
+			for e in Cartes.motif(ecran.defs[m["id"]]):
+				var c: Vector2i = m["ancre"] + e["case"]
+				var r := Rect2(Vector2(c) * c_t + Vector2(2, 2), Vector2.ONE * (c_t - 4))
+				calque_chiffres.draw_rect(r, Color(0.6, 0.85, 1.0, a), false, 3.0)
+				calque_chiffres.draw_rect(r.grow(3), Color(0.6, 0.85, 1.0, a * 0.4), false, 3.0)
 
 	func secouer(d: float) -> void:
 		secousse = maxf(secousse, d)
@@ -2119,3 +2216,26 @@ class FileAction extends Control:
 				ecran.toucher_file(r)
 				accept_event()
 				return
+
+
+# =============================================================================
+## Petite grille d'un motif de légendaire (grimoire) : cases colorées par famille,
+## lettres des familles seulement si la légendaire est connue.
+class MotifMini extends Control:
+	var motif: Array = []
+	var connu := false
+	const COULEURS := {"vermine": Color(0.55, 0.42, 0.3), "mutation": Color(0.45, 0.6, 0.2),
+		"ingenieurs": Color(0.55, 0.5, 0.35), "assassin": Color(0.45, 0.2, 0.25), "formation": Color(0.3, 0.4, 0.6),
+		"entrainement": Color(0.55, 0.35, 0.2), "loyaute": Color(0.6, 0.5, 0.2), "magie": Color(0.45, 0.3, 0.6)}
+
+	func _draw() -> void:
+		var police := ThemeDB.fallback_font
+		var c := minf(size.y / 2.0, 40.0)
+		for e in motif:
+			var k: Vector2i = e["case"]
+			var r := Rect2(Vector2(k) * c + Vector2(2, 2), Vector2.ONE * (c - 4))
+			var f: String = e["famille"]
+			draw_rect(r, COULEURS.get(f, Color.GRAY) if connu else Color(0.25, 0.3, 0.4))
+			draw_rect(r, Color(0.6, 0.85, 1.0, 0.8), false, 1.5)
+			var lettre := Cartes.nom_famille(f).substr(0, 1) if connu else "?"
+			draw_string(police, r.position + Vector2(0, r.size.y * 0.68), lettre, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color.WHITE)

@@ -21,6 +21,9 @@ const FORMES := {
 	"L2": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1)],   # coin en haut à droite
 	"L3": [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1)],   # coin en bas à gauche
 	"L4": [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)],   # coin en bas à droite
+	# formes des cartes légendaires (4 cases), qu'on n'obtient qu'en réalisant leur motif
+	"O4": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)],   # carré
+	"T4": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(1, 1)],   # T
 }
 
 ## Types de cartes, communs aux deux factions. Une carte en a un ou plusieurs (le premier donne sa couleur).
@@ -483,6 +486,72 @@ static func cases(def: Dictionary, ancre: Vector2i) -> Array:
 	for o in FORMES.get(def["forme"], [Vector2i.ZERO]):
 		res.append(ancre + o)
 	return res
+
+
+# --- Cartes légendaires -----------------------------------------------------------------------
+# Une légendaire ne se recrute pas et ne fusionne pas : on l'obtient en disposant ses cartes selon son
+# motif. Le motif ("motif" : [[x, y, famille], ...]) couvre exactement la forme de la légendaire ; chaque
+# case doit être occupée par une carte de cette famille (principale ou non), et chaque carte qui touche
+# le motif doit y tenir entièrement. Les cartes du motif se fondent alors en la légendaire, à leur place.
+
+static func legendaire(def: Dictionary) -> bool:
+	return bool(def.get("legendaire", false))
+
+
+## Motif d'une légendaire : [{case: Vector2i, famille}].
+static func motif(def: Dictionary) -> Array:
+	var res := []
+	for m in def.get("motif", []):
+		res.append({"case": Vector2i(int(m[0]), int(m[1])), "famille": String(m[2])})
+	return res
+
+
+## Motifs réalisés sur un plateau : [{id, ancre, indices}] (une seule fois chaque légendaire,
+## sauf celles de `exclues`, déjà obtenues). Seules les légendaires de la faction comptent.
+static func motifs_realises(plateau: Array, defs: Dictionary, faction: String, exclues: Array = []) -> Array:
+	var res := []
+	var occ := occupation(plateau, defs)
+	for id in defs:
+		var d: Dictionary = defs[id]
+		if not legendaire(d) or d.get("faction", "") != faction or id in exclues:
+			continue
+		var m := motif(d)
+		if m.is_empty():
+			continue
+		var trouve := {}
+		for y in range(-3, RANGEES):
+			for x in range(-3, COLONNES):
+				var ancre := Vector2i(x, y)
+				var indices := _motif_ici(plateau, defs, occ, m, ancre)
+				if not indices.is_empty():
+					trouve = {"id": id, "ancre": ancre, "indices": indices}
+					break
+			if not trouve.is_empty():
+				break
+		if not trouve.is_empty():
+			res.append(trouve)
+	return res
+
+
+static func _motif_ici(plateau: Array, defs: Dictionary, occ: Dictionary, m: Array, ancre: Vector2i) -> Array:
+	var dedans := {}
+	var indices := []
+	for e in m:
+		var c: Vector2i = ancre + e["case"]
+		dedans[c] = true
+		if not occ.has(c):
+			return []
+		var i: int = occ[c]
+		var d: Dictionary = defs[plateau[i]["id"]]
+		if legendaire(d) or not String(e["famille"]) in familles(d):
+			return []
+		if not i in indices:
+			indices.append(i)
+	for i in indices:   # chaque carte du motif y tient entièrement
+		for c in cases(defs[plateau[i]["id"]], plateau[i]["ancre"]):
+			if not dedans.has(c):
+				return []
+	return indices
 
 
 ## Partie ouverte du plateau au niveau `niveau` du seigneur.

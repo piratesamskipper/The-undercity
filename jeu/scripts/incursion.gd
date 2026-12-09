@@ -37,6 +37,7 @@ var niveaux_a_choisir := 0
 var phase_apres := ""           # phase à reprendre après le choix de niveau
 var choix_niveau: Array = []               # dernière fusion (affichée par l'écran puis effacée)
 var rng := RandomNumberGenerator.new()
+var legendaires: Array = []     # légendaires déjà obtenues pendant cette incursion (une fois chacune)
 ## Moteur de combat : « temps » (recharges en secondes) ou « initiative » (prototype en simulation).
 static var moteur := "temps"     # ou « melee » : version B, les cartes s'affrontent
 
@@ -100,7 +101,7 @@ func mort_subite() -> bool:
 func _cartes_disponibles(camp: String) -> Array:
 	var res := []
 	for id in defs:
-		if defs[id]["faction"] == camp and int(defs[id]["rang"]) <= zone():
+		if defs[id]["faction"] == camp and int(defs[id]["rang"]) <= zone() and not Cartes.legendaire(defs[id]):
 			res.append(id)
 	return res
 
@@ -130,7 +131,10 @@ func generer_options() -> void:
 	var pool := _cartes_disponibles(faction)
 	pool.shuffle()
 	# un doublon d'une carte possédée (fusion) quand c'est possible
-	var doublons := possedees().filter(func(p): return int(p["carte"]["niveau"]) < NIVEAU_MAX)
+	var doublons := []
+	for p in possedees():   # une légendaire ne fusionne pas
+		if int(p["carte"]["niveau"]) < NIVEAU_MAX and not Cartes.legendaire(defs[p["carte"]["id"]]):
+			doublons.append(p)
 	if not doublons.is_empty():
 		var c: Dictionary = doublons[rng.randi() % doublons.size()]["carte"]
 		options.append(_option_recrue(c["id"], int(c["niveau"])))
@@ -142,7 +146,7 @@ func generer_options() -> void:
 		options.append(_option_recrue(id, n))
 	var ameliorables := []
 	for i in plateau.size():
-		if int(plateau[i]["niveau"]) < NIVEAU_MAX:
+		if int(plateau[i]["niveau"]) < NIVEAU_MAX and not Cartes.legendaire(defs[plateau[i]["id"]]):
 			ameliorables.append(i)
 	if not ameliorables.is_empty():
 		var i: int = ameliorables[rng.randi() % ameliorables.size()]
@@ -340,6 +344,30 @@ func ranger(i: int) -> bool:
 	return deplacer_carte("plateau", i, "reserve", a)
 
 
+# --- Légendaires ---------------------------------------------------------------
+
+## Motifs de légendaires réalisés sur le plateau (hors légendaires déjà obtenues).
+func motifs_realises() -> Array:
+	return Cartes.motifs_realises(plateau, defs, faction, legendaires)
+
+
+## Fond les cartes d'un motif réalisé en leur légendaire, à leur place. Renvoie son id, "" si impossible.
+func invoquer(id: String) -> String:
+	for m in motifs_realises():
+		if m["id"] != id:
+			continue
+		var indices: Array = m["indices"].duplicate()
+		indices.sort()
+		indices.reverse()
+		for i in indices:
+			plateau.remove_at(i)
+		plateau.append({"id": id, "niveau": 1, "ancre": m["ancre"]})
+		legendaires.append(id)
+		annonce = "Légendaire ! %s" % defs[id]["nom"]
+		return id
+	return ""
+
+
 # --- Combats -----------------------------------------------------------------
 
 ## Plateau adverse généré : plus de cartes et de meilleurs niveaux en profondeur.
@@ -414,7 +442,7 @@ func generer_choix_niveau() -> void:
 		choix_niveau.append({"type": "talent", "id": t["id"], "texte": "%s : %s" % [t["nom"], t["texte"]]})
 	var ameliorables := []
 	for i in plateau.size():
-		if int(plateau[i]["niveau"]) < NIVEAU_MAX:
+		if int(plateau[i]["niveau"]) < NIVEAU_MAX and not Cartes.legendaire(defs[plateau[i]["id"]]):
 			ameliorables.append(i)
 	if not ameliorables.is_empty():
 		var i: int = ameliorables[rng.randi() % ameliorables.size()]

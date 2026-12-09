@@ -1,0 +1,59 @@
+# Test : cartes légendaires (motifs, invocation, une fois par incursion, hors recrutement).
+# Lancer depuis la racine : godot --headless --path jeu --script ../outils/tests/test_legendaires.gd
+extends SceneTree
+
+
+func _initialize():
+	var defs := {}
+	for d in JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes.json")):
+		defs[d["id"]] = d
+	var inc := Incursion.new(defs)
+	inc.niveau = 4
+	var ok := true
+	var echecs := []
+	# 1. carré de 4 Vermine d'une case : le Roi des rats
+	inc.plateau = [_c("nuee", 1, 0), _c("matrone", 2, 0), _c("sifflet", 1, 1), _c("rongeur_biais", 2, 1), _c("surineur", 0, 0)]
+	var m := inc.motifs_realises()
+	if not (m.size() == 1 and m[0]["id"] == "roi_des_rats" and m[0]["ancre"] == Vector2i(1, 0)):
+		echecs.append("carré de 4 Vermine : %s" % str(m))
+	if inc.invoquer("roi_des_rats") != "roi_des_rats" or inc.plateau.size() != 2:
+		echecs.append("invocation : %s" % str(inc.plateau))
+	# 2. une seule fois par incursion
+	inc.plateau = [_c("nuee", 0, 0), _c("matrone", 1, 0), _c("sifflet", 0, 1), _c("rongeur_biais", 1, 1)]
+	if not inc.motifs_realises().is_empty():
+		echecs.append("le Roi des rats revient une deuxième fois")
+	# 3. deux Esclaves en masse (2 cases) l'un sur l'autre : le carré, sur une nouvelle incursion
+	inc.legendaires.clear()
+	inc.plateau = [_c("esclaves", 0, 0), _c("esclaves", 0, 1)]
+	m = inc.motifs_realises()
+	if m.size() != 1:
+		echecs.append("deux Esclaves en masse : %s" % str(m))
+	# 4. une carte qui dépasse du motif l'annule
+	inc.plateau = [_c("esclaves", 1, 0), _c("nuee", 0, 0), _c("matrone", 0, 1), _c("sifflet", 1, 1)]
+	if not inc.motifs_realises().is_empty():
+		echecs.append("carte qui dépasse acceptée")
+	# 5. T de l'Abomination : Vermine, Mutation (Festin, 2 cases en colonne), Vermine
+	inc.plateau = [_c("nuee", 0, 0), _c("charogne", 1, 0), _c("matrone", 2, 0)]
+	m = inc.motifs_realises()
+	if not (m.size() == 1 and m[0]["id"] == "abomination"):
+		echecs.append("T de l'Abomination : %s" % str(m))
+	inc.invoquer("abomination")
+	var cs := Cartes.cases(defs["abomination"], inc.plateau[0]["ancre"])
+	if cs.size() != 4 or not Cartes.peut_placer([], defs, "abomination", Vector2i(0, 0), -1, Vector2i(4, 3)):
+		echecs.append("forme T4")
+	# 6. jamais proposée au recrutement ni chez l'adversaire
+	for e in 20:
+		inc.etage = 9
+		inc.generer_options()
+		for o in inc.options:
+			if o.get("type", "") == "carte" and Cartes.legendaire(defs[o["id"]]):
+				echecs.append("légendaire proposée au recrutement")
+	ok = echecs.is_empty()
+	for e in echecs:
+		print("ÉCHEC : ", e)
+	print("test_legendaires : ", "RÉUSSI" if ok else "ÉCHOUÉ")
+	quit(0 if ok else 1)
+
+
+func _c(id: String, x: int, y: int) -> Dictionary:
+	return {"id": id, "niveau": 1, "ancre": Vector2i(x, y)}

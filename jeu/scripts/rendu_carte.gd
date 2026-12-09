@@ -170,7 +170,10 @@ static func _cadre_sobre(ci: CanvasItem, cellules: Array, def: Dictionary, nivea
 				if r2.get_center().distance_to(attendu) < 6.0:
 					v[k] = true
 		voisins.append(v)
-	var atlas := cadre_illustre(String(def.get("faction", "")), niveau)
+	var legende := Cartes.legendaire(def)
+	var atlas := cadre_illustre(String(def.get("faction", "")), niveau, legende)
+	if legende:
+		_halo(ci, cellules, voisins)
 	# légère ombre colorée (couleur du type de la carte) le long des bords intérieurs
 	var teinte: Color = (Cartes.COULEURS_TYPES.get(Cartes.type_principal(def), Color.GRAY) as Color).lightened(0.3)
 	var largeur_ombre := ep * 3.2
@@ -194,9 +197,11 @@ static func _cadre_sobre(ci: CanvasItem, cellules: Array, def: Dictionary, nivea
 				ci.draw_rect(Rect2(Vector2(r.end.x - o - e, r.position.y), Vector2(e, ly)), col)
 	if atlas != null:
 		_cadre_atlas(ci, cellules, voisins, atlas)
+		if legende:
+			_eclats(ci, cellules, voisins)
 		return
 	# filet de métal : aplat, reflet côté extérieur, arête sombre côté illustration
-	var m := metal(niveau)
+	var m := DIAMANT if legende else metal(niveau)
 	var clair := m.lightened(0.5)
 	var sombre := m.darkened(0.55)
 	var f := maxf(1.0, ep * 0.35)
@@ -253,6 +258,69 @@ static func _cadre_sobre(ci: CanvasItem, cellules: Array, def: Dictionary, nivea
 			d_ = maxf(d_, r.end.x)
 	var rm := rayon_medaillon(cellules[0])
 	medaillon(ci, Vector2((g + d_) / 2.0, haut + rm * 0.62), rm, String(def.get("faction", "")), m)
+	if legende:
+		_eclats(ci, cellules, voisins)
+
+
+# --- Légendaires : cadre de diamant, halo qui respire, éclats qui courent le long du cadre ---------
+const DIAMANT := Color(0.72, 0.9, 1.0)
+
+
+## Bords extérieurs de la forme : [[début, fin]], dans l'ordre des cases.
+static func _bords_exterieurs(cellules: Array, voisins: Array) -> Array:
+	var res := []
+	for i in cellules.size():
+		var r: Rect2 = cellules[i]
+		var v: Dictionary = voisins[i]
+		var lx := r.size.x + (ECART_CASES if v["d"] else 0.0)
+		var ly := r.size.y + (ECART_CASES if v["b"] else 0.0)
+		if not v["h"]:
+			res.append([r.position, r.position + Vector2(lx, 0)])
+		if not v["d"]:
+			res.append([Vector2(r.end.x, r.position.y), Vector2(r.end.x, r.position.y + ly)])
+		if not v["b"]:
+			res.append([Vector2(r.position.x, r.end.y), Vector2(r.position.x + lx, r.end.y)])
+		if not v["g"]:
+			res.append([r.position, r.position + Vector2(0, ly)])
+	return res
+
+
+static func _halo(ci: CanvasItem, cellules: Array, voisins: Array) -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	var souffle := 0.5 + 0.5 * sin(t * 2.2)
+	for b in _bords_exterieurs(cellules, voisins):
+		for k in 4:
+			var e := 3.0 + k * 3.5
+			var a := (0.3 - k * 0.065) * (0.6 + 0.4 * souffle)
+			ci.draw_line(b[0], b[1], Color(0.55, 0.85, 1.0, a), e)
+
+
+static func _eclats(ci: CanvasItem, cellules: Array, voisins: Array) -> void:
+	var bords := _bords_exterieurs(cellules, voisins)
+	var total := 0.0
+	for b in bords:
+		total += (b[1] - b[0]).length() as float
+	if total <= 0.0:
+		return
+	var t := Time.get_ticks_msec() / 1000.0
+	var taille := clampf((cellules[0] as Rect2).size.x * 0.08, 6.0, 12.0)
+	for k in 3:
+		var d := fmod(t * 60.0 + total * k / 3.0, total)
+		for b in bords:
+			var l: float = (b[1] - b[0]).length()
+			if d <= l:
+				var p: Vector2 = b[0] + (b[1] - b[0]) * (d / l)
+				var pulse := 0.6 + 0.4 * sin(t * 7.0 + k * 2.0)
+				_etoile(ci, p, taille * pulse, Color(1, 1, 1, 0.9))
+				break
+			d -= l
+
+
+static func _etoile(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
+	var f := s * 0.18
+	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s), c + Vector2(f, 0), c + Vector2(0, s), c + Vector2(-f, 0)]), col)
+	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-s, 0), c + Vector2(0, -f), c + Vector2(s, 0), c + Vector2(0, f)]), col)
+	ci.draw_circle(c, f * 1.4, Color(0.8, 0.95, 1.0, col.a))
 
 
 # --- Cadre illustré (Hommes-rats) : un cadre peint, découpé en coins, bords et emblème ---------------
@@ -274,10 +342,11 @@ const PIQUES := 0.8   # les pointes des coins, un peu réduites pour ne pas trop
 static var _atlas_cadres := {}
 
 
-static func cadre_illustre(faction: String, niveau: int) -> Texture2D:
+static func cadre_illustre(faction: String, niveau: int, legende := false) -> Texture2D:
 	if not CADRES_ILLUSTRES.has(faction):
 		return null
-	var chemin: String = "res://images/" + CADRES_ILLUSTRES[faction] % NOMS_METAUX[clampi(niveau, 1, 3) - 1]
+	var metal_: String = "diamant" if legende else NOMS_METAUX[clampi(niveau, 1, 3) - 1]
+	var chemin: String = "res://images/" + CADRES_ILLUSTRES[faction] % metal_
 	if not _atlas_cadres.has(chemin):
 		_atlas_cadres[chemin] = load(chemin) if ResourceLoader.exists(chemin) else null
 	return _atlas_cadres[chemin]
