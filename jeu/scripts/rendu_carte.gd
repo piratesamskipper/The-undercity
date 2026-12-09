@@ -64,7 +64,7 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 		var k := (p - 0.8) / 0.2
 		bord = bord.lerp(col_charge.lightened(0.3), k * (0.6 + 0.4 * sin(t * 18.0)))
 		ep += 2.0 * k
-	# cadre de bois et coins de métal (selon le niveau), entièrement à l'intérieur des cases ;
+	# filet de métal (selon le niveau) aux coins arrondis, médaillon de faction ;
 	# le trait de couleur ne sert plus qu'à la sélection et à l'embrasement juste avant d'agir
 	var m := epaisseur_cadre(cellules[0])
 	_cadre_sobre(ci, cellules, def, niveau, m)
@@ -94,15 +94,16 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 	for r in cellules:
 		if absf(r.position.y - r0.position.y) < 2:
 			larg = maxf(larg, r.end.x - r0.position.x)
-	# le bandeau passe entre les deux coins de métal du haut
-	var c := m * COIN
-	ci.draw_rect(Rect2(r0.position + Vector2(c, m), Vector2(larg - 2.0 * c, 20)), Color(0, 0, 0, 0.65))
+	# le bandeau passe sous le médaillon de faction
+	var c := m
+	var y_nom := rayon_medaillon(r0) * 1.45
+	ci.draw_rect(Rect2(r0.position + Vector2(c, y_nom), Vector2(larg - 2.0 * c, 18)), Color(0, 0, 0, 0.6))
 	# à droite du bandeau, la place est prise par la pastille des chiffres
 	var place := rayon_pastille(r0) * 1.45
 	# plus d'étoiles : le métal des coins (bronze, argent, or) montre déjà le niveau
-	ci.draw_string(police, r0.position + Vector2(c + 3, 15 + m), def.get("nom", ""), HORIZONTAL_ALIGNMENT_LEFT,
+	ci.draw_string(police, r0.position + Vector2(c + 3, 13 + y_nom), def.get("nom", ""), HORIZONTAL_ALIGNMENT_LEFT,
 			larg - place - 8 - c, 13, Color.WHITE)
-	var y_mot := 34.0 + m
+	var y_mot := 32.0 + y_nom
 	# sur le plateau (details = false) ou les toutes petites cartes, pas de mots-clés : l'illustration d'abord
 	var assez_grande := details and r0.size.y >= 110.0
 	if assez_grande and not Cartes.familles(def).is_empty():
@@ -131,28 +132,32 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 		chiffres(ci, cellules, def, niveau, valeurs, etat)
 
 
-# --- Cadre des cartes : bois sombre biseauté, coins de métal selon le niveau ---------------------
+# --- Cadre des cartes : filet de métal fin, coins arrondis, médaillon de faction -----------------
 # Dessiné par le jeu plutôt qu'illustré : à la taille d'une carte sur téléphone, seules des formes
-# franches restent lisibles. Tout reste à l'intérieur des cases : les cartes voisines ne se chevauchent pas.
+# franches restent lisibles. Le métal (bronze, argent, or) montre le niveau. Tout reste dans les cases,
+# sauf le médaillon qui mord à peine sur l'espace entre deux cartes.
 const ECART_CASES := 4.0
-const COIN := 2.1   # côté des coins de métal, en épaisseurs de cadre
-const BOIS := {"HR": Color(0.27, 0.17, 0.11), "G": Color(0.17, 0.2, 0.27)}
+const ARRONDI := 2.6   # rayon des coins, en épaisseurs de cadre
+const FOND_COIN := Color(0.08, 0.07, 0.06)   # ce qu'on voit derrière un coin arrondi (case du plateau)
 const METAUX := [Color(0.74, 0.47, 0.24), Color(0.8, 0.82, 0.86), Color(0.98, 0.78, 0.28)]   # bronze, argent, or
+const OS_ := Color(0.93, 0.89, 0.8)
 
 
 static func epaisseur_cadre(r: Rect2) -> float:
-	return clampf(minf(r.size.x, r.size.y) * 0.06, 4.0, 9.0)
+	return clampf(minf(r.size.x, r.size.y) * 0.022, 2.0, 3.5)
 
 
-## Couleur du métal des coins : bronze au niveau 1, argent au 2, or au 3 et plus.
+## Couleur du métal : bronze au niveau 1, argent au 2, or au 3 et plus.
 static func metal(niveau: int) -> Color:
 	return METAUX[clampi(niveau, 1, 3) - 1]
 
 
+## Rayon du médaillon de faction.
+static func rayon_medaillon(r0: Rect2) -> float:
+	return clampf(minf(r0.size.x, r0.size.y) * 0.1, 8.0, 13.0)
+
+
 static func _cadre_sobre(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: int, ep: float) -> void:
-	var bois: Color = BOIS.get(String(def.get("faction", "")), Color(0.24, 0.2, 0.16))
-	var clair := bois.lightened(0.28)
-	var sombre := bois.darkened(0.55)
 	var pas := ECART_CASES
 	var voisins := []
 	for r in cellules:
@@ -165,9 +170,9 @@ static func _cadre_sobre(ci: CanvasItem, cellules: Array, def: Dictionary, nivea
 				if r2.get_center().distance_to(attendu) < 6.0:
 					v[k] = true
 		voisins.append(v)
-	# légère ombre colorée (couleur du type de la carte) le long des bords intérieurs du cadre
+	# légère ombre colorée (couleur du type de la carte) le long des bords intérieurs
 	var teinte: Color = (Cartes.COULEURS_TYPES.get(Cartes.type_principal(def), Color.GRAY) as Color).lightened(0.3)
-	var largeur_ombre := ep * 1.6
+	var largeur_ombre := ep * 3.2
 	var bandes := 6
 	for i in cellules.size():
 		var r: Rect2 = cellules[i]
@@ -177,7 +182,7 @@ static func _cadre_sobre(ci: CanvasItem, cellules: Array, def: Dictionary, nivea
 		for j in bandes:
 			var e := largeur_ombre / bandes
 			var o := ep + j * e
-			var col := Color(teinte.r, teinte.g, teinte.b, 0.7 * pow(1.0 - float(j) / bandes, 1.5))
+			var col := Color(teinte.r, teinte.g, teinte.b, 0.6 * pow(1.0 - float(j) / bandes, 1.5))
 			if not v["h"]:
 				ci.draw_rect(Rect2(r.position + Vector2(0, o), Vector2(lx, e)), col)
 			if not v["b"]:
@@ -186,46 +191,125 @@ static func _cadre_sobre(ci: CanvasItem, cellules: Array, def: Dictionary, nivea
 				ci.draw_rect(Rect2(r.position + Vector2(o, 0), Vector2(e, ly)), col)
 			if not v["d"]:
 				ci.draw_rect(Rect2(Vector2(r.end.x - o - e, r.position.y), Vector2(e, ly)), col)
-	# bordures : aplat, arête claire côté extérieur, arête sombre côté illustration
+	# filet de métal : aplat, reflet côté extérieur, arête sombre côté illustration
+	var m := metal(niveau)
+	var clair := m.lightened(0.5)
+	var sombre := m.darkened(0.55)
+	var f := maxf(1.0, ep * 0.35)
 	for i in cellules.size():
 		var r: Rect2 = cellules[i]
 		var v: Dictionary = voisins[i]
 		var lx := r.size.x + (pas if v["d"] else 0.0)
 		var ly := r.size.y + (pas if v["b"] else 0.0)
 		if not v["h"]:
-			ci.draw_rect(Rect2(r.position, Vector2(lx, ep)), bois)
-			ci.draw_rect(Rect2(r.position, Vector2(lx, 1.5)), clair)
-			ci.draw_rect(Rect2(r.position + Vector2(0, ep - 1.5), Vector2(lx, 1.5)), sombre)
+			ci.draw_rect(Rect2(r.position, Vector2(lx, ep)), m)
+			ci.draw_rect(Rect2(r.position, Vector2(lx, f)), clair)
+			ci.draw_rect(Rect2(r.position + Vector2(0, ep - f), Vector2(lx, f)), sombre)
 		if not v["b"]:
-			ci.draw_rect(Rect2(Vector2(r.position.x, r.end.y - ep), Vector2(lx, ep)), bois)
-			ci.draw_rect(Rect2(Vector2(r.position.x, r.end.y - ep), Vector2(lx, 1.5)), sombre)
-			ci.draw_rect(Rect2(Vector2(r.position.x, r.end.y - 1.5), Vector2(lx, 1.5)), sombre.darkened(0.3))
+			ci.draw_rect(Rect2(Vector2(r.position.x, r.end.y - ep), Vector2(lx, ep)), m.darkened(0.15))
+			ci.draw_rect(Rect2(Vector2(r.position.x, r.end.y - ep), Vector2(lx, f)), sombre)
 		if not v["g"]:
-			ci.draw_rect(Rect2(r.position, Vector2(ep, ly)), bois)
-			ci.draw_rect(Rect2(r.position, Vector2(1.5, ly)), clair)
-			ci.draw_rect(Rect2(r.position + Vector2(ep - 1.5, 0), Vector2(1.5, ly)), sombre)
+			ci.draw_rect(Rect2(r.position, Vector2(ep, ly)), m)
+			ci.draw_rect(Rect2(r.position, Vector2(f, ly)), clair)
+			ci.draw_rect(Rect2(r.position + Vector2(ep - f, 0), Vector2(f, ly)), sombre)
 		if not v["d"]:
-			ci.draw_rect(Rect2(Vector2(r.end.x - ep, r.position.y), Vector2(ep, ly)), bois)
-			ci.draw_rect(Rect2(Vector2(r.end.x - ep, r.position.y), Vector2(1.5, ly)), sombre)
-			ci.draw_rect(Rect2(Vector2(r.end.x - 1.5, r.position.y), Vector2(1.5, ly)), sombre.darkened(0.3))
-	# coins de métal aux angles saillants, avec un rivet
-	var m := metal(niveau)
-	var c := ep * COIN
+			ci.draw_rect(Rect2(Vector2(r.end.x - ep, r.position.y), Vector2(ep, ly)), m.darkened(0.15))
+			ci.draw_rect(Rect2(Vector2(r.end.x - ep, r.position.y), Vector2(f, ly)), sombre)
+	# coins saillants arrondis : on masque l'angle, puis un quart de cercle de métal
+	var rc := ep * ARRONDI
 	for i in cellules.size():
 		var r: Rect2 = cellules[i]
 		var v: Dictionary = voisins[i]
-		var coins := [[not v["h"] and not v["g"], r.position], [not v["h"] and not v["d"], Vector2(r.end.x - c, r.position.y)],
-			[not v["b"] and not v["g"], Vector2(r.position.x, r.end.y - c)], [not v["b"] and not v["d"], r.end - Vector2(c, c)]]
+		# [saillant, angle, centre de l'arrondi, angle de départ]
+		var coins := [[not v["h"] and not v["g"], r.position, r.position + Vector2(rc, rc), PI],
+			[not v["h"] and not v["d"], Vector2(r.end.x, r.position.y), Vector2(r.end.x - rc, r.position.y + rc), PI * 1.5],
+			[not v["b"] and not v["d"], r.end, r.end - Vector2(rc, rc), 0.0],
+			[not v["b"] and not v["g"], Vector2(r.position.x, r.end.y), Vector2(r.position.x + rc, r.end.y - rc), PI * 0.5]]
 		for k in coins:
 			if not k[0]:
 				continue
-			var q := Rect2(k[1], Vector2(c, c))
-			ci.draw_rect(q, m.darkened(0.25))
-			ci.draw_rect(q.grow(-1.2), m)
-			ci.draw_rect(Rect2(q.position + Vector2(1.2, 1.2), Vector2(c - 2.4, 1.2)), m.lightened(0.45))
-			ci.draw_rect(q, Color(0.05, 0.03, 0.02), false, 1.0)
-			ci.draw_circle(q.get_center(), c * 0.17, m.darkened(0.45))
-			ci.draw_circle(q.get_center() - Vector2(0.6, 0.6), c * 0.09, m.lightened(0.5))
+			var centre: Vector2 = k[2]
+			var a0: float = k[3]
+			var masque := PackedVector2Array([k[1]])
+			for n in 9:
+				var a := a0 + PI * 0.5 * n / 8.0
+				masque.append(centre + Vector2(cos(a), sin(a)) * rc)
+			ci.draw_colored_polygon(masque, FOND_COIN)
+			ci.draw_arc(centre, rc - ep * 0.5, a0, a0 + PI * 0.5, 10, m, ep, true)
+			ci.draw_arc(centre, rc - ep + f * 0.5, a0, a0 + PI * 0.5, 10, sombre, f, true)
+	# médaillon de faction, au milieu du bord du haut
+	var haut := INF
+	for r in cellules:
+		haut = minf(haut, r.position.y)
+	var g := INF
+	var d_ := -INF
+	for r in cellules:
+		if absf(r.position.y - haut) < 2.0:
+			g = minf(g, r.position.x)
+			d_ = maxf(d_, r.end.x)
+	var rm := rayon_medaillon(cellules[0])
+	medaillon(ci, Vector2((g + d_) / 2.0, haut + rm * 0.62), rm, String(def.get("faction", "")), m)
+
+
+## Médaillon de faction : anneau de métal, fond sombre, emblème en os ou en métal clair.
+static func medaillon(ci: CanvasItem, c: Vector2, rm: float, faction: String, m: Color) -> void:
+	ci.draw_circle(c + Vector2(0.8, 1.5), rm + 0.8, Color(0, 0, 0, 0.5))
+	ci.draw_circle(c, rm + 0.8, m.darkened(0.6))
+	ci.draw_circle(c, rm, m)
+	ci.draw_arc(c, rm - 0.6, PI * 1.1, PI * 1.9, 10, m.lightened(0.55), 1.0, true)
+	ci.draw_circle(c, rm * 0.84, Color(0.1, 0.08, 0.07))
+	embleme(ci, c, rm * 0.74, faction)
+
+
+## Emblème d'une faction, dans un carré de demi-côté s : crâne de rat (Hommes-rats), poing fermé (Garde),
+## crâne humain (Nécromants), losange sinon.
+static func embleme(ci: CanvasItem, c: Vector2, s: float, faction: String) -> void:
+	var trou := Color(0.1, 0.08, 0.07)
+	match faction:
+		"HR":   # crâne de rat vu de face : boîte crânienne large et basse, long museau en pointe, incisives
+			var pts := PackedVector2Array()
+			for n in 13:
+				var a := PI + PI * n / 12.0
+				pts.append(c + Vector2(cos(a) * 0.7, sin(a) * 0.48 - 0.3) * s)
+			pts.append(c + Vector2(0.62, -0.05) * s)
+			pts.append(c + Vector2(0.14, 0.72) * s)
+			pts.append(c + Vector2(-0.14, 0.72) * s)
+			pts.append(c + Vector2(-0.62, -0.05) * s)
+			ci.draw_colored_polygon(pts, OS_)
+			# pommettes saillantes, orbites rondes, narines, incisives
+			ci.draw_circle(c + Vector2(-0.6, -0.08) * s, 0.15 * s, OS_)
+			ci.draw_circle(c + Vector2(0.6, -0.08) * s, 0.15 * s, OS_)
+			ci.draw_circle(c + Vector2(-0.3, -0.24) * s, 0.17 * s, trou)
+			ci.draw_circle(c + Vector2(0.3, -0.24) * s, 0.17 * s, trou)
+			ci.draw_circle(c + Vector2(-0.06, 0.5) * s, 0.05 * s, trou)
+			ci.draw_circle(c + Vector2(0.06, 0.5) * s, 0.05 * s, trou)
+			ci.draw_rect(Rect2(c + Vector2(-0.12, 0.7) * s, Vector2(0.11, 0.32) * s), OS_)
+			ci.draw_rect(Rect2(c + Vector2(0.01, 0.7) * s, Vector2(0.11, 0.32) * s), OS_)
+		"G":   # poing fermé vu de face : quatre phalanges, pouce replié en travers, poignet
+			var acier := Color(0.88, 0.86, 0.8)
+			ci.draw_rect(Rect2(c + Vector2(-0.38, 0.55) * s, Vector2(0.76, 0.42) * s), acier)
+			ci.draw_rect(Rect2(c + Vector2(-0.68, -0.5) * s, Vector2(1.36, 1.1) * s), acier)
+			for n in 4:
+				var x := -0.51 + n * 0.34
+				ci.draw_circle(c + Vector2(x, -0.5) * s, 0.17 * s, acier)
+				if n > 0:
+					ci.draw_line(c + Vector2(x - 0.17, -0.62) * s, c + Vector2(x - 0.17, -0.1) * s, trou, maxf(1.0, s * 0.09))
+			# pouce : bande en travers des doigts, du bord gauche vers le milieu
+			ci.draw_line(c + Vector2(-0.68, 0.0) * s, c + Vector2(0.3, 0.0) * s, trou, maxf(1.0, s * 0.09))
+			ci.draw_line(c + Vector2(-0.68, 0.32) * s, c + Vector2(0.3, 0.32) * s, trou, maxf(1.0, s * 0.09))
+			ci.draw_line(c + Vector2(0.3, 0.0) * s, c + Vector2(0.3, 0.32) * s, trou, maxf(1.0, s * 0.09))
+		"N", "NEC":   # crâne humain : boîte crânienne, mâchoire, orbites, nez, dents
+			ci.draw_circle(c + Vector2(0, -0.2) * s, 0.68 * s, OS_)
+			ci.draw_rect(Rect2(c + Vector2(-0.38, 0.2) * s, Vector2(0.76, 0.62) * s), OS_)
+			ci.draw_circle(c + Vector2(-0.28, -0.08) * s, 0.2 * s, trou)
+			ci.draw_circle(c + Vector2(0.28, -0.08) * s, 0.2 * s, trou)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, 0.12) * s, c + Vector2(-0.1, 0.34) * s,
+				c + Vector2(0.1, 0.34) * s]), trou)
+			for x in [-0.2, 0.0, 0.2]:
+				ci.draw_line(c + Vector2(x, 0.55) * s, c + Vector2(x, 0.82) * s, trou, maxf(1.0, s * 0.08))
+		_:
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -0.7) * s, c + Vector2(0.55, 0) * s,
+				c + Vector2(0, 0.7) * s, c + Vector2(-0.55, 0) * s]), OS_)
 
 
 ## Chiffres de l'action (dégâts, bouclier, soin…) : des pastilles rondes en haut à droite de la carte,
