@@ -115,20 +115,14 @@ func _draw() -> void:
 		RenduCarte.givre(self, cellules)
 	if not etat.is_empty():
 		RenduCarte.aura(self, cellules, etat)
-	if etat.has("pv_max"):   # combat B : barre de PV fine en bas (les chiffres sont dans le coin bas droit)
+	if etat.has("pv_max"):   # combat B : PV et armure en pastilles (RenduCarte) ; ici poison et brûlure
 		var bas: Rect2 = cellules[0]
 		for r in cellules:
 			bas = bas.merge(r)
-		var f := clampf(float(etat["pv"]) / maxf(1.0, float(etat["pv_max"])), 0.0, 1.0)
 		var m := RenduCarte.epaisseur_cadre(cellules[0])
-		var ray := RenduCarte.rayon_pastille(cellules[0])
-		var barre := Rect2(Vector2(bas.position.x + 4 + m, bas.end.y - 7 - m),
-			Vector2(bas.size.x - 8 - 2.0 * m - ray * 2.2, 4))
-		draw_rect(barre, Color(0, 0, 0, 0.7))
-		draw_rect(Rect2(barre.position, Vector2(barre.size.x * f, barre.size.y)), RenduCarte.couleur_pv(f))
 		# poison et brûlure : petites pastilles en bas à gauche
-		var x := barre.position.x + 2.0
-		var y := barre.position.y - 12.0
+		var x := bas.position.x + 6.0 + m
+		var y := bas.end.y - 16.0 - m
 		var police := Donnees.police_chiffres()
 		for cle in [["poison_c", "poison", Color(0.7, 0.9, 0.3)], ["brulure_c", "brulure", Color(1, 0.6, 0.25)]]:
 			var val := float(etat.get(cle[0], 0.0))
