@@ -170,6 +170,7 @@ static func _cadre_sobre(ci: CanvasItem, cellules: Array, def: Dictionary, nivea
 				if r2.get_center().distance_to(attendu) < 6.0:
 					v[k] = true
 		voisins.append(v)
+	var atlas := cadre_illustre(String(def.get("faction", "")), niveau)
 	# légère ombre colorée (couleur du type de la carte) le long des bords intérieurs
 	var teinte: Color = (Cartes.COULEURS_TYPES.get(Cartes.type_principal(def), Color.GRAY) as Color).lightened(0.3)
 	var largeur_ombre := ep * 3.2
@@ -191,6 +192,9 @@ static func _cadre_sobre(ci: CanvasItem, cellules: Array, def: Dictionary, nivea
 				ci.draw_rect(Rect2(r.position + Vector2(o, 0), Vector2(e, ly)), col)
 			if not v["d"]:
 				ci.draw_rect(Rect2(Vector2(r.end.x - o - e, r.position.y), Vector2(e, ly)), col)
+	if atlas != null:
+		_cadre_atlas(ci, cellules, voisins, atlas)
+		return
 	# filet de métal : aplat, reflet côté extérieur, arête sombre côté illustration
 	var m := metal(niveau)
 	var clair := m.lightened(0.5)
@@ -249,6 +253,92 @@ static func _cadre_sobre(ci: CanvasItem, cellules: Array, def: Dictionary, nivea
 			d_ = maxf(d_, r.end.x)
 	var rm := rayon_medaillon(cellules[0])
 	medaillon(ci, Vector2((g + d_) / 2.0, haut + rm * 0.62), rm, String(def.get("faction", "")), m)
+
+
+# --- Cadre illustré (Hommes-rats) : un cadre peint, découpé en coins, bords et emblème ---------------
+# L'image (images/cadre/cadre_rats_<métal>.png) est un cadre carré : on en tire les quatre coins, un bout
+# de chaque bord (étiré le long des bords extérieurs de la forme) et le crâne du haut. Ainsi le même cadre
+# habille toutes les formes, coins en L compris. Le métal suit le niveau (bronze, argent, or).
+const CADRES_ILLUSTRES := {"HR": "cadre/cadre_rats_%s.png"}
+const NOMS_METAUX := ["bronze", "argent", "or"]
+# Repères dans l'image : bords extérieurs du cadre (gauche, haut, droite, bas)
+const A_CADRE := Rect2(51.5, 79.0, 713.5, 628.0)
+const A_COINS := [Rect2(0, 0, 131, 131), Rect2(685, 0, 135, 131), Rect2(685, 627, 135, 133), Rect2(0, 627, 131, 133)]
+const A_HAUT := Rect2(135, 66, 200, 50)     # ligne extérieure à y = 79
+const A_BAS := Rect2(150, 666, 500, 50)     # ligne extérieure à y = 707
+const A_GAUCHE := Rect2(40, 166, 50, 400)   # ligne extérieure à x = 51.5
+const A_DROITE := Rect2(725, 166, 50, 400)  # ligne extérieure à x = 765
+const A_EMBLEME := Rect2(335, 30, 120, 120) # crâne, centré sur x = 395
+const PIQUES := 0.8   # les pointes des coins, un peu réduites pour ne pas trop mordre sur les voisines
+
+static var _atlas_cadres := {}
+
+
+static func cadre_illustre(faction: String, niveau: int) -> Texture2D:
+	if not CADRES_ILLUSTRES.has(faction):
+		return null
+	var chemin: String = "res://images/" + CADRES_ILLUSTRES[faction] % NOMS_METAUX[clampi(niveau, 1, 3) - 1]
+	if not _atlas_cadres.has(chemin):
+		_atlas_cadres[chemin] = load(chemin) if ResourceLoader.exists(chemin) else null
+	return _atlas_cadres[chemin]
+
+
+static func _cadre_atlas(ci: CanvasItem, cellules: Array, voisins: Array, tex: Texture2D) -> void:
+	var pas := ECART_CASES
+	var echelle := (cellules[0] as Rect2).size.x / A_CADRE.size.x
+	var s := echelle
+	# bords : du coin intérieur au coin intérieur, ou jusqu'à la case voisine (et par-dessus l'écart)
+	var rentre_x := (A_COINS[0].end.x - A_CADRE.position.x) * s * PIQUES
+	var rentre_y := (A_COINS[0].end.y - A_CADRE.position.y) * s * PIQUES
+	for i in cellules.size():
+		var r: Rect2 = cellules[i]
+		var v: Dictionary = voisins[i]
+		var x0 := r.position.x + (0.0 if v["g"] else rentre_x * 0.9)
+		var x1 := r.end.x + (pas if v["d"] else -rentre_x * 0.9)
+		var y0 := r.position.y + (0.0 if v["h"] else rentre_y * 0.9)
+		var y1 := r.end.y + (pas if v["b"] else -rentre_y * 0.9)
+		if not v["h"]:
+			ci.draw_texture_rect_region(tex, Rect2(x0, r.position.y - (A_CADRE.position.y - A_HAUT.position.y) * s,
+				x1 - x0, A_HAUT.size.y * s), A_HAUT)
+		if not v["b"]:
+			ci.draw_texture_rect_region(tex, Rect2(x0, r.end.y - (A_CADRE.end.y - A_BAS.position.y) * s,
+				x1 - x0, A_BAS.size.y * s), A_BAS)
+		if not v["g"]:
+			ci.draw_texture_rect_region(tex, Rect2(r.position.x - (A_CADRE.position.x - A_GAUCHE.position.x) * s, y0,
+				A_GAUCHE.size.x * s, y1 - y0), A_GAUCHE)
+		if not v["d"]:
+			ci.draw_texture_rect_region(tex, Rect2(r.end.x - (A_CADRE.end.x - A_DROITE.position.x) * s, y0,
+				A_DROITE.size.x * s, y1 - y0), A_DROITE)
+	# coins saillants : le coin de l'image, son angle extérieur posé sur l'angle de la case
+	for i in cellules.size():
+		var r: Rect2 = cellules[i]
+		var v: Dictionary = voisins[i]
+		var angles := [[not v["h"] and not v["g"], r.position, A_CADRE.position],
+			[not v["h"] and not v["d"], Vector2(r.end.x, r.position.y), Vector2(A_CADRE.end.x, A_CADRE.position.y)],
+			[not v["b"] and not v["d"], r.end, A_CADRE.end],
+			[not v["b"] and not v["g"], Vector2(r.position.x, r.end.y), Vector2(A_CADRE.position.x, A_CADRE.end.y)]]
+		for k in 4:
+			if not angles[k][0]:
+				continue
+			var src: Rect2 = A_COINS[k]
+			var coin_src: Vector2 = angles[k][2]
+			var e := s * PIQUES
+			var dest := Rect2(angles[k][1] + (src.position - coin_src) * e, src.size * e)
+			ci.draw_texture_rect_region(tex, dest, src)
+	# le crâne au milieu du bord du haut
+	var haut := INF
+	for r in cellules:
+		haut = minf(haut, r.position.y)
+	var g := INF
+	var d_ := -INF
+	for r in cellules:
+		if absf(r.position.y - haut) < 2.0:
+			g = minf(g, r.position.x)
+			d_ = maxf(d_, r.end.x)
+	var t := s * 1.25
+	var centre := Vector2((g + d_) / 2.0, haut)
+	ci.draw_texture_rect_region(tex, Rect2(centre + (A_EMBLEME.position - Vector2(395, A_CADRE.position.y)) * t,
+		A_EMBLEME.size * t), A_EMBLEME)
 
 
 ## Médaillon de faction : anneau de métal, fond sombre, emblème en os ou en métal clair.
