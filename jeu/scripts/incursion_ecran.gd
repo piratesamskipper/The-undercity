@@ -299,6 +299,10 @@ func _process(delta: float) -> void:
 	var en_placement: bool = _mode_b() and etat_b == "placement" and not duel.fini
 	entracte = move_toward(entracte, 1.0 if en_placement else 0.0, delta * (2.0 if en_placement else 4.0))
 	_entracte_ecran()
+	# plaques qui rentrent dans la roue : elles finissent leur vol même après la fin du combat
+	for r in vols_retour:
+		r["t"] += delta * maxf(1.0, vitesse * 0.7)
+	vols_retour = vols_retour.filter(func(r): return r["t"] < r["d"])
 	if arret > 0.0:
 		arret -= delta
 		return
@@ -575,9 +579,6 @@ func _tick_b(delta: float) -> void:
 	var d := duel as DuelMelee
 	montee = maxf(0.0, montee - delta * 4.0 * maxf(1.0, vitesse * 0.7))
 	file_action.queue_redraw()
-	for r in vols_retour:
-		r["t"] += delta * maxf(1.0, vitesse * 0.7)
-	vols_retour = vols_retour.filter(func(r): return r["t"] < r["d"])
 	if not vol.is_empty():   # la plaque est en l'air : la carte agit quand elle la touche
 		vol["t"] += delta * maxf(1.0, vitesse * 0.7)
 		if vol["t"] >= vol["d"]:
