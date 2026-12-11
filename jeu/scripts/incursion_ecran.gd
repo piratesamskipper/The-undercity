@@ -75,7 +75,7 @@ const Z_VOILE := 5               # le voile gris
 const Z_LEVE := 10               # au-dessus du voile : file, bouton de manche, cartes du joueur
 const SHADER_GRIS := """
 shader_type canvas_item;
-uniform sampler2D ecran_tex : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D ecran_tex : hint_screen_texture, filter_linear;   // sans mipmap : en Compatibilité sur mobile, les mipmaps de l'écran peuvent être vides (noir)
 uniform float force = 0.0;
 void fragment() {
 	vec3 c = texture(ecran_tex, SCREEN_UV).rgb;
@@ -2606,8 +2606,8 @@ class FileAction extends Control:
 			elif k == n:   # la planche de départ : le tour est fini, la manche aussi
 				draw_rect(rect, Color(0.42, 0.1, 0.06).darkened(1.0 - lum))
 				_texte_ecrase(police, rect, lum, "⟳ fin de manche", 14, Color(1, 0.8, 0.5, lum))
-			else:          # cran vide
-				draw_rect(rect, Color(0.22, 0.14, 0.08).darkened(0.8 * (1.0 - lum)))
+			else:          # cran sans plaque : du bois nu, la roue reste pleine
+				_planche_nue(rect, lum, k, false)
 			# joint entre deux planches, et clous sur les cercles de fer
 			draw_line(Vector2(x0, ya), Vector2(x1, ya), Color(0, 0, 0, 0.55 * lum), 2.0)
 		# cercles de fer le long des bords de la bande, avec leurs rivets
@@ -2641,6 +2641,19 @@ class FileAction extends Control:
 
 	## Une plaque : la tienne porte l'illustration et le nom ; celle de l'adversaire est retournée
 	## (emblème de faction) ; une place libre est une planche nue cloutée.
+	## Planche de la bande de roulement sans plaque : bois nu avec un peu de veinure, discret.
+	func _planche_nue(rect: Rect2, lum: float, graine: int, trous: bool) -> void:
+		var sombre := 1.0 - lum
+		var bois := Color(0.3, 0.19, 0.1).lerp(Color(0.34, 0.22, 0.12), fposmod(graine * 0.37, 1.0))
+		draw_rect(rect, bois.darkened(0.75 * sombre))
+		if rect.size.y > 6.0:
+			for v in 2:
+				var y := rect.position.y + rect.size.y * (0.33 + 0.34 * v) + sin(graine * 1.7 + v) * 1.5
+				draw_line(Vector2(rect.position.x + 10.0, y), Vector2(rect.end.x - 10.0, y), Color(0, 0, 0, 0.12 * lum), 1.0)
+		if trous:
+			for x in [rect.position.x + 8.0, rect.end.x - 8.0]:
+				draw_circle(Vector2(x, rect.get_center().y), 1.3 * lum + 0.3, Color(0, 0, 0, 0.6 * lum))
+
 	func _plaque(r: Dictionary, rect: Rect2, lum: float, a: float, t: float, police: Font, chiffres: Font,
 			rangs: Dictionary, d: DuelMelee) -> void:
 		var moi: bool = r["camp"] == 0
@@ -2651,11 +2664,14 @@ class FileAction extends Control:
 		for vr in ecran.vols_retour:
 			if vr["camp"] == r["camp"] and vr["carte"] == r["carte"]:
 				rentre = true
-		if r["fait"] or vole or rentre:   # la plaque est partie : il reste l'encoche vide et ses trous de clous
+		if vole:   # la plaque vient de partir : l'encoche reste creuse le temps du vol
 			draw_rect(rect, Color(0.08, 0.05, 0.03).darkened(0.5 * sombre))
 			draw_rect(Rect2(rect.position, Vector2(rect.size.x, 2.0)), Color(0, 0, 0, 0.6))
 			for x in [rect.position.x + 8.0, rect.end.x - 8.0]:
 				draw_circle(Vector2(x, rect.get_center().y), 1.6 * lum + 0.4, Color(0, 0, 0, 0.8))
+			return
+		if r["fait"] or rentre:   # plaque clouée sur sa carte : bois nu, seuls les trous de clous restent
+			_planche_nue(rect, lum, int(r["carte"]) * 7 + int(r["camp"]) * 3, true)
 			return
 		if libre:
 			draw_rect(rect, Color(0.36, 0.25, 0.14).darkened(0.7 * sombre))
