@@ -33,8 +33,8 @@ func _initialize():
 	_verifier(d._cible_frappe(1, 0) == 2, "la bleusaille (rangée 1) vise les frondeurs, seuls sur sa rangée")
 	print("— Glissement")
 	_verifier(d.glisser(0, "colonne", 0, 1), "la colonne 0 glisse d'une case")
-	_verifier(d.camps[0]["plateau"][1]["ancre"] == Vector2i(0, 2) and d.camps[0]["plateau"][2]["ancre"] == Vector2i(0, 0),
-		"les frondeurs (2 cases) montent en (0,0), le surineur passe en (0,2)")
+	_verifier(d.camps[0]["plateau"][1]["ancre"] == Vector2i(0, 1) and d.camps[0]["plateau"][2]["ancre"] == Vector2i(0, 2),
+		"la case vide passe en tête : le surineur descend en (0,1), les frondeurs en (0,2)")
 	_verifier(d.peut_agir(0, 1), "le surineur est maintenant en tête de sa rangée")
 	_verifier(not d.glisser(0, "rangee", 0, 1), "un seul glissement par manche")
 	d.glissements_restants[0] = 1
