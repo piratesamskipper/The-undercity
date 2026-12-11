@@ -2494,6 +2494,19 @@ class FileAction extends Control:
 	var defile := 0.0                 # entracte : rotation ajoutée au doigt, en crans
 	var _appui := Vector2.INF
 	var _glisse := false
+	var tex_planche: Texture2D = load("res://images/roue/planche.png")   # une planche de la bande de roulement
+	var tex_fer: Texture2D = load("res://images/roue/fer.png")           # bande de fer rivetée, verticale
+
+	func _ready() -> void:
+		texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED   # le fer se répète le long de la tranche
+
+	## Une planche illustrée dans rect, un morceau différent selon la graine, assombrie par la courbure.
+	func _planche_tex(rect: Rect2, lum: float, graine: int, teinte := Color.WHITE) -> void:
+		var th := float(tex_planche.get_height())
+		var lw := minf(float(tex_planche.get_width()), th * rect.size.x / maxf(rect.size.y, 1.0) * maxf(lum, 0.3))
+		var x := fposmod(graine * 97.0, maxf(1.0, tex_planche.get_width() - lw))
+		draw_texture_rect_region(tex_planche, rect, Rect2(Vector2(x, 0), Vector2(lw, th)),
+			teinte.darkened(0.8 * (1.0 - lum)))
 
 	func _rangees_a_jour() -> Array:
 		var d: DuelMelee = ecran.duel as DuelMelee
@@ -2605,22 +2618,30 @@ class FileAction extends Control:
 				if lum > 0.45:
 					_rangees[k]["rect"] = rect
 			elif k == n:   # la planche de départ : le tour est fini, la manche aussi
-				draw_rect(rect, Color(0.42, 0.1, 0.06).darkened(1.0 - lum))
-				_texte_ecrase(police, rect, lum, "⟳ fin de manche", 14, Color(1, 0.8, 0.5, lum))
+				_planche_tex(rect, lum, 5, Color(1.0, 0.45, 0.35))
+				_texte_ecrase(police, rect, lum, "⟳ fin de manche", 14, Color(1, 0.85, 0.6, lum))
 			else:          # cran sans plaque : du bois nu, la roue reste pleine
 				_planche_nue(rect, lum, k, false)
 			# joint entre deux planches, et clous sur les cercles de fer
 			draw_line(Vector2(x0, ya), Vector2(x1, ya), Color(0, 0, 0, 0.55 * lum), 2.0)
 		# cercles de fer le long des bords de la bande, avec leurs rivets
 		for cote in [0, 1]:
-			var bx := x0 if cote == 0 else x1 - 7.0
-			draw_rect(Rect2(Vector2(bx, haut), Vector2(7.0, bas - haut)), Color(0.28, 0.27, 0.27))
-			draw_rect(Rect2(Vector2(bx + 1.0, haut), Vector2(2.0, bas - haut)), Color(0.5, 0.48, 0.45, 0.6))
-			for k in crans:
-				var rel := fposmod(k - rot + crans / 2.0, crans) - crans / 2.0
-				var th := ANGLE_REPERE + (rel - 0.5) * pas
-				if absf(th) < PI / 2.0 - 0.05:
-					draw_circle(Vector2(bx + 3.5, cy + R * sin(th)), 2.2 * cos(th) + 0.6, Color(0.6, 0.58, 0.55).darkened(1.0 - cos(th)))
+			# bande de fer illustrée, découpée en tranches pour suivre la courbure (rivets écrasés vers les bords)
+			var lf := 10.0
+			var bx := x0 - 1.0 if cote == 0 else x1 - lf + 1.0
+			var ech := float(tex_fer.get_width()) / lf   # texels par pixel en largeur
+			var tranches := 24
+			for j in tranches:
+				var th0 := -PI / 2.0 + PI * j / tranches
+				var th1 := -PI / 2.0 + PI * (j + 1) / tranches
+				var y0 := cy + R * sin(th0)
+				var y1 := cy + R * sin(th1)
+				# position sur la circonférence (en pixels déroulés), qui défile avec la roue
+				var s0 := (th0 - ANGLE_REPERE + rot * pas) * R
+				var s1 := (th1 - ANGLE_REPERE + rot * pas) * R
+				draw_texture_rect_region(tex_fer, Rect2(Vector2(bx, y0), Vector2(lf, y1 - y0 + 0.5)),
+					Rect2(Vector2(0, s0 * ech), Vector2(tex_fer.get_width(), (s1 - s0) * ech)),
+					Color.WHITE.darkened(0.8 * (1.0 - cos((th0 + th1) / 2.0))))
 		# ombre de courbure, en haut et en bas
 		for j in 10:
 			var f := j / 10.0
@@ -2645,16 +2666,10 @@ class FileAction extends Control:
 	## (emblème de faction) ; une place libre est une planche nue cloutée.
 	## Planche de la bande de roulement sans plaque : bois nu avec un peu de veinure, discret.
 	func _planche_nue(rect: Rect2, lum: float, graine: int, trous: bool) -> void:
-		var sombre := 1.0 - lum
-		var bois := Color(0.3, 0.19, 0.1).lerp(Color(0.34, 0.22, 0.12), fposmod(graine * 0.37, 1.0))
-		draw_rect(rect, bois.darkened(0.75 * sombre))
-		if rect.size.y > 6.0:
-			for v in 2:
-				var y := rect.position.y + rect.size.y * (0.33 + 0.34 * v) + sin(graine * 1.7 + v) * 1.5
-				draw_line(Vector2(rect.position.x + 10.0, y), Vector2(rect.end.x - 10.0, y), Color(0, 0, 0, 0.12 * lum), 1.0)
+		_planche_tex(rect, lum, graine, Color(0.85, 0.85, 0.85))
 		if trous:
-			for x in [rect.position.x + 8.0, rect.end.x - 8.0]:
-				draw_circle(Vector2(x, rect.get_center().y), 1.3 * lum + 0.3, Color(0, 0, 0, 0.6 * lum))
+			for x in [rect.position.x + 14.0, rect.end.x - 14.0]:
+				draw_circle(Vector2(x, rect.get_center().y), 1.5 * lum + 0.3, Color(0, 0, 0, 0.7 * lum))
 
 	func _plaque(r: Dictionary, rect: Rect2, lum: float, a: float, t: float, police: Font, chiffres: Font,
 			rangs: Dictionary, d: DuelMelee) -> void:
@@ -2676,11 +2691,8 @@ class FileAction extends Control:
 			_planche_nue(rect, lum, int(r["carte"]) * 7 + int(r["camp"]) * 3, true)
 			return
 		if libre:
-			draw_rect(rect, Color(0.36, 0.25, 0.14).darkened(0.7 * sombre))
-			draw_rect(rect.grow(-3.0), Color(0.2, 0.13, 0.07).darkened(0.7 * sombre))
-			for c in [rect.position + Vector2(8, 5), Vector2(rect.end.x - 8, rect.position.y + 5)]:
-				draw_circle(Vector2(c.x, rect.get_center().y), 2.0 * lum + 0.5, Color(0.55, 0.5, 0.45, lum))
-			_texte_ecrase(police, rect, lum, "libre", 13, Color(0.75, 0.85, 0.9, 0.8 * lum))
+			_planche_tex(rect, lum, int(r["valeur"]) * 3, Color(1.05, 1.0, 0.95))
+			_texte_ecrase(police, rect, lum, "libre", 14, Color(1, 0.92, 0.75, 0.9 * lum))
 			return
 		var def: Dictionary = ecran.defs[d.camps[r["camp"]]["cartes"][r["carte"]]["id"]]
 		if moi:
