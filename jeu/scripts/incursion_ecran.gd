@@ -468,8 +468,8 @@ func flottement(i: int) -> Vector2:
 
 
 ## Entracte : grossissement des cartes du joueur, et leur léger balancement.
-const ZOOM_ENTRACTE := 0.12
-const ECARTEMENT := 0.2   # les centres des cartes s'éloignent du centre du plateau de 20 %
+const ZOOM_ENTRACTE := 0.0   # les cartes flottent sans grossir
+const ECARTEMENT := 0.07  # les centres des cartes s'éloignent du centre du plateau de 7 % (elles restent dans le cadre)
 
 
 func zoom_entracte() -> float:
@@ -479,9 +479,7 @@ func zoom_entracte() -> float:
 ## Entracte : de combien le plateau du joueur glisse à droite (pleine force), pour que la carte la plus
 ## à gauche, écartée et grossie, reste à sa place d'origine.
 func glissement_entracte() -> float:
-	var b := vue_joueur.size.x
-	var c_t := b / Cartes.COLONNES
-	return (b - c_t) / 2.0 * ECARTEMENT + c_t * ZOOM_ENTRACTE / 2.0
+	return 0.0   # l'écartement reste dans l'épaisseur du cadre : rien ne glisse, la roue reste au centre
 
 
 func balancement(i: int) -> float:
@@ -498,7 +496,7 @@ func _entracte_ecran() -> void:
 	if file_base.size.x <= 0.0:
 		return
 	# la file s'élargit et glisse à droite autant que le bord droit du plateau du joueur s'est avancé
-	var lx := 40.0 * a
+	var lx := 10.0 * a
 	var dx := 2.0 * glissement_entracte() * a
 	file_action.position = file_base.position + Vector2(dx - lx, 0)
 	file_action.size = file_base.size + Vector2(2.0 * lx, 0)
@@ -2333,7 +2331,7 @@ class FileAction extends Control:
 	const HAUT_SCENE := 62.0
 	const ANGLE_REPERE := -0.62       # le repère, au tiers haut de la tranche (radians, 0 = face à nous)
 	const CRANS_MIN := 24             # la roue a au moins 24 crans, un par valeur d'initiative
-	var flancs := true                # on voit un peu les flancs de la roue (rayons, cercle de fer)
+	var flancs := false               # on voit un peu les flancs de la roue (rayons, cercle de fer)
 	var _rangees: Array = []          # [{camp, carte, valeur, ini, fait, rect}]
 	var rot := 0.0                    # cran affiché sous le repère (suit la cible en douceur)
 	var defile := 0.0                 # entracte : rotation ajoutée au doigt, en crans
@@ -2561,8 +2559,12 @@ class FileAction extends Control:
 		elif ecran.etat_b == "placement":
 			draw_string(police, scene.position + Vector2(0, 22), "Ordre d'action", HORIZONTAL_ALIGNMENT_CENTER,
 				scene.size.x, int(17 + 5 * ecran.entracte), Color(1, 0.85, 0.45))
-			draw_string(police, scene.position + Vector2(0, 44), "Touche une carte, puis une place",
-				HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, int(13 + 2 * ecran.entracte), Color(0.85, 0.8, 0.65))
+			var aide := "Touche une carte, puis une place"
+			var ta := int(13 + 2 * ecran.entracte)
+			while ta > 9 and police.get_string_size(aide, HORIZONTAL_ALIGNMENT_LEFT, -1, ta).x > scene.size.x:
+				ta -= 1
+			draw_string(police, scene.position + Vector2(0, 44), aide, HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, ta,
+				Color(0.85, 0.8, 0.65))
 		else:
 			draw_string(police, scene.position + Vector2(0, 32), "…", HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, 15,
 				Color(0.85, 0.8, 0.65))
