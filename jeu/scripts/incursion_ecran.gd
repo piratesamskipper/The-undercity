@@ -526,7 +526,7 @@ func _lancer_vol(v: Vector2i) -> bool:
 	var n := _vue(v.x).noeud(v.y)
 	if n == null:
 		return false
-	vol = {"camp": v.x, "carte": v.y, "v": v, "de": de, "a": _point_plaque(v.x, v.y), "t": 0.0, "d": DUREE_VOL,
+	vol = {"camp": v.x, "carte": v.y, "v": v, "de": de, "a": _point_plaque(v.x, v.y), "taille": _vue(v.x).plaque_clouee(v.y).size, "t": 0.0, "d": DUREE_VOL,
 		"def": defs[(duel as DuelMelee).camps[v.x]["cartes"][v.y]["id"]]}
 	Sons.jouer("carte", -8.0)
 	return true
@@ -537,7 +537,7 @@ func _point_plaque(k: int, i: int) -> Vector2:
 	var n := _vue(k).noeud(i)
 	if n == null:
 		return _centre_carte(k, i)
-	return _vue(k).position + n.position + Vector2(0, n.taille().y / 2.0 - 12.0)
+	return _vue(k).position + _vue(k).plaque_clouee(i).get_center()
 
 
 func _fin_vol() -> void:
@@ -564,7 +564,7 @@ func _rentrer_plaques() -> void:
 		for i in d.placements[k]:
 			var c: Dictionary = d.camps[k]["cartes"][i]
 			if c["agi"] and not c["mort"]:
-				vols_retour.append({"camp": k, "carte": i, "de": _point_plaque(k, i), "a": cible, "t": -0.06 * n,
+				vols_retour.append({"camp": k, "carte": i, "de": _point_plaque(k, i), "taille": _vue(k).plaque_clouee(i).size, "a": cible, "t": -0.06 * n,
 					"d": 0.55, "def": defs[c["id"]], "retour": true})
 				n += 1
 
@@ -1678,10 +1678,25 @@ class VuePlateau extends Control:
 			var c: Dictionary = d.camps[k]["cartes"][i]
 			if not c["agi"] or c["mort"] or i >= noeuds.size():
 				continue
-			var n: NoeudCarte = noeuds[i]
-			calque_chiffres.draw_set_transform(n.position + Vector2(0, n.taille().y / 2.0 - 12.0), -0.06 if i % 2 == 0 else 0.05, Vector2.ONE)
-			FileAction.dessiner_plaque(calque_chiffres, Vector2(110, 26), ecran.defs[c["id"]], k == 0, true, adverse)
+			var r := plaque_clouee(i)
+			calque_chiffres.draw_set_transform(r.get_center(), -0.05 if i % 2 == 0 else 0.04, Vector2.ONE)
+			FileAction.dessiner_plaque(calque_chiffres, r.size, ecran.defs[c["id"]], k == 0, true, adverse)
 			calque_chiffres.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+	## Où se cloue la plaque d'une carte (repère de la vue) : en bas, à gauche de la pastille de PV.
+	func plaque_clouee(i: int) -> Rect2:
+		var n := noeud(i)
+		if n == null:
+			return Rect2(Vector2(-55, -13), Vector2(110, 26))
+		var t := n.taille()
+		var c_t := size.x / Cartes.COLONNES
+		var cell := Rect2(Vector2.ZERO, Vector2(c_t, c_t))
+		var ray := RenduCarte.rayon_pastille(cell)
+		var droite := n.position.x + t.x / 2.0 - RenduCarte.epaisseur_cadre(cell) - ray * 2.1 - 4.0
+		var gauche := n.position.x - t.x / 2.0 + 4.0
+		var l := clampf(droite - gauche, 40.0, 110.0)
+		var h := clampf(l * 0.24, 18.0, 26.0)
+		return Rect2(Vector2(droite - l, n.position.y + t.y / 2.0 - 8.0 - h), Vector2(l, h))
 
 	## Entre les manches : le plateau adverse se grise ; les cartes du joueur brillent d'une lueur dorée
 	## et portent en grand leur rang dans la file.
@@ -2435,7 +2450,7 @@ class CoucheVol extends Control:
 			var de: Vector2
 			var a: Vector2
 			var taille_de: Vector2
-			var taille_a := Vector2(110, 26)
+			var taille_a: Vector2 = v.get("taille", Vector2(110, 26))
 			if retour:
 				de = v["de"]
 				a = v["a"]
