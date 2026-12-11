@@ -2326,112 +2326,226 @@ class GrandeCarte extends Control:
 ## à venir (ma carte, ou « ? » pour une valeur adverse) ; la plus haute agit et la file monte.
 ## En placement, on touche une de ses cartes puis une autre valeur à soi pour l'y déplacer.
 class FileAction extends Control:
+	## La file d'action est une roue de bois vue par sa tranche : les plaques sont clouées sur la bande
+	## de roulement. La plaque sous le repère agit ; la roue tourne vers le haut, cran par cran,
+	## et un tour de roue fait une manche. Pendant l'entracte, on la fait tourner au doigt.
 	var ecran
 	const HAUT_SCENE := 62.0
-	var _rangees: Array = []   # [{camp, carte, valeur, ini, rect}]
-	var defile := 0.0          # entracte : la file peut être plus haute que la colonne ; on la fait défiler au doigt
-	var _defile_max := 0.0
+	const ANGLE_REPERE := -0.62       # le repère, au tiers haut de la tranche (radians, 0 = face à nous)
+	const CRANS_MIN := 24             # la roue a au moins 24 crans, un par valeur d'initiative
+	var flancs := true                # on voit un peu les flancs de la roue (rayons, cercle de fer)
+	var _rangees: Array = []          # [{camp, carte, valeur, ini, fait, rect}]
+	var rot := 0.0                    # cran affiché sous le repère (suit la cible en douceur)
+	var defile := 0.0                 # entracte : rotation ajoutée au doigt, en crans
 	var _appui := Vector2.INF
 	var _glisse := false
 
 	func _rangees_a_jour() -> Array:
 		var d: DuelMelee = ecran.duel as DuelMelee
+		var faites := []
 		var res := []
 		if d == null:
 			return res
 		for k in 2:
 			for i in d.placements[k]:
 				var c: Dictionary = d.camps[k]["cartes"][i]
-				if c["agi"] or c["mort"]:
+				if c["mort"]:
 					continue
-				res.append({"camp": k, "carte": i, "valeur": d.placements[k][i], "ini": d.initiative(k, i)})
+				var r := {"camp": k, "carte": i, "valeur": d.placements[k][i], "ini": d.initiative(k, i), "fait": c["agi"]}
+				(faites if c["agi"] else res).append(r)
 		if ecran.etat_b == "placement":
 			for v in d.valeurs_libres(0):
-				res.append({"camp": 0, "carte": -1, "valeur": v, "ini": float(v)})
-		res.sort_custom(func(a, b):
+				res.append({"camp": 0, "carte": -1, "valeur": v, "ini": float(v), "fait": false})
+		var tri := func(a, b):
 			if a["ini"] != b["ini"]:
 				return a["ini"] < b["ini"]
-			return a["camp"] < b["camp"])
-		return res
+			return a["camp"] < b["camp"]
+		faites.sort_custom(tri)
+		res.sort_custom(tri)
+		return faites + res
+
+	func _process(delta: float) -> void:
+		if not visible:
+			return
+		if ecran.etat_b != "placement":
+			defile = 0.0
+		var n_faites := 0
+		for r in _rangees:
+			if r["fait"]:
+				n_faites += 1
+		var cible := float(n_faites) + defile
+		rot = lerpf(rot, cible, 1.0 - exp(-delta * 7.0))
+		queue_redraw()
 
 	func _draw() -> void:
 		var d: DuelMelee = ecran.duel as DuelMelee
 		if d == null:
 			return
 		var police := ThemeDB.fallback_font
+		var chiffres := Donnees.police_chiffres()
 		var w := size.x
-		# fond de la colonne
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.03, 0.02, 0.78))
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.6, 0.48, 0.3, 0.8), false, 2.0)
-		if ecran.entracte > 0.0:
-			for g in 3:
-				draw_rect(Rect2(Vector2.ZERO, size).grow(3.0 + g * 4.0), Color(1, 0.8, 0.35, (0.35 - g * 0.1) * ecran.entracte), false, 3.0)
-		# rangées ; entre les manches (entracte), la file « éclate » : tuiles détachées qui flottent
-		_rangees = _rangees_a_jour()
 		var a: float = ease(ecran.entracte, 0.5)
 		var t := Time.get_ticks_msec() / 1000.0
-		var rangs: Dictionary = ecran.rangs_file() if a > 0.0 else {}
-		var dispo := size.y - HAUT_SCENE - 8.0
-		# entracte : les tuiles des cartes grandissent, les places libres se tassent
-		var poids := []
-		var total := 0.0
+		_rangees = _rangees_a_jour()
+		var rangs: Dictionary = ecran.rangs_file()
+		var n := _rangees.size()
+		var crans := maxi(CRANS_MIN, n + 1)
+		var pas := TAU / crans
+		# la tranche : un cylindre vu de face, entre l'en-tête et le bas de la colonne
+		var haut := HAUT_SCENE + 4.0
+		var bas := size.y - 4.0
+		var cy := (haut + bas) / 2.0
+		var R := (bas - haut) / 2.0
+		var marge := 16.0 if flancs else 4.0
+		var x0 := marge - 10.0 * a
+		var x1 := w - marge + 10.0 * a
+		# halo d'entracte
+		if a > 0.0:
+			for g in 3:
+				draw_rect(Rect2(Vector2(x0, haut), Vector2(x1 - x0, bas - haut)).grow(3.0 + g * 4.0),
+					Color(1, 0.8, 0.35, (0.35 - g * 0.1) * a), false, 3.0)
+		# flancs : disques de bois à peine visibles de part et d'autre, rayons qui tournent avec la roue
+		if flancs:
+			for cote in [0, 1]:
+				var fx := 2.0 if cote == 0 else w - marge + 2.0
+				var fr := Rect2(Vector2(fx, haut), Vector2(marge - 4.0, bas - haut))
+				draw_rect(fr, Color(0.17, 0.11, 0.06))
+				for s in 12:
+					var phi := s * TAU / 12.0 - rot * pas
+					var c := cos(phi)
+					if c <= 0.05:
+						continue
+					var y := cy + R * 0.97 * sin(phi)
+					var e := maxf(2.0, 7.0 * c)
+					draw_rect(Rect2(Vector2(fx, y - e / 2.0), Vector2(fr.size.x, e)), Color(0.36, 0.24, 0.13).darkened(0.5 * (1.0 - c)))
+				draw_rect(fr, Color(0, 0, 0, 0.35), false, 1.0)
+		# bande de roulement : planches, plus sombres vers le haut et le bas (courbure)
+		var bandes := 40
+		for j in bandes:
+			var th0 := -PI / 2.0 + PI * j / bandes
+			var th1 := -PI / 2.0 + PI * (j + 1) / bandes
+			var y0 := cy + R * sin(th0)
+			var y1 := cy + R * sin(th1)
+			var lum := cos((th0 + th1) / 2.0)
+			draw_rect(Rect2(Vector2(x0, y0), Vector2(x1 - x0, y1 - y0 + 1.0)), Color(0.3, 0.19, 0.1).darkened(0.75 * (1.0 - lum)))
+		# plaques, de la plus lointaine à la plus proche
+		var ordre := []
+		for k in crans:
+			var rel := fposmod(k - rot + crans / 2.0, crans) - crans / 2.0
+			var th := ANGLE_REPERE + rel * pas
+			if absf(th) < PI / 2.0 - 0.02:
+				ordre.append([absf(th), k, th])
+		ordre.sort_custom(func(p, q): return p[0] > q[0])
 		for r in _rangees:
-			var pj := lerpf(1.0, 0.9 if r["carte"] < 0 else 1.7, a)
-			poids.append(pj)
-			total += pj
-		# entracte : des tuiles bien plus grandes, quitte à déborder (la file défile alors au doigt)
-		var h0 := clampf(dispo / maxf(1.0, total), lerpf(16.0, 34.0, a), lerpf(30.0, 50.0, a))
-		_defile_max = maxf(0.0, total * h0 - dispo + 10.0)
-		defile = clampf(defile, 0.0, _defile_max)
-		var h := h0
-		var y_cumul: float = HAUT_SCENE + 6.0 + float(ecran.montee) * h0 - defile
-		for j in _rangees.size():
-			var r: Dictionary = _rangees[j]
-			h = h0 * poids[j]
-			var y0 := y_cumul - j * h
-			y_cumul += h
-			# apparition en cascade, du haut vers le bas, avec un petit rebond
-			var aj := clampf(ecran.entracte * 1.8 - j * 0.05, 0.0, 1.0)
-			var bond := sin(aj * PI) * 10.0 * (1.0 - aj * 0.6) if aj < 1.0 else 0.0
-			var ecart := h * (0.06 if r["carte"] < 0 else 0.22) * a
-			var deborde := 14.0 * a
-			var flotte := Vector2((3.0 if j % 2 == 0 else -3.0) * a + sin(t * 1.4 + j * 1.7) * 3.0 * a,
-				sin(t * 2.0 + j * 0.9) * 4.0 * a - bond * a)
-			var rect := Rect2(Vector2(4 - deborde, y0 + j * h + ecart * 0.5) + flotte,
-				Vector2(w - 8 + 2 * deborde, h - 3 - ecart))
-			r["rect"] = rect
-			if rect.end.y < HAUT_SCENE or rect.position.y > size.y:   # hors de la colonne (défilement)
-				r.erase("rect")
-				continue
-			var moi: bool = r["camp"] == 0
-			var libre: bool = r["carte"] < 0
-			var fond := Color(0.16, 0.36, 0.5) if moi else Color(0.45, 0.1, 0.07)
-			if a > 0.0 and not libre:   # ombre portée : la tuile est soulevée
-				draw_rect(Rect2(rect.position + Vector2(6, 8) * a, rect.size), Color(0, 0, 0, 0.5 * a))
-			if libre:
-				draw_rect(rect, Color(0.16, 0.36, 0.5, 0.25))
-				draw_rect(rect, Color(0.4, 0.65, 0.8, 0.6), false, 1.0)
-			else:
-				draw_rect(rect, fond.lightened(0.12 * a) if moi else fond)
-				if moi and a > 0.0:
-					draw_rect(rect, Color(1, 0.8, 0.35, 0.7 * a), false, 1.5)
-			if moi and not libre and r["carte"] == ecran.file_sel:
-				draw_rect(rect.grow(2), Color(1, 0.92, 0.6), false, 3.0)
-			var ty := rect.position.y + rect.size.y / 2.0 + 5.0
-			var fs := int(clampf(rect.size.y * 0.5, 11, 16 + 6 * a))
-			var rang: int = rangs.get(Vector2i(r["camp"], r["carte"]), 0) if not libre else 0
-			if rang > 0:   # entracte : le rang dans la file, le même que sur la carte du plateau
-				draw_string(Donnees.police_chiffres(), Vector2(rect.position.x + 5, ty + 1), str(rang),
-					HORIZONTAL_ALIGNMENT_LEFT, 34, fs + 4, Color(1, 0.82, 0.3) if moi else Color(1, 0.75, 0.65))
-			else:
-				draw_string(Donnees.police_chiffres(), Vector2(rect.position.x + 4, ty), str(roundi(r["ini"])),
-					HORIZONTAL_ALIGNMENT_LEFT, 26, fs, Color(1, 0.88, 0.5, 1.0 - 0.5 * a))
-			var txt: String = "libre" if libre else ("?" if not moi else ecran.defs[d.camps[0]["cartes"][r["carte"]]["id"]]["nom"])
-			var tx := lerpf(30.0, 38.0, a)
-			draw_string(police, Vector2(rect.position.x + tx, ty), txt, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - tx - 4, fs,
-				Color(0.75, 0.85, 0.9) if libre else Color.WHITE)
-		# scène : la carte qui agit
-		# l'en-tête est dessiné après les tuiles, sur un fond opaque : les tuiles défilent dessous
+			r.erase("rect")
+		for o in ordre:
+			var k: int = o[1]
+			var th: float = o[2]
+			var ya := cy + R * sin(th - pas / 2.0 + 0.012)
+			var yb := cy + R * sin(th + pas / 2.0 - 0.012)
+			var lum := cos(th)
+			var rect := Rect2(Vector2(x0 + 3.0, ya), Vector2(x1 - x0 - 6.0, yb - ya))
+			if k < n:
+				_plaque(_rangees[k], rect, lum, a, t, police, chiffres, rangs, d)
+				if lum > 0.45:
+					_rangees[k]["rect"] = rect
+			elif k == n:   # la planche de départ : le tour est fini, la manche aussi
+				draw_rect(rect, Color(0.42, 0.1, 0.06).darkened(1.0 - lum))
+				_texte_ecrase(police, rect, lum, "⟳ fin de manche", 14, Color(1, 0.8, 0.5, lum))
+			else:          # cran vide
+				draw_rect(rect, Color(0.22, 0.14, 0.08).darkened(0.8 * (1.0 - lum)))
+			# joint entre deux planches, et clous sur les cercles de fer
+			draw_line(Vector2(x0, ya), Vector2(x1, ya), Color(0, 0, 0, 0.55 * lum), 2.0)
+		# cercles de fer le long des bords de la bande, avec leurs rivets
+		for cote in [0, 1]:
+			var bx := x0 if cote == 0 else x1 - 7.0
+			draw_rect(Rect2(Vector2(bx, haut), Vector2(7.0, bas - haut)), Color(0.28, 0.27, 0.27))
+			draw_rect(Rect2(Vector2(bx + 1.0, haut), Vector2(2.0, bas - haut)), Color(0.5, 0.48, 0.45, 0.6))
+			for k in crans:
+				var rel := fposmod(k - rot + crans / 2.0, crans) - crans / 2.0
+				var th := ANGLE_REPERE + (rel - 0.5) * pas
+				if absf(th) < PI / 2.0 - 0.05:
+					draw_circle(Vector2(bx + 3.5, cy + R * sin(th)), 2.2 * cos(th) + 0.6, Color(0.6, 0.58, 0.55).darkened(1.0 - cos(th)))
+		# ombre de courbure, en haut et en bas
+		for j in 10:
+			var f := j / 10.0
+			draw_rect(Rect2(Vector2(x0, haut + f * R * 0.35), Vector2(x1 - x0, R * 0.035 + 1.0)), Color(0, 0, 0, 0.45 * (1.0 - f)))
+			draw_rect(Rect2(Vector2(x0, bas - (f + 0.1) * R * 0.35), Vector2(x1 - x0, R * 0.035 + 1.0)), Color(0, 0, 0, 0.45 * (1.0 - f)))
+		# repère : deux griffes de fer de part et d'autre de la plaque qui agit
+		var yr := cy + R * sin(ANGLE_REPERE)
+		var hr := R * (sin(ANGLE_REPERE + pas / 2.0) - sin(ANGLE_REPERE - pas / 2.0))
+		var lueur := 0.55 + 0.45 * sin(t * 4.0)
+		draw_rect(Rect2(Vector2(x0 - 2.0, yr - hr / 2.0), Vector2(x1 - x0 + 4.0, hr)), Color(1, 0.75, 0.3, 0.55 * lueur), false, 2.5)
+		for cote in [0, 1]:
+			var px := x0 - 3.0 if cote == 0 else x1 + 3.0
+			var dir := 1.0 if cote == 0 else -1.0
+			var pts := PackedVector2Array([Vector2(px - dir * 10.0, yr - 11.0), Vector2(px + dir * 9.0, yr), Vector2(px - dir * 10.0, yr + 11.0)])
+			draw_colored_polygon(pts, Color(0.55, 0.52, 0.48))
+			draw_polyline(pts, Color(0.15, 0.13, 0.12), 1.5)
+		# en-tête, par-dessus la roue
+		_entete(d, police, w)
+
+	## Une plaque : la tienne porte l'illustration et le nom ; celle de l'adversaire est retournée
+	## (emblème de faction) ; une place libre est une planche nue cloutée.
+	func _plaque(r: Dictionary, rect: Rect2, lum: float, a: float, t: float, police: Font, chiffres: Font,
+			rangs: Dictionary, d: DuelMelee) -> void:
+		var moi: bool = r["camp"] == 0
+		var libre: bool = r["carte"] < 0
+		var sombre := 1.0 - lum
+		if r["fait"]:
+			sombre = minf(1.0, sombre + 0.45)
+		if libre:
+			draw_rect(rect, Color(0.36, 0.25, 0.14).darkened(0.7 * sombre))
+			draw_rect(rect.grow(-3.0), Color(0.2, 0.13, 0.07).darkened(0.7 * sombre))
+			for c in [rect.position + Vector2(8, 5), Vector2(rect.end.x - 8, rect.position.y + 5)]:
+				draw_circle(Vector2(c.x, rect.get_center().y), 2.0 * lum + 0.5, Color(0.55, 0.5, 0.45, lum))
+			_texte_ecrase(police, rect, lum, "libre", 13, Color(0.75, 0.85, 0.9, 0.8 * lum))
+			return
+		var def: Dictionary = ecran.defs[d.camps[r["camp"]]["cartes"][r["carte"]]["id"]]
+		if moi:
+			draw_rect(rect, Color(0.12, 0.25, 0.35))
+			var tex: Texture2D = Donnees.texture(def.get("image", ""))
+			if tex != null:   # une bande de l'illustration, au niveau des visages
+				var tw := float(tex.get_width())
+				var src_h := tw * rect.size.y / rect.size.x / maxf(0.2, lum)
+				var src := Rect2(Vector2(0, tex.get_height() * 0.28 - src_h / 2.0), Vector2(tw, src_h))
+				draw_texture_rect_region(tex, rect.grow(-2.0), src, Color(1, 1, 1).darkened(sombre * 0.85))
+			# fondu sombre à gauche pour le numéro et le nom
+			for j in 6:
+				draw_rect(Rect2(rect.position + Vector2(j * rect.size.x * 0.12, 0), Vector2(rect.size.x * 0.12, rect.size.y)),
+					Color(0, 0, 0, 0.6 * (1.0 - j / 6.0)))
+			var bord := Color(1, 0.8, 0.35, (0.5 + 0.5 * a) * lum) if a > 0.0 else Color(0.5, 0.7, 0.85, 0.7 * lum)
+			if r["carte"] == ecran.file_sel:
+				bord = Color(1, 0.95, 0.7, lum)
+				draw_rect(rect.grow(2.0), bord, false, 3.0)
+			draw_rect(rect, bord, false, 1.5)
+		else:
+			draw_rect(rect, Color(0.38, 0.08, 0.05).darkened(0.7 * sombre))
+			var cote := minf(rect.size.y * 0.42, 20.0)
+			if cote > 4.0:
+				RenduCarte.embleme(self, rect.get_center() + Vector2(rect.size.x * 0.12, 0), cote, ecran.inc.adverse if ecran.inc != null else "")
+			draw_rect(rect, Color(0.9, 0.35, 0.2, 0.6 * lum), false, 1.5)
+		# numéro d'ordre (ou valeur, hors entracte), puis le nom pour mes cartes
+		var rang: int = rangs.get(Vector2i(r["camp"], r["carte"]), 0)
+		var num := str(rang) if rang > 0 else str(roundi(r["ini"]))
+		var taille := int(clampf(rect.size.y / maxf(0.2, lum) * 0.62, 12, 30))
+		_texte_ecrase(chiffres, Rect2(rect.position + Vector2(6, 0), Vector2(34, rect.size.y)), lum, num, taille,
+			Color(1, 0.84, 0.35, lum) if moi else Color(1, 0.75, 0.65, lum), HORIZONTAL_ALIGNMENT_LEFT)
+		if moi:
+			_texte_ecrase(police, Rect2(rect.position + Vector2(40, 0), Vector2(rect.size.x - 44, rect.size.y)), lum,
+				def["nom"], int(clampf(taille * 0.62, 11, 20)), Color(1, 1, 1, lum), HORIZONTAL_ALIGNMENT_LEFT)
+
+	## Texte centré verticalement dans rect et écrasé comme la plaque (vue en biais sur la roue).
+	func _texte_ecrase(f: Font, rect: Rect2, lum: float, txt: String, taille: int, col: Color,
+			aligne := HORIZONTAL_ALIGNMENT_CENTER) -> void:
+		if lum < 0.3:
+			return
+		draw_set_transform(Vector2(0, rect.get_center().y), 0.0, Vector2(1.0, lum))
+		draw_string_outline(f, Vector2(rect.position.x, taille * 0.36), txt, aligne, rect.size.x, taille, 5, Color(0, 0, 0, 0.8 * col.a))
+		draw_string(f, Vector2(rect.position.x, taille * 0.36), txt, aligne, rect.size.x, taille, col)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+
+	func _entete(d: DuelMelee, police: Font, w: float) -> void:
 		draw_rect(Rect2(Vector2.ZERO, Vector2(w, HAUT_SCENE)), Color(0.06, 0.045, 0.03))
 		draw_rect(Rect2(Vector2.ZERO, Vector2(w, HAUT_SCENE)), Color(0.6, 0.48, 0.3, 0.8), false, 2.0)
 		var scene := Rect2(Vector2(4, 4), Vector2(w - 8, HAUT_SCENE - 8))
@@ -2444,23 +2558,17 @@ class FileAction extends Control:
 				HORIZONTAL_ALIGNMENT_LEFT, scene.size.x - 12, 13, Color(1, 0.9, 0.7))
 			draw_string(police, scene.position + Vector2(6, 42), nom, HORIZONTAL_ALIGNMENT_LEFT, scene.size.x - 12, 16,
 				Color.WHITE)
+		elif ecran.etat_b == "placement":
+			draw_string(police, scene.position + Vector2(0, 22), "Ordre d'action", HORIZONTAL_ALIGNMENT_CENTER,
+				scene.size.x, int(17 + 5 * ecran.entracte), Color(1, 0.85, 0.45))
+			draw_string(police, scene.position + Vector2(0, 44), "Touche une carte, puis une place",
+				HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, int(13 + 2 * ecran.entracte), Color(0.85, 0.8, 0.65))
 		else:
-			if ecran.etat_b == "placement":
-				draw_string(police, scene.position + Vector2(0, 22), "Ordre d'action", HORIZONTAL_ALIGNMENT_CENTER,
-					scene.size.x, int(17 + 5 * ecran.entracte), Color(1, 0.85, 0.45))
-				draw_string(police, scene.position + Vector2(0, 44), "Touche une carte, puis une place",
-					HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, int(13 + 2 * ecran.entracte), Color(0.85, 0.8, 0.65))
-			else:
-				draw_string(police, scene.position + Vector2(0, 32), "…", HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, 15,
-					Color(0.85, 0.8, 0.65))
+			draw_string(police, scene.position + Vector2(0, 32), "…", HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, 15,
+				Color(0.85, 0.8, 0.65))
 		draw_line(Vector2(0, HAUT_SCENE), Vector2(w, HAUT_SCENE), Color(1, 0.8, 0.35), 2.0)
-		# flèches : il reste des tuiles au-dessus ou en dessous
-		if defile > 1.0:
-			draw_string(police, Vector2(0, HAUT_SCENE + 18), "▲", HORIZONTAL_ALIGNMENT_CENTER, w, 16, Color(1, 0.85, 0.45))
-		if defile < _defile_max - 1.0:
-			draw_string(police, Vector2(0, size.y - 4), "▼", HORIZONTAL_ALIGNMENT_CENTER, w, 16, Color(1, 0.85, 0.45))
 
-	## Un appui bref touche une tuile ; un glissement vertical fait défiler la file.
+	## Un appui bref touche une plaque ; un glissement vertical fait tourner la roue (entracte).
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
@@ -2479,12 +2587,13 @@ class FileAction extends Control:
 					ecran.toucher_file(r)
 					accept_event()
 					return
-		elif event is InputEventMouseMotion and _appui != Vector2.INF:
-			if not _glisse and absf(event.position.y - _appui.y) > 10.0 and _defile_max > 0.0:
+		elif event is InputEventMouseMotion and _appui != Vector2.INF and ecran.etat_b == "placement":
+			if not _glisse and absf(event.position.y - _appui.y) > 10.0:
 				_glisse = true
 			if _glisse:
-				defile = clampf(defile - event.relative.y, 0.0, _defile_max)
-				queue_redraw()
+				var R := (size.y - HAUT_SCENE - 8.0) / 2.0
+				var pas := TAU / maxi(CRANS_MIN, _rangees.size() + 1)
+				defile = clampf(defile - event.relative.y / (R * pas), -2.0, maxf(0.0, _rangees.size() - 3.0))
 				accept_event()
 
 
