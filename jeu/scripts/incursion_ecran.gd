@@ -64,6 +64,21 @@ var attente_b := 0.0
 var montee := 0.0                # la file monte doucement d'une rangée après chaque action
 var en_scene := Vector2i(-1, -1) # carte qui agit en ce moment (affichée en haut de la file)
 var entracte := 0.0              # combat B, entre les manches : la file bondit au premier plan (0 → 1)
+var voile_gris: ColorRect        # entracte : tout l'écran passe en gris, sauf ce qui est posé au-dessus
+var file_base := Rect2()         # place de la file et du bouton de manche hors entracte
+var manche_base := Rect2()
+const Z_VOILE := 5               # le voile gris
+const Z_LEVE := 10               # au-dessus du voile : file, bouton de manche, cartes du joueur
+const SHADER_GRIS := """
+shader_type canvas_item;
+uniform sampler2D ecran_tex : hint_screen_texture, filter_linear_mipmap;
+uniform float force = 0.0;
+void fragment() {
+	vec3 c = texture(ecran_tex, SCREEN_UV).rgb;
+	float g = dot(c, vec3(0.299, 0.587, 0.114));
+	COLOR = vec4(mix(c, vec3(g) * 0.42, force), 1.0);
+}
+"""
 var bouton_ordre: Button
 var ordre_arme := false
 var grimoire_ouvert := false     # le grimoire des légendaires remplace le texte de préparation          # l'ordre de faction attend qu'on touche une carte (le combat est en pause)
@@ -169,6 +184,21 @@ func _ready() -> void:
 	couche_prise.set_anchors_preset(Control.PRESET_FULL_RECT)
 	couche_prise.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(couche_prise)
+	# entracte : voile gris ; la file, le bouton de manche et les cartes du joueur passent au-dessus
+	voile_gris = ColorRect.new()
+	voile_gris.set_anchors_preset(Control.PRESET_FULL_RECT)
+	voile_gris.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = SHADER_GRIS
+	voile_gris.material = mat
+	voile_gris.z_index = Z_VOILE
+	voile_gris.visible = false
+	add_child(voile_gris)
+	file_action.z_index = Z_LEVE
+	bouton_manche.z_index = Z_LEVE
+	bulle.z_index = Z_LEVE + 10
+	couche_prise.z_index = Z_LEVE + 10
 
 	get_viewport().size_changed.connect(_disposer)
 	nouvelle_incursion()
@@ -222,6 +252,8 @@ func _disposer() -> void:
 	# ordre de faction : sous la file, à la place du bouton de manche pendant la résolution
 	bouton_ordre.position = bouton_manche.position
 	bouton_ordre.size = bouton_manche.size
+	file_base = Rect2(file_action.position, file_action.size)
+	manche_base = Rect2(bouton_manche.position, bouton_manche.size)
 
 
 ## Écart entre les plateaux : plus large en mode B, pour la file d'action.
@@ -256,6 +288,7 @@ func _process(delta: float) -> void:
 		couche_prise.queue_redraw()
 	var en_placement: bool = _mode_b() and etat_b == "placement" and not duel.fini
 	entracte = move_toward(entracte, 1.0 if en_placement else 0.0, delta * (2.0 if en_placement else 4.0))
+	_entracte_ecran()
 	if arret > 0.0:
 		arret -= delta
 		return
@@ -427,11 +460,39 @@ func rangs_file() -> Dictionary:
 	return res
 
 
-## Entre les manches, les cartes du joueur se soulèvent et flottent doucement.
+## Entre les manches, les cartes du joueur se soulèvent et flottent nettement.
 func flottement(i: int) -> Vector2:
 	var t := Time.get_ticks_msec() / 1000.0
 	var a := ease(entracte, 0.5)
-	return Vector2(0, -8.0 + sin(t * 2.1 + i * 1.3) * 3.0) * a
+	return Vector2(sin(t * 1.3 + i * 2.1) * 3.0, -16.0 + sin(t * 2.1 + i * 1.3) * 7.0) * a
+
+
+## Entracte : grossissement des cartes du joueur, et leur léger balancement.
+func zoom_entracte() -> float:
+	return 1.0 + 0.12 * ease(entracte, 0.5)
+
+
+func balancement(i: int) -> float:
+	var t := Time.get_ticks_msec() / 1000.0
+	return sin(t * 1.7 + i * 0.8) * 0.035 * ease(entracte, 0.5)
+
+
+## Entracte : voile gris sur tout l'écran ; la file s'élargit et le bouton de manche respire.
+func _entracte_ecran() -> void:
+	var a := ease(entracte, 0.5)
+	voile_gris.visible = entracte > 0.0
+	if voile_gris.visible:
+		(voile_gris.material as ShaderMaterial).set_shader_parameter("force", a)
+	if file_base.size.x <= 0.0:
+		return
+	var lx := 40.0 * a
+	file_action.position = file_base.position - Vector2(lx, 0)
+	file_action.size = file_base.size + Vector2(2.0 * lx, 0)
+	bouton_manche.position = manche_base.position - Vector2(lx, 0)
+	bouton_manche.size = manche_base.size + Vector2(2.0 * lx, 0)
+	bouton_manche.pivot_offset = bouton_manche.size / 2.0
+	var b := 1.0 + 0.04 * a * sin(Time.get_ticks_msec() / 230.0)
+	bouton_manche.scale = Vector2(b, b)
 
 
 ## Combat B : une étape. En placement, on attend le bouton ; en résolution, une action toutes les
@@ -1499,7 +1560,8 @@ class VuePlateau extends Control:
 	var flash_barre := 0.0
 	var calque_chiffres := Node2D.new()   # chiffres des cartes, par-dessus toutes les cartes du plateau
 	var calque_rebord := Node2D.new()     # ombre du rebord du cadre, projetée sur les cartes
-	var calque_entracte := Node2D.new()   # entre les manches : plateau adverse grisé, cartes du joueur dorées
+	var calque_entracte := Node2D.new()   # entre les manches : cartes du joueur dorées et numérotées
+	var leve := false                     # entracte : les cartes du joueur sont soulevées au-dessus du voile gris
 	var decalage := Vector2.ZERO          # décalage de la secousse, partagé avec le calque du rebord
 	var appui_combat := Vector2(-9999, -9999)   # où le doigt s'est posé en combat
 
@@ -1527,7 +1589,6 @@ class VuePlateau extends Control:
 			return
 		var ci := calque_entracte
 		if role == "adverse":
-			ci.draw_rect(Rect2(decalage, size), Color(0.05, 0.05, 0.06, 0.68 * a))
 			return
 		var d: DuelMelee = ecran.duel as DuelMelee
 		var c_t := size.x / Cartes.COLONNES
@@ -1543,7 +1604,10 @@ class VuePlateau extends Control:
 			for cs in c["cases"]:
 				mini = mini.min(Vector2(cs))
 				maxi = maxi.max(Vector2(cs) + Vector2.ONE)
-			var r := Rect2(mini * c_t + decalage + ecran.flottement(i), (maxi - mini) * c_t).grow(-2)
+			var r0 := Rect2(mini * c_t, (maxi - mini) * c_t)
+			var zm: float = ecran.zoom_entracte()
+			ci.draw_set_transform(r0.get_center() + decalage + levee(i, r0.get_center()), ecran.balancement(i), Vector2(zm, zm))
+			var r := Rect2(-r0.size / 2.0, r0.size).grow(-2)
 			var choisie: bool = ecran.file_sel == i
 			var pulse := 0.65 + 0.35 * sin(t * 3.0 + i)
 			var or_ := Color(1.0, 0.95, 0.75) if choisie else Color(1.0, 0.78, 0.25)
@@ -1552,6 +1616,7 @@ class VuePlateau extends Control:
 			ci.draw_rect(r, Color(1, 0.85, 0.4, 0.1 * a * pulse))
 			var n: int = rangs.get(Vector2i(0, i), 0)
 			if n <= 0:
+				ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 				continue
 			var taille := int(minf(r.size.x, r.size.y) * (0.5 if choisie else 0.42))
 			var txt := str(n)
@@ -1560,6 +1625,12 @@ class VuePlateau extends Control:
 			var col := Color(or_.r, or_.g, or_.b, a)
 			ci.draw_string_outline(police, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, 12, Color(0, 0, 0, 0.85 * a))
 			ci.draw_string(police, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, col)
+			ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+	## Entracte : décalage d'une carte du joueur soulevée (flottement, et un peu écartée du centre du plateau
+	## pour laisser la place au grossissement).
+	func levee(i: int, centre: Vector2) -> Vector2:
+		return ecran.flottement(i) + (centre - size / 2.0) * Vector2(0.04, 0.08) * ease(ecran.entracte, 0.5) + Vector2(10, 0) * ease(ecran.entracte, 0.5)
 
 	## Motifs de légendaires réalisés : les cases du motif brillent, en attendant l'invocation.
 	func _dessiner_motifs() -> void:
@@ -1658,12 +1729,27 @@ class VuePlateau extends Control:
 			n.z_index = 0   # les chiffres (calque du plateau) restent au-dessus, même de la carte surlignée
 			n.placer(o)
 			if role == "joueur" and ecran.entracte > 0.0 and ecran.duel != null:
-				n.position += ecran.flottement(i)
+				n.position += levee(i, n.repos)
+				var zm: float = ecran.zoom_entracte()
+				n.scale = Vector2(zm, zm)
+				n.rotation = ecran.balancement(i)
+				n.z_index = Z_LEVE
+				leve = true
 			var cle := "%s/%d/%s" % [c["id"], int(c["niveau"]), str(c["ancre"])]
 			if cles[i] != cle:
 				if cles[i] != "" or ecran.duel == null:
 					n.apparaitre()
 				cles[i] = cle
+		# calques des chiffres et des lueurs : au-dessus du voile gris avec les cartes du joueur
+		var z := Z_LEVE if leve else 0
+		calque_chiffres.z_index = z
+		calque_entracte.z_index = z
+		if leve and not (role == "joueur" and ecran.entracte > 0.0 and ecran.duel != null):
+			leve = false   # fin de l'entracte : les cartes reprennent leur taille
+			for n in noeuds:
+				n.scale = Vector2.ONE
+				n.rotation = 0.0
+				n.z_index = 0
 
 	## Le nœud de la carte i (null si elle n'est pas affichée).
 	func noeud(i: int) -> NoeudCarte:
@@ -1715,8 +1801,13 @@ class VuePlateau extends Control:
 			for c in ecran.duel.camps[0]["cartes"]:
 				if c.get("mort", false):
 					continue
+				var centre := Vector2.ZERO
 				for cs in c.get("cases", []):
-					draw_rect(Rect2(o + Vector2(cs) * c_t + Vector2(8, 12) * a, Vector2.ONE * c_t), Color(0, 0, 0, 0.45 * a))
+					centre += (Vector2(cs) + Vector2(0.5, 0.5)) * c_t
+				centre /= maxf(1.0, c.get("cases", []).size())
+				var ec := (centre - size / 2.0) * Vector2(0.04, 0.08) * a + Vector2(24, 22) * a
+				for cs in c.get("cases", []):
+					draw_rect(Rect2(o + Vector2(cs) * c_t + ec, Vector2.ONE * c_t), Color(0, 0, 0, 0.5 * a))
 		# les cartes sont des nœuds enfants (NoeudCarte), dessinés par-dessus
 		if role == "reserve":
 			draw_string(police, Vector2(0, -CADRE - 14), "Réserve", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.95, 0.85, 0.6))
@@ -2218,6 +2309,10 @@ class FileAction extends Control:
 	var ecran
 	const HAUT_SCENE := 62.0
 	var _rangees: Array = []   # [{camp, carte, valeur, ini, rect}]
+	var defile := 0.0          # entracte : la file peut être plus haute que la colonne ; on la fait défiler au doigt
+	var _defile_max := 0.0
+	var _appui := Vector2.INF
+	var _glisse := false
 
 	func _rangees_a_jour() -> Array:
 		var d: DuelMelee = ecran.duel as DuelMelee
@@ -2251,27 +2346,6 @@ class FileAction extends Control:
 		if ecran.entracte > 0.0:
 			for g in 3:
 				draw_rect(Rect2(Vector2.ZERO, size).grow(3.0 + g * 4.0), Color(1, 0.8, 0.35, (0.35 - g * 0.1) * ecran.entracte), false, 3.0)
-		# scène : la carte qui agit
-		var scene := Rect2(Vector2(4, 4), Vector2(w - 8, HAUT_SCENE - 8))
-		var v: Vector2i = ecran.en_scene
-		if v.x >= 0 and ecran.etat_b == "resolution":
-			var nom: String = ecran.defs[d.camps[v.x]["cartes"][v.y]["id"]]["nom"]
-			var coul := Color(0.2, 0.45, 0.6) if v.x == 0 else Color(0.55, 0.12, 0.08)
-			draw_rect(scene, coul)
-			draw_string(police, scene.position + Vector2(6, 20), "Toi" if v.x == 0 else "Adversaire",
-				HORIZONTAL_ALIGNMENT_LEFT, scene.size.x - 12, 13, Color(1, 0.9, 0.7))
-			draw_string(police, scene.position + Vector2(6, 42), nom, HORIZONTAL_ALIGNMENT_LEFT, scene.size.x - 12, 16,
-				Color.WHITE)
-		else:
-			if ecran.etat_b == "placement":
-				draw_string(police, scene.position + Vector2(0, 22), "Ordre d'action", HORIZONTAL_ALIGNMENT_CENTER,
-					scene.size.x, 17, Color(1, 0.85, 0.45))
-				draw_string(police, scene.position + Vector2(0, 44), "Touche une carte, puis une place",
-					HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, 13, Color(0.85, 0.8, 0.65))
-			else:
-				draw_string(police, scene.position + Vector2(0, 32), "…", HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, 15,
-					Color(0.85, 0.8, 0.65))
-		draw_line(Vector2(0, HAUT_SCENE), Vector2(w, HAUT_SCENE), Color(1, 0.8, 0.35), 2.0)
 		# rangées ; entre les manches (entracte), la file « éclate » : tuiles détachées qui flottent
 		_rangees = _rangees_a_jour()
 		var a: float = ease(ecran.entracte, 0.5)
@@ -2282,12 +2356,15 @@ class FileAction extends Control:
 		var poids := []
 		var total := 0.0
 		for r in _rangees:
-			var pj := lerpf(1.0, 0.9 if r["carte"] < 0 else 1.5, a)
+			var pj := lerpf(1.0, 0.9 if r["carte"] < 0 else 1.7, a)
 			poids.append(pj)
 			total += pj
-		var h0 := clampf(dispo / maxf(1.0, total), 16.0, 30.0 * lerpf(1.0, 1.3, a))
+		# entracte : des tuiles bien plus grandes, quitte à déborder (la file défile alors au doigt)
+		var h0 := clampf(dispo / maxf(1.0, total), lerpf(16.0, 34.0, a), lerpf(30.0, 50.0, a))
+		_defile_max = maxf(0.0, total * h0 - dispo + 10.0)
+		defile = clampf(defile, 0.0, _defile_max)
 		var h := h0
-		var y_cumul: float = HAUT_SCENE + 6.0 + float(ecran.montee) * h0
+		var y_cumul: float = HAUT_SCENE + 6.0 + float(ecran.montee) * h0 - defile
 		for j in _rangees.size():
 			var r: Dictionary = _rangees[j]
 			h = h0 * poids[j]
@@ -2298,12 +2375,14 @@ class FileAction extends Control:
 			var bond := sin(aj * PI) * 10.0 * (1.0 - aj * 0.6) if aj < 1.0 else 0.0
 			var ecart := h * (0.06 if r["carte"] < 0 else 0.22) * a
 			var deborde := 14.0 * a
-			var flotte := Vector2((3.0 if j % 2 == 0 else -3.0) * a, sin(t * 2.0 + j * 0.9) * 2.0 * a - bond * a)
+			var flotte := Vector2((3.0 if j % 2 == 0 else -3.0) * a + sin(t * 1.4 + j * 1.7) * 3.0 * a,
+				sin(t * 2.0 + j * 0.9) * 4.0 * a - bond * a)
 			var rect := Rect2(Vector2(4 - deborde, y0 + j * h + ecart * 0.5) + flotte,
 				Vector2(w - 8 + 2 * deborde, h - 3 - ecart))
 			r["rect"] = rect
-			if rect.end.y > size.y + 4:
-				break
+			if rect.end.y < HAUT_SCENE or rect.position.y > size.y:   # hors de la colonne (défilement)
+				r.erase("rect")
+				continue
 			var moi: bool = r["camp"] == 0
 			var libre: bool = r["carte"] < 0
 			var fond := Color(0.16, 0.36, 0.5) if moi else Color(0.45, 0.1, 0.07)
@@ -2319,26 +2398,74 @@ class FileAction extends Control:
 			if moi and not libre and r["carte"] == ecran.file_sel:
 				draw_rect(rect.grow(2), Color(1, 0.92, 0.6), false, 3.0)
 			var ty := rect.position.y + rect.size.y / 2.0 + 5.0
-			var fs := int(clampf(rect.size.y * 0.55, 11, 16))
+			var fs := int(clampf(rect.size.y * 0.5, 11, 16 + 6 * a))
 			var rang: int = rangs.get(Vector2i(r["camp"], r["carte"]), 0) if not libre else 0
 			if rang > 0:   # entracte : le rang dans la file, le même que sur la carte du plateau
 				draw_string(Donnees.police_chiffres(), Vector2(rect.position.x + 5, ty + 1), str(rang),
-					HORIZONTAL_ALIGNMENT_LEFT, 26, fs + 2, Color(1, 0.82, 0.3) if moi else Color(1, 0.75, 0.65))
+					HORIZONTAL_ALIGNMENT_LEFT, 34, fs + 4, Color(1, 0.82, 0.3) if moi else Color(1, 0.75, 0.65))
 			else:
 				draw_string(Donnees.police_chiffres(), Vector2(rect.position.x + 4, ty), str(roundi(r["ini"])),
 					HORIZONTAL_ALIGNMENT_LEFT, 26, fs, Color(1, 0.88, 0.5, 1.0 - 0.5 * a))
 			var txt: String = "libre" if libre else ("?" if not moi else ecran.defs[d.camps[0]["cartes"][r["carte"]]["id"]]["nom"])
-			draw_string(police, Vector2(rect.position.x + 30, ty), txt, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 34, fs,
+			var tx := lerpf(30.0, 38.0, a)
+			draw_string(police, Vector2(rect.position.x + tx, ty), txt, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - tx - 4, fs,
 				Color(0.75, 0.85, 0.9) if libre else Color.WHITE)
+		# scène : la carte qui agit
+		# l'en-tête est dessiné après les tuiles, sur un fond opaque : les tuiles défilent dessous
+		draw_rect(Rect2(Vector2.ZERO, Vector2(w, HAUT_SCENE)), Color(0.06, 0.045, 0.03))
+		draw_rect(Rect2(Vector2.ZERO, Vector2(w, HAUT_SCENE)), Color(0.6, 0.48, 0.3, 0.8), false, 2.0)
+		var scene := Rect2(Vector2(4, 4), Vector2(w - 8, HAUT_SCENE - 8))
+		var v: Vector2i = ecran.en_scene
+		if v.x >= 0 and ecran.etat_b == "resolution":
+			var nom: String = ecran.defs[d.camps[v.x]["cartes"][v.y]["id"]]["nom"]
+			var coul := Color(0.2, 0.45, 0.6) if v.x == 0 else Color(0.55, 0.12, 0.08)
+			draw_rect(scene, coul)
+			draw_string(police, scene.position + Vector2(6, 20), "Toi" if v.x == 0 else "Adversaire",
+				HORIZONTAL_ALIGNMENT_LEFT, scene.size.x - 12, 13, Color(1, 0.9, 0.7))
+			draw_string(police, scene.position + Vector2(6, 42), nom, HORIZONTAL_ALIGNMENT_LEFT, scene.size.x - 12, 16,
+				Color.WHITE)
+		else:
+			if ecran.etat_b == "placement":
+				draw_string(police, scene.position + Vector2(0, 22), "Ordre d'action", HORIZONTAL_ALIGNMENT_CENTER,
+					scene.size.x, int(17 + 5 * ecran.entracte), Color(1, 0.85, 0.45))
+				draw_string(police, scene.position + Vector2(0, 44), "Touche une carte, puis une place",
+					HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, int(13 + 2 * ecran.entracte), Color(0.85, 0.8, 0.65))
+			else:
+				draw_string(police, scene.position + Vector2(0, 32), "…", HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, 15,
+					Color(0.85, 0.8, 0.65))
+		draw_line(Vector2(0, HAUT_SCENE), Vector2(w, HAUT_SCENE), Color(1, 0.8, 0.35), 2.0)
+		# flèches : il reste des tuiles au-dessus ou en dessous
+		if defile > 1.0:
+			draw_string(police, Vector2(0, HAUT_SCENE + 18), "▲", HORIZONTAL_ALIGNMENT_CENTER, w, 16, Color(1, 0.85, 0.45))
+		if defile < _defile_max - 1.0:
+			draw_string(police, Vector2(0, size.y - 4), "▼", HORIZONTAL_ALIGNMENT_CENTER, w, 16, Color(1, 0.85, 0.45))
 
+	## Un appui bref touche une tuile ; un glissement vertical fait défiler la file.
 	func _gui_input(event: InputEvent) -> void:
-		if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
-			return
-		for r in _rangees:
-			if r.has("rect") and (r["rect"] as Rect2).has_point(event.position):
-				ecran.toucher_file(r)
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				_appui = event.position
+				_glisse = false
 				accept_event()
 				return
+			var glisse := _glisse
+			_appui = Vector2.INF
+			_glisse = false
+			if glisse:
+				accept_event()
+				return
+			for r in _rangees:
+				if r.has("rect") and (r["rect"] as Rect2).has_point(event.position):
+					ecran.toucher_file(r)
+					accept_event()
+					return
+		elif event is InputEventMouseMotion and _appui != Vector2.INF:
+			if not _glisse and absf(event.position.y - _appui.y) > 10.0 and _defile_max > 0.0:
+				_glisse = true
+			if _glisse:
+				defile = clampf(defile - event.relative.y, 0.0, _defile_max)
+				queue_redraw()
+				accept_event()
 
 
 # =============================================================================
