@@ -63,6 +63,7 @@ var file_sel := -1               # carte du joueur choisie dans la file pour cha
 var attente_b := 0.0
 var montee := 0.0                # la file monte doucement d'une rangée après chaque action
 var en_scene := Vector2i(-1, -1) # carte qui agit en ce moment (affichée en haut de la file)
+var entracte := 0.0              # combat B, entre les manches : la file bondit au premier plan (0 → 1)
 var bouton_ordre: Button
 var ordre_arme := false
 var grimoire_ouvert := false     # le grimoire des légendaires remplace le texte de préparation          # l'ordre de faction attend qu'on touche une carte (le combat est en pause)
@@ -253,6 +254,8 @@ func _process(delta: float) -> void:
 	if flottante != null:
 		flottante.tick(delta)
 		couche_prise.queue_redraw()
+	var en_placement: bool = _mode_b() and etat_b == "placement" and not duel.fini
+	entracte = move_toward(entracte, 1.0 if en_placement else 0.0, delta * (2.0 if en_placement else 4.0))
 	if arret > 0.0:
 		arret -= delta
 		return
@@ -406,6 +409,29 @@ func _attaque_carte(k: int, i: int, kc: int, ic: int, texte: String, couleur: Co
 			cible.trembler(clampf(degats / 25.0, 0.4, 1.0))
 		_vue(kc).coup_recu()
 		arret = maxf(arret, clampf(0.03 + degats / 400.0, 0.04, 0.1)))
+
+
+## Combat B : rang de chaque carte dans la file (1 = agit en premier), par Vector2i(camp, carte).
+func rangs_file() -> Dictionary:
+	var d := duel as DuelMelee
+	var l := []
+	for k in 2:
+		for i in d.placements[k]:
+			var c: Dictionary = d.camps[k]["cartes"][i]
+			if not c["mort"] and not c["agi"]:
+				l.append([d.initiative(k, i), k, i])
+	l.sort_custom(func(a, b): return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
+	var res := {}
+	for j in l.size():
+		res[Vector2i(l[j][1], l[j][2])] = j + 1
+	return res
+
+
+## Entre les manches, les cartes du joueur se soulèvent et flottent doucement.
+func flottement(i: int) -> Vector2:
+	var t := Time.get_ticks_msec() / 1000.0
+	var a := ease(entracte, 0.5)
+	return Vector2(0, -8.0 + sin(t * 2.1 + i * 1.3) * 3.0) * a
 
 
 ## Combat B : une étape. En placement, on attend le bouton ; en résolution, une action toutes les
@@ -1473,6 +1499,7 @@ class VuePlateau extends Control:
 	var flash_barre := 0.0
 	var calque_chiffres := Node2D.new()   # chiffres des cartes, par-dessus toutes les cartes du plateau
 	var calque_rebord := Node2D.new()     # ombre du rebord du cadre, projetée sur les cartes
+	var calque_entracte := Node2D.new()   # entre les manches : plateau adverse grisé, cartes du joueur dorées
 	var decalage := Vector2.ZERO          # décalage de la secousse, partagé avec le calque du rebord
 	var appui_combat := Vector2(-9999, -9999)   # où le doigt s'est posé en combat
 
@@ -1481,14 +1508,58 @@ class VuePlateau extends Control:
 		role = r
 		calque_chiffres.draw.connect(_dessiner_chiffres)
 		calque_rebord.draw.connect(func(): CadreBois.ombre_interieure(calque_rebord, Rect2(decalage, size)))
+		calque_entracte.draw.connect(_dessiner_entracte)
 		add_child(calque_rebord)
 		add_child(calque_chiffres)
+		add_child(calque_entracte)
 
 	func _dessiner_chiffres() -> void:
 		for n in noeuds:
 			n.chiffres(calque_chiffres)
 		if role == "joueur" and ecran.duel == null and ecran.inc != null:
 			_dessiner_motifs()
+
+	## Entre les manches : le plateau adverse se grise ; les cartes du joueur brillent d'une lueur dorée
+	## et portent en grand leur rang dans la file.
+	func _dessiner_entracte() -> void:
+		var a: float = ecran.entracte
+		if a <= 0.0 or role == "reserve" or ecran.duel == null or not ecran._mode_b():
+			return
+		var ci := calque_entracte
+		if role == "adverse":
+			ci.draw_rect(Rect2(decalage, size), Color(0.05, 0.05, 0.06, 0.68 * a))
+			return
+		var d: DuelMelee = ecran.duel as DuelMelee
+		var c_t := size.x / Cartes.COLONNES
+		var t := Time.get_ticks_msec() / 1000.0
+		var rangs: Dictionary = ecran.rangs_file()
+		var police := Donnees.police_chiffres()
+		for i in d.camps[0]["cartes"].size():
+			var c: Dictionary = d.camps[0]["cartes"][i]
+			if c["mort"] or not d.placements[0].has(i):
+				continue
+			var mini := Vector2(INF, INF)
+			var maxi := -Vector2(INF, INF)
+			for cs in c["cases"]:
+				mini = mini.min(Vector2(cs))
+				maxi = maxi.max(Vector2(cs) + Vector2.ONE)
+			var r := Rect2(mini * c_t + decalage + ecran.flottement(i), (maxi - mini) * c_t).grow(-2)
+			var choisie: bool = ecran.file_sel == i
+			var pulse := 0.65 + 0.35 * sin(t * 3.0 + i)
+			var or_ := Color(1.0, 0.95, 0.75) if choisie else Color(1.0, 0.78, 0.25)
+			for g in 4:
+				ci.draw_rect(r.grow(1.0 + g * 3.0), Color(or_.r, or_.g, or_.b, (0.55 - g * 0.12) * a * pulse), false, 3.0)
+			ci.draw_rect(r, Color(1, 0.85, 0.4, 0.1 * a * pulse))
+			var n: int = rangs.get(Vector2i(0, i), 0)
+			if n <= 0:
+				continue
+			var taille := int(minf(r.size.x, r.size.y) * (0.5 if choisie else 0.42))
+			var txt := str(n)
+			var ts := police.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille)
+			var p := r.get_center() + Vector2(-ts.x / 2.0, ts.y * 0.32)
+			var col := Color(or_.r, or_.g, or_.b, a)
+			ci.draw_string_outline(police, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, 12, Color(0, 0, 0, 0.85 * a))
+			ci.draw_string(police, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, col)
 
 	## Motifs de légendaires réalisés : les cases du motif brillent, en attendant l'invocation.
 	func _dessiner_motifs() -> void:
@@ -1523,6 +1594,7 @@ class VuePlateau extends Control:
 		queue_redraw()
 		calque_rebord.queue_redraw()
 		calque_chiffres.queue_redraw()
+		calque_entracte.queue_redraw()
 
 	func _pv() -> float:
 		if role == "reserve":
@@ -1545,6 +1617,7 @@ class VuePlateau extends Control:
 			add_child(n)
 			move_child(calque_rebord, -1)
 			move_child(calque_chiffres, -1)
+			move_child(calque_entracte, -1)
 			noeuds.append(n)
 			cles.append("")
 		while noeuds.size() > cartes.size():
@@ -1584,6 +1657,8 @@ class VuePlateau extends Control:
 				n.visible = true
 			n.z_index = 0   # les chiffres (calque du plateau) restent au-dessus, même de la carte surlignée
 			n.placer(o)
+			if role == "joueur" and ecran.entracte > 0.0 and ecran.duel != null:
+				n.position += ecran.flottement(i)
 			var cle := "%s/%d/%s" % [c["id"], int(c["niveau"]), str(c["ancre"])]
 			if cles[i] != cle:
 				if cles[i] != "" or ecran.duel == null:
@@ -1634,6 +1709,14 @@ class VuePlateau extends Control:
 					draw_rect(r, Color(0.3, 0.27, 0.22, 0.6), false, 1.0)
 				else:
 					_case_fermee(r, police, x, y)
+		# entre les manches, les cartes du joueur se soulèvent : leur ombre reste sur le plateau
+		if role == "joueur" and ecran.entracte > 0.0 and ecran._mode_b():
+			var a: float = ease(ecran.entracte, 0.5)
+			for c in ecran.duel.camps[0]["cartes"]:
+				if c.get("mort", false):
+					continue
+				for cs in c.get("cases", []):
+					draw_rect(Rect2(o + Vector2(cs) * c_t + Vector2(8, 12) * a, Vector2.ONE * c_t), Color(0, 0, 0, 0.45 * a))
 		# les cartes sont des nœuds enfants (NoeudCarte), dessinés par-dessus
 		if role == "reserve":
 			draw_string(police, Vector2(0, -CADRE - 14), "Réserve", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.95, 0.85, 0.6))
@@ -2165,6 +2248,9 @@ class FileAction extends Control:
 		# fond de la colonne
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.03, 0.02, 0.78))
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.6, 0.48, 0.3, 0.8), false, 2.0)
+		if ecran.entracte > 0.0:
+			for g in 3:
+				draw_rect(Rect2(Vector2.ZERO, size).grow(3.0 + g * 4.0), Color(1, 0.8, 0.35, (0.35 - g * 0.1) * ecran.entracte), false, 3.0)
 		# scène : la carte qui agit
 		var scene := Rect2(Vector2(4, 4), Vector2(w - 8, HAUT_SCENE - 8))
 		var v: Vector2i = ecran.en_scene
@@ -2177,35 +2263,70 @@ class FileAction extends Control:
 			draw_string(police, scene.position + Vector2(6, 42), nom, HORIZONTAL_ALIGNMENT_LEFT, scene.size.x - 12, 16,
 				Color.WHITE)
 		else:
-			var t := "Place tes cartes" if ecran.etat_b == "placement" else "…"
-			draw_string(police, scene.position + Vector2(0, 32), t, HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, 15,
-				Color(0.85, 0.8, 0.65))
+			if ecran.etat_b == "placement":
+				draw_string(police, scene.position + Vector2(0, 22), "Ordre d'action", HORIZONTAL_ALIGNMENT_CENTER,
+					scene.size.x, 17, Color(1, 0.85, 0.45))
+				draw_string(police, scene.position + Vector2(0, 44), "Touche une carte, puis une place",
+					HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, 13, Color(0.85, 0.8, 0.65))
+			else:
+				draw_string(police, scene.position + Vector2(0, 32), "…", HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, 15,
+					Color(0.85, 0.8, 0.65))
 		draw_line(Vector2(0, HAUT_SCENE), Vector2(w, HAUT_SCENE), Color(1, 0.8, 0.35), 2.0)
-		# rangées
+		# rangées ; entre les manches (entracte), la file « éclate » : tuiles détachées qui flottent
 		_rangees = _rangees_a_jour()
+		var a: float = ease(ecran.entracte, 0.5)
+		var t := Time.get_ticks_msec() / 1000.0
+		var rangs: Dictionary = ecran.rangs_file() if a > 0.0 else {}
 		var dispo := size.y - HAUT_SCENE - 8.0
-		var h := clampf(dispo / maxf(1.0, _rangees.size()), 16.0, 30.0)
-		var y0: float = HAUT_SCENE + 6.0 + float(ecran.montee) * h
+		# entracte : les tuiles des cartes grandissent, les places libres se tassent
+		var poids := []
+		var total := 0.0
+		for r in _rangees:
+			var pj := lerpf(1.0, 0.9 if r["carte"] < 0 else 1.5, a)
+			poids.append(pj)
+			total += pj
+		var h0 := clampf(dispo / maxf(1.0, total), 16.0, 30.0 * lerpf(1.0, 1.3, a))
+		var h := h0
+		var y_cumul: float = HAUT_SCENE + 6.0 + float(ecran.montee) * h0
 		for j in _rangees.size():
 			var r: Dictionary = _rangees[j]
-			var rect := Rect2(Vector2(4, y0 + j * h), Vector2(w - 8, h - 3))
+			h = h0 * poids[j]
+			var y0 := y_cumul - j * h
+			y_cumul += h
+			# apparition en cascade, du haut vers le bas, avec un petit rebond
+			var aj := clampf(ecran.entracte * 1.8 - j * 0.05, 0.0, 1.0)
+			var bond := sin(aj * PI) * 10.0 * (1.0 - aj * 0.6) if aj < 1.0 else 0.0
+			var ecart := h * (0.06 if r["carte"] < 0 else 0.22) * a
+			var deborde := 14.0 * a
+			var flotte := Vector2((3.0 if j % 2 == 0 else -3.0) * a, sin(t * 2.0 + j * 0.9) * 2.0 * a - bond * a)
+			var rect := Rect2(Vector2(4 - deborde, y0 + j * h + ecart * 0.5) + flotte,
+				Vector2(w - 8 + 2 * deborde, h - 3 - ecart))
 			r["rect"] = rect
-			if rect.end.y > size.y:
+			if rect.end.y > size.y + 4:
 				break
 			var moi: bool = r["camp"] == 0
 			var libre: bool = r["carte"] < 0
 			var fond := Color(0.16, 0.36, 0.5) if moi else Color(0.45, 0.1, 0.07)
+			if a > 0.0 and not libre:   # ombre portée : la tuile est soulevée
+				draw_rect(Rect2(rect.position + Vector2(6, 8) * a, rect.size), Color(0, 0, 0, 0.5 * a))
 			if libre:
 				draw_rect(rect, Color(0.16, 0.36, 0.5, 0.25))
 				draw_rect(rect, Color(0.4, 0.65, 0.8, 0.6), false, 1.0)
 			else:
-				draw_rect(rect, fond)
+				draw_rect(rect, fond.lightened(0.12 * a) if moi else fond)
+				if moi and a > 0.0:
+					draw_rect(rect, Color(1, 0.8, 0.35, 0.7 * a), false, 1.5)
 			if moi and not libre and r["carte"] == ecran.file_sel:
-				draw_rect(rect.grow(1), Color(1, 0.85, 0.35), false, 2.5)
+				draw_rect(rect.grow(2), Color(1, 0.92, 0.6), false, 3.0)
 			var ty := rect.position.y + rect.size.y / 2.0 + 5.0
-			var fs := int(clampf(h * 0.5, 11, 15))
-			draw_string(Donnees.police_chiffres(), Vector2(rect.position.x + 4, ty), str(roundi(r["ini"])), HORIZONTAL_ALIGNMENT_LEFT, 26, fs,
-				Color(1, 0.88, 0.5))
+			var fs := int(clampf(rect.size.y * 0.55, 11, 16))
+			var rang: int = rangs.get(Vector2i(r["camp"], r["carte"]), 0) if not libre else 0
+			if rang > 0:   # entracte : le rang dans la file, le même que sur la carte du plateau
+				draw_string(Donnees.police_chiffres(), Vector2(rect.position.x + 5, ty + 1), str(rang),
+					HORIZONTAL_ALIGNMENT_LEFT, 26, fs + 2, Color(1, 0.82, 0.3) if moi else Color(1, 0.75, 0.65))
+			else:
+				draw_string(Donnees.police_chiffres(), Vector2(rect.position.x + 4, ty), str(roundi(r["ini"])),
+					HORIZONTAL_ALIGNMENT_LEFT, 26, fs, Color(1, 0.88, 0.5, 1.0 - 0.5 * a))
 			var txt: String = "libre" if libre else ("?" if not moi else ecran.defs[d.camps[0]["cartes"][r["carte"]]["id"]]["nom"])
 			draw_string(police, Vector2(rect.position.x + 30, ty), txt, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 34, fs,
 				Color(0.75, 0.85, 0.9) if libre else Color.WHITE)

@@ -41,9 +41,6 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 			var src := Rect2(x0 + (r.position.x - bbox.position.x) / s, (r.position.y - bbox.position.y) / s,
 				r.size.x / s, r.size.y / s)
 			ci.draw_texture_rect_region(tex, r, src)
-	# assombrir légèrement le bas (recharge, durée)
-	for r in morceaux:
-		ci.draw_rect(Rect2(r.position + Vector2(0, r.size.y * 0.78), Vector2(r.size.x, r.size.y * 0.22)), Color(0, 0, 0, 0.35))
 	# recharge : une lueur monte du bas de la carte, crête ondulante et étincelles ; prête, la carte brille
 	var rech := float(def.get("recharge", 0.0))
 	var col_charge := Color(1, 0.8, 0.3)

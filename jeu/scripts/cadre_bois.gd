@@ -44,9 +44,11 @@ static func planches_grises() -> Array:
 
 ## Skins du cadre : par faction, de longues poutres illustrées (une par côté). Un nouveau skin = de nouvelles images,
 ## la forme du cadre (pose des poutres, coins croisés, ombres) reste celle du code.
+## Chaque poutre : [image, haut du corps, bas du corps] en pixels de l'image ; le corps (sans les cordes
+## qui pendent) fait l'épaisseur du cadre, le reste déborde.
 const SKINS := {
-	"HR": ["res://images/cadre/poutre_rats_1.png", "res://images/cadre/poutre_rats_2.png"],
-	"G": ["res://images/cadre/poutre_garde_1.png", "res://images/cadre/poutre_garde_2.png"],
+	"HR": [["res://images/cadre/poutre_rats_1.png", 53, 224], ["res://images/cadre/poutre_rats_2.png", 147, 258]],
+	"G": [["res://images/cadre/poutre_garde_1.png", 26, 193], ["res://images/cadre/poutre_garde_2.png", 31, 207]],
 }
 static var _poutres := {}
 
@@ -54,9 +56,9 @@ static var _poutres := {}
 static func poutres(skin: String) -> Array:
 	if not _poutres.has(skin):
 		var l: Array = []
-		for chemin in SKINS.get(skin, []):
-			if ResourceLoader.exists(chemin):
-				l.append(load(chemin))
+		for p in SKINS.get(skin, []):
+			if ResourceLoader.exists(p[0]):
+				l.append({"tex": load(p[0]), "haut": float(p[1]), "bas": float(p[2])})
 		_poutres[skin] = l
 	return _poutres[skin]
 
@@ -206,7 +208,7 @@ static func _dessiner_illustre(ci: CanvasItem, r: Rect2, rng: RandomNumberGenera
 
 ## Cadre fait d'une longue poutre par côté : montants d'abord, traverses par-dessus, les bouts se croisent aux coins.
 static func _dessiner_poutres(ci: CanvasItem, r: Rect2, rng: RandomNumberGenerator, ep: float, texs: Array) -> void:
-	var th := ep * 2.0
+	var th := ep * 1.5
 	var ext := ep * 0.55   # les bouts dépassent du coin
 	ci.draw_rect(r.grow(5), Color(0.05, 0.045, 0.04), false, 10.0)   # paroi intérieure du bac
 	var g := r.position.x - ep / 2.0
@@ -221,7 +223,7 @@ static func _dessiner_poutres(ci: CanvasItem, r: Rect2, rng: RandomNumberGenerat
 		[Vector2(r.position.x - ep - ext, b), r.size.x + 2 * (ep + ext), 0.0],
 	]
 	for c in cotes:
-		var tex: Texture2D = texs[rng.randi() % texs.size()]
+		var tex: Dictionary = texs[rng.randi() % texs.size()]
 		var inverse := rng.randf() < 0.5
 		var dy := rng.randf_range(-2.0, 2.0)
 		_poutre(ci, tex, c[0] + Vector2(5, 6), c[1], th, c[2], inverse, dy, Color(0, 0, 0, 0.55))   # ombre portée
@@ -230,21 +232,23 @@ static func _dessiner_poutres(ci: CanvasItem, r: Rect2, rng: RandomNumberGenerat
 
 
 ## Une poutre étirée sur `longueur` : les deux bouts (ferrures, cordes) gardent leurs proportions, seul le milieu s'allonge.
-static func _poutre(ci: CanvasItem, tex: Texture2D, depart: Vector2, longueur: float, th: float, angle: float,
+static func _poutre(ci: CanvasItem, p: Dictionary, depart: Vector2, longueur: float, th: float, angle: float,
 		inverse: bool, dy: float, mod: Color) -> void:
 	var t := Transform2D(angle, depart)
 	if inverse:   # retournée bout pour bout, dessus toujours du même côté
 		t = t * Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2(longueur, 0))
 	ci.draw_set_transform_matrix(t)
+	var tex: Texture2D = p["tex"]
 	var w := float(tex.get_width())
 	var hh := float(tex.get_height())
-	var s := th / hh
+	var s: float = th / (float(p["bas"]) - float(p["haut"]))
+	var ht := hh * s
 	var e_src := w * 0.2
 	var e := minf(e_src * s, longueur * 0.45)
-	var y := -th / 2.0 + dy
-	ci.draw_texture_rect_region(tex, Rect2(0, y, e, th), Rect2(0, 0, e_src, hh), mod)
-	ci.draw_texture_rect_region(tex, Rect2(e, y, longueur - 2 * e, th), Rect2(e_src, 0, w - 2 * e_src, hh), mod)
-	ci.draw_texture_rect_region(tex, Rect2(longueur - e, y, e, th), Rect2(w - e_src, 0, e_src, hh), mod)
+	var y: float = -th / 2.0 - float(p["haut"]) * s + dy
+	ci.draw_texture_rect_region(tex, Rect2(0, y, e, ht), Rect2(0, 0, e_src, hh), mod)
+	ci.draw_texture_rect_region(tex, Rect2(e, y, longueur - 2 * e, ht), Rect2(e_src, 0, w - 2 * e_src, hh), mod)
+	ci.draw_texture_rect_region(tex, Rect2(longueur - e, y, e, ht), Rect2(w - e_src, 0, e_src, hh), mod)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
