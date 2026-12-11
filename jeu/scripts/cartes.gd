@@ -164,12 +164,12 @@ const FACTEUR_FERVEUR := 1.5
 const VALEURS_PUISSANCE := ["degats", "bouclier", "soin", "poison", "brulure"]
 const NOMS_EFFETS := {
 	"degats": "dégâts", "bouclier": "bouclier", "soin": "soin", "poison": "poison", "brulure": "brûlure",
-	"principale": "valeur principale", "vitesse": "% de vitesse", "hate": "s d'avance",
-	"ralentir": "s de ralentissement", "gel": "s de gel", "peste": "s de peste", "ferveur": "s de ferveur",
+	"principale": "valeur principale", "vitesse": "% de vitesse", "hate": "places d'avance",
+	"ralentir": "places de recul", "gel": "places de recul (gel)", "peste": "manches de peste", "ferveur": "manches de ferveur",
 }
-## Effets qui renforcent une valeur de carte (les autres agissent sur le temps de recharge).
+## Effets qui renforcent une valeur de carte (les autres décalent la carte dans la file).
 const EFFETS_VALEUR := ["degats", "bouclier", "soin", "poison", "brulure", "principale"]
-## Effets en secondes, qui montent moins vite avec le niveau.
+## Effets de durée (places dans la file, ou manches pour peste et ferveur), qui montent moins vite avec le niveau.
 const EFFETS_DUREE := ["ralentir", "gel", "hate", "peste", "ferveur"]
 ## Ralentir : la recharge avance 1,5 fois moins vite. Brûlure : perd 25 % de ses charges à chaque seconde.
 const FACTEUR_RALENTI := 1.5
@@ -440,8 +440,8 @@ static func mot_regle(r: Dictionary, def: Dictionary, niveau := 1) -> String:
 	var effet: String = r.get("effet", "")
 	var v := _nombre(float(r.get("valeur", 0)) * multiplicateur_effet(effet, niveau))
 	var e: String = {"degats": "+%s dég.", "bouclier": "+%s boucl.", "soin": "+%s soin", "poison": "+%s poison",
-		"brulure": "+%s brûl.", "principale": "+%s", "vitesse": "+%s %% vit.", "hate": "hâte %s s",
-		"ralentir": "lent %s s", "gel": "gel %s s", "peste": "peste %s s", "ferveur": "ferveur %s s"}.get(effet, "%s") % v
+		"brulure": "+%s brûl.", "principale": "+%s", "vitesse": "+%s %% vit.", "hate": "avance %s",
+		"ralentir": "recul %s", "gel": "gel %s", "peste": "peste %s m.", "ferveur": "ferveur %s m."}.get(effet, "%s") % v
 	var c: String = {"soi": "", "gauche": " ←", "droite": " →", "haut": " ↑", "bas": " ↓", "adjacentes": " ✚",
 		"diagonales": " ✕", "voisines": " ✱", "ligne": " ↔", "ligne_entiere": " ↔", "colonne": " ↕",
 		"colonne_entiere": " ↕", "toutes": " alliés", "adverses": " ennemis", "adverse_prochaine": " ennemi",
@@ -653,13 +653,13 @@ static func resume(def: Dictionary, niveau: int) -> String:
 			var v := float(act[k]) * multiplicateur_effet(k, niveau)
 			match k:
 				"ralentir":
-					morceaux.append("ralentit %s s %s" % [_nombre(v), _objet_action(def, k)])
+					morceaux.append("fait reculer de %s places %s" % [_nombre(v), _objet_action(def, k)])
 				"gel":
-					morceaux.append("gèle %s s %s" % [_nombre(v), _objet_action(def, k)])
+					morceaux.append("gèle (recul de %s places) %s" % [_nombre(v), _objet_action(def, k)])
 				"peste":
-					morceaux.append("affaiblit %s s %s (valeurs ×0,5)" % [_nombre(v), _objet_action(def, k)])
+					morceaux.append("affaiblit %s manches %s (valeurs ×0,5)" % [_nombre(v), _objet_action(def, k)])
 				"ferveur":
-					morceaux.append("galvanise %s s %s (valeurs ×1,5)" % [_nombre(v), _objet_action(def, k)])
+					morceaux.append("galvanise %s manches %s (valeurs ×1,5)" % [_nombre(v), _objet_action(def, k)])
 				_:
 					morceaux.append("%s %s" % [_nombre(v), NOMS_EFFETS[k]])
 	var lignes := []

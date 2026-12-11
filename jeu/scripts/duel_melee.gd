@@ -615,6 +615,8 @@ func prochaine() -> Vector2i:
 	var v := super()
 	if v.x >= 0:
 		for k in 2:
+			if v.x < 0:   # l'ordre précédent a fini la manche
+				break
 			if reflexes[k] and _reflexe_ordre(k, initiative(v.x, v.y)):
 				if fini:
 					return Vector2i(-1, -1)
@@ -663,8 +665,8 @@ func _fin_de_manche() -> void:
 	for k in 2:
 		for j in camps[k]["cartes"].size():
 			var c: Dictionary = camps[k]["cartes"][j]
-			c["peste"] = maxf(0.0, c["peste"] - MANCHE)
-			c["ferveur"] = maxf(0.0, c["ferveur"] - MANCHE)
+			c["peste"] = maxf(0.0, c["peste"] - 1.0)       # peste et ferveur durent un nombre de manches
+			c["ferveur"] = maxf(0.0, c["ferveur"] - 1.0)
 			if c["mort"]:
 				continue
 			_blesser(k, j, c["poison_c"], false)

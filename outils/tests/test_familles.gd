@@ -29,6 +29,7 @@ func _initialize():
 	# son ancienne recharge de 7 s pour qu'il n'agisse pas en même temps que le Sifflet)
 	var defs2 := defs.duplicate(true)
 	defs2["rat_mute"]["recharge"] = 7.0
+	defs2["sifflet"]["regles"][0]["valeur"] = 1.0   # la fiche compte en places ; ce moteur, en secondes
 	var p2 := [{"id": "sifflet", "niveau": 1, "ancre": Vector2i(0, 0)},
 		{"id": "rat_mute", "niveau": 1, "ancre": Vector2i(1, 1)}]
 	var d2 := DuelCartes.new(defs2, p2, [], 100)

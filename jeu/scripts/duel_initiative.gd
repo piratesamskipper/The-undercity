@@ -9,13 +9,12 @@ extends DuelCartes
 ## Chaque carte agit une fois par manche ; on vise toujours les PV du seigneur adverse.
 ## Les valeurs non utilisées donnent un petit bouclier.
 ##
-## Plus de recharge : une carte active agit une fois par manche avec les valeurs de sa fiche. Les durées
-## héritées du combat en secondes (gel, ralentir, hâte) valent 24 / MANCHE points d'initiative par seconde.
+## Plus de recharge : une carte active agit une fois par manche avec les valeurs de sa fiche.
+## Hâte, ralentissement et gel se comptent en places dans la file (points d'initiative).
 
 const MANCHE := 5.0               # secondes d'ancien combat par manche
 const VALEURS := 24
 const PAR_CAMP := 12
-const POINTS_PAR_SECONDE := VALEURS / MANCHE
 const FIN_MANCHE := 28.0          # repoussée au-delà, l'action est perdue pour cette manche
 const BONUS_RESTE := 0.01         # bouclier par valeur inutilisée : 1 % des PV max
 
@@ -42,20 +41,15 @@ func _init(definitions: Dictionary, plateau_joueur: Array, plateau_adverse: Arra
 
 func _effet_carte(ct: Dictionary, effet: String, v: float) -> bool:
 	match effet:
-		"hate":
+		"hate":   # avance de v places dans la file
 			if ct["recharge"] <= 0.0:
 				return false
-			ct["decal"] = float(ct.get("decal", 0.0)) - v * POINTS_PAR_SECONDE
+			ct["decal"] = float(ct.get("decal", 0.0)) - v
 			return true
-		"ralentir":   # ancienne règle : v secondes à vitesse / 1,5, soit v / 3 secondes perdues
+		"ralentir", "gel":   # recule de v places dans la file
 			if ct["recharge"] <= 0.0:
 				return false
-			ct["decal"] = float(ct.get("decal", 0.0)) + v / 3.0 * POINTS_PAR_SECONDE
-			return true
-		"gel":
-			if ct["recharge"] <= 0.0:
-				return false
-			ct["decal"] = float(ct.get("decal", 0.0)) + v * POINTS_PAR_SECONDE
+			ct["decal"] = float(ct.get("decal", 0.0)) + v
 			return true
 	return super(ct, effet, v)
 

@@ -133,7 +133,7 @@
     "quand": "agit",
     "source": "soi",
     "effet": "hate",
-    "valeur": 1.5,
+    "valeur": 7,
     "cible": "adjacentes",
     "filtre": "",
     "duree": "combat"
@@ -317,7 +317,7 @@
     "quand": "agit",
     "source": "soi",
     "effet": "hate",
-    "valeur": 1.0,
+    "valeur": 5,
     "cible": "toutes",
     "filtre": "meme_famille",
     "duree": "combat"
@@ -482,7 +482,7 @@
     "quand": "agit",
     "source": "soi",
     "effet": "hate",
-    "valeur": 1.5,
+    "valeur": 7,
     "cible": "adjacentes",
     "filtre": "",
     "duree": "combat"
@@ -503,7 +503,7 @@
   "forme": "1",
   "rang": 2,
   "action": {
-   "ralentir": 1.5
+   "ralentir": 2
   },
   "regles": [],
   "image": "garde/42.png"
@@ -617,7 +617,7 @@
     "quand": "agit",
     "source": "soi",
     "effet": "hate",
-    "valeur": 1.0,
+    "valeur": 5,
     "cible": "toutes",
     "filtre": "meme_famille",
     "duree": "combat"
