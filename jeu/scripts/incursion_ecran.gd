@@ -468,8 +468,20 @@ func flottement(i: int) -> Vector2:
 
 
 ## Entracte : grossissement des cartes du joueur, et leur léger balancement.
+const ZOOM_ENTRACTE := 0.12
+const ECARTEMENT := 0.2   # les centres des cartes s'éloignent du centre du plateau de 20 %
+
+
 func zoom_entracte() -> float:
-	return 1.0 + 0.12 * ease(entracte, 0.5)
+	return 1.0 + ZOOM_ENTRACTE * ease(entracte, 0.5)
+
+
+## Entracte : de combien le plateau du joueur glisse à droite (pleine force), pour que la carte la plus
+## à gauche, écartée et grossie, reste à sa place d'origine.
+func glissement_entracte() -> float:
+	var b := vue_joueur.size.x
+	var c_t := b / Cartes.COLONNES
+	return (b - c_t) / 2.0 * ECARTEMENT + c_t * ZOOM_ENTRACTE / 2.0
 
 
 func balancement(i: int) -> float:
@@ -485,10 +497,12 @@ func _entracte_ecran() -> void:
 		(voile_gris.material as ShaderMaterial).set_shader_parameter("force", a)
 	if file_base.size.x <= 0.0:
 		return
+	# la file s'élargit et glisse à droite autant que le bord droit du plateau du joueur s'est avancé
 	var lx := 40.0 * a
-	file_action.position = file_base.position - Vector2(lx, 0)
+	var dx := 2.0 * glissement_entracte() * a
+	file_action.position = file_base.position + Vector2(dx - lx, 0)
 	file_action.size = file_base.size + Vector2(2.0 * lx, 0)
-	bouton_manche.position = manche_base.position - Vector2(lx, 0)
+	bouton_manche.position = manche_base.position + Vector2(dx - lx, 0)
 	bouton_manche.size = manche_base.size + Vector2(2.0 * lx, 0)
 	bouton_manche.pivot_offset = bouton_manche.size / 2.0
 	var b := 1.0 + 0.04 * a * sin(Time.get_ticks_msec() / 230.0)
@@ -1630,7 +1644,13 @@ class VuePlateau extends Control:
 	## Entracte : décalage d'une carte du joueur soulevée (flottement, et un peu écartée du centre du plateau
 	## pour laisser la place au grossissement).
 	func levee(i: int, centre: Vector2) -> Vector2:
-		return ecran.flottement(i) + (centre - size / 2.0) * Vector2(0.04, 0.08) * ease(ecran.entracte, 0.5) + Vector2(10, 0) * ease(ecran.entracte, 0.5)
+		return ecran.flottement(i) + ecartement(centre)
+
+	## Entracte : les cartes s'écartent assez pour que, grossies, elles ne se touchent plus ;
+	## tout le groupe glisse à droite pour ne pas sortir de l'écran (la file se décale d'autant).
+	func ecartement(centre: Vector2) -> Vector2:
+		var a := ease(ecran.entracte, 0.5)
+		return ((centre - size / 2.0) * ECARTEMENT + Vector2(ecran.glissement_entracte(), 0)) * a
 
 	## Motifs de légendaires réalisés : les cases du motif brillent, en attendant l'invocation.
 	func _dessiner_motifs() -> void:
@@ -1805,7 +1825,7 @@ class VuePlateau extends Control:
 				for cs in c.get("cases", []):
 					centre += (Vector2(cs) + Vector2(0.5, 0.5)) * c_t
 				centre /= maxf(1.0, c.get("cases", []).size())
-				var ec := (centre - size / 2.0) * Vector2(0.04, 0.08) * a + Vector2(24, 22) * a
+				var ec := ecartement(centre) + Vector2(24, 22) * a
 				for cs in c.get("cases", []):
 					draw_rect(Rect2(o + Vector2(cs) * c_t + ec, Vector2.ONE * c_t), Color(0, 0, 0, 0.5 * a))
 		# les cartes sont des nœuds enfants (NoeudCarte), dessinés par-dessus
