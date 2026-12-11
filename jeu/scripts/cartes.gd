@@ -164,7 +164,7 @@ const FACTEUR_FERVEUR := 1.5
 const VALEURS_PUISSANCE := ["degats", "bouclier", "soin", "poison", "brulure"]
 const NOMS_EFFETS := {
 	"degats": "dégâts", "bouclier": "bouclier", "soin": "soin", "poison": "poison", "brulure": "brûlure",
-	"principale": "valeur principale", "vitesse": "% de vitesse", "hate": "places d'avance",
+	"principale": "valeur principale", "hate": "places d'avance",
 	"ralentir": "places de recul", "gel": "places de recul (gel)", "peste": "manches de peste", "ferveur": "manches de ferveur",
 }
 ## Effets qui renforcent une valeur de carte (les autres décalent la carte dans la file).
@@ -401,8 +401,6 @@ static func texte_effet(effet: String, v: float, cible: String, filtre: String) 
 		return "+%s %s" % [_nombre(v), "à sa valeur principale" if effet == "principale" else quoi]
 	if effet in ["ralentir", "gel", "peste", "ferveur"]:
 		return "%s %s %s" % [_nombre(v), quoi, qui]
-	if effet == "vitesse":
-		return "+%s %s %s" % [_nombre(v), quoi, qui]
 	if cible == "seigneur_adverse":
 		return "%s %s %s" % [_nombre(v), quoi, qui]
 	return "+%s %s %s" % [_nombre(v), quoi, qui]
@@ -440,7 +438,7 @@ static func mot_regle(r: Dictionary, def: Dictionary, niveau := 1) -> String:
 	var effet: String = r.get("effet", "")
 	var v := _nombre(float(r.get("valeur", 0)) * multiplicateur_effet(effet, niveau))
 	var e: String = {"degats": "+%s dég.", "bouclier": "+%s boucl.", "soin": "+%s soin", "poison": "+%s poison",
-		"brulure": "+%s brûl.", "principale": "+%s", "vitesse": "+%s %% vit.", "hate": "avance %s",
+		"brulure": "+%s brûl.", "principale": "+%s", "hate": "avance %s",
 		"ralentir": "recul %s", "gel": "gel %s", "peste": "peste %s m.", "ferveur": "ferveur %s m."}.get(effet, "%s") % v
 	var c: String = {"soi": "", "gauche": " ←", "droite": " →", "haut": " ↑", "bas": " ↓", "adjacentes": " ✚",
 		"diagonales": " ✕", "voisines": " ✱", "ligne": " ↔", "ligne_entiere": " ↔", "colonne": " ↕",

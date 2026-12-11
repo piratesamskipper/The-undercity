@@ -23,13 +23,13 @@ FAMILLES = {"vermine": "Vermine", "mutation": "Mutation", "ingenieurs": "Ingéni
 FORMES = {"1": "1 case", "2h": "2 cases en ligne", "2v": "2 cases en colonne", "3h": "3 cases en ligne",
           "3v": "3 cases en colonne", "L1": "Coin ┌", "L2": "Coin ┐", "L3": "Coin └", "L4": "Coin ┘"}
 EFFETS_ACTION = {"degats": "Dégâts", "bouclier": "Bouclier", "soin": "Soin", "poison": "Poison", "brulure": "Brûlure",
-                 "ralentir": "Ralentir (s)", "gel": "Gel (s)", "peste": "Peste (s)", "ferveur": "Ferveur (s)"}
+                 "ralentir": "Ralentir (places)", "gel": "Gel (places)", "peste": "Peste (manches)", "ferveur": "Ferveur (manches)"}
 GENRES = {"passif": "Passif", "declencheur": "Déclencheur"}
 QUAND = {"debut": "Début du combat", "agit": "Quand une carte agit", "recrue": "Quand on recrute une carte",
          "pv_moitie": "Sous 50 % des PV"}
 EFFETS = {"degats": "+ Dégâts", "bouclier": "+ Bouclier", "soin": "+ Soin", "poison": "+ Poison",
-          "brulure": "+ Brûlure", "principale": "+ Valeur principale", "vitesse": "+ Vitesse (%)", "hate": "Hâte (s)",
-          "ralentir": "Ralentir (s)", "gel": "Gel (s)", "peste": "Peste (s)", "ferveur": "Ferveur (s)"}
+          "brulure": "+ Brûlure", "principale": "+ Valeur principale", "hate": "Hâte (places)",
+          "ralentir": "Ralentir (places)", "gel": "Gel (places)", "peste": "Peste (manches)", "ferveur": "Ferveur (manches)"}
 ZONES = {"soi": "Elle-même", "adjacentes": "Adjacentes", "diagonales": "Diagonales", "voisines": "Voisines (côtés + diagonales)",
          "gauche": "À gauche", "droite": "À droite", "haut": "Au-dessus", "bas": "En dessous",
          "ligne": "Même ligne (au moins une case)", "ligne_entiere": "Même ligne (toutes les cases)",

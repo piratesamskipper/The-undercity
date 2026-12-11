@@ -151,7 +151,7 @@ func _appliquer_regle(k: int, j: int, r: Dictionary, n := 1, afficher := true) -
 		var ct: Dictionary = camps[t.x]["cartes"][t.y]
 		if _effet_carte(ct, effet, v):
 			if afficher:
-				var type := "elan" if effet in Cartes.EFFETS_VALEUR else ("charge" if effet in ["hate", "vitesse"] else effet)
+				var type := "elan" if effet in Cartes.EFFETS_VALEUR else ("charge" if effet == "hate" else effet)
 				_log(t.x, t.y, "", type, v)
 			if r.get("duree", "combat") == "incursion" and effet in Cartes.EFFETS_VALEUR:
 				Cartes.ajouter_bonus(camps[t.x]["plateau"][t.y], effet, v)
@@ -170,10 +170,6 @@ func _effet_carte(ct: Dictionary, effet: String, v: float) -> bool:
 			if not e.has(effet):
 				return false
 			e[effet] += v
-		"vitesse":
-			if ct["recharge"] <= 0.0:
-				return false
-			ct["recharge"] /= 1.0 + v / 100.0
 		"hate":
 			if ct["recharge"] <= 0.0:
 				return false
