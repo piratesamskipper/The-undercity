@@ -64,6 +64,10 @@ var attente_b := 0.0
 var montee := 0.0                # la file monte doucement d'une rangée après chaque action
 var en_scene := Vector2i(-1, -1) # carte qui agit en ce moment (affichée en haut de la file)
 var entracte := 0.0              # combat B, entre les manches : la file bondit au premier plan (0 → 1)
+var vol := {}                    # plaque qui vole de la roue vers la carte qui va agir
+var vols_retour: Array = []      # fin de manche : les plaques quittent les cartes et rentrent dans la roue
+const DUREE_VOL := 0.5
+var couche_vol: CoucheVol
 var voile_gris: ColorRect        # entracte : tout l'écran passe en gris, sauf ce qui est posé au-dessus
 var file_base := Rect2()         # place de la file et du bouton de manche hors entracte
 var manche_base := Rect2()
@@ -196,6 +200,12 @@ func _ready() -> void:
 	voile_gris.visible = false
 	add_child(voile_gris)
 	file_action.z_index = Z_LEVE
+	couche_vol = CoucheVol.new()
+	couche_vol.ecran = self
+	couche_vol.set_anchors_preset(Control.PRESET_FULL_RECT)
+	couche_vol.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	couche_vol.z_index = Z_LEVE + 5
+	add_child(couche_vol)
 	bouton_manche.z_index = Z_LEVE
 	bulle.z_index = Z_LEVE + 10
 	couche_prise.z_index = Z_LEVE + 10
@@ -507,19 +517,82 @@ func _entracte_ecran() -> void:
 	bouton_manche.scale = Vector2(b, b)
 
 
+## La plaque de la carte v quitte la roue et vole jusqu'à elle ; la carte agira à l'impact.
+## Renvoie false si la plaque n'est pas visible (la carte agit alors tout de suite).
+func _lancer_vol(v: Vector2i) -> bool:
+	var de := file_action.rect_plaque(v.x, v.y)
+	if de.size == Vector2.ZERO:
+		return false
+	var n := _vue(v.x).noeud(v.y)
+	if n == null:
+		return false
+	vol = {"camp": v.x, "carte": v.y, "v": v, "de": de, "a": _point_plaque(v.x, v.y), "t": 0.0, "d": DUREE_VOL,
+		"def": defs[(duel as DuelMelee).camps[v.x]["cartes"][v.y]["id"]]}
+	Sons.jouer("carte", -8.0)
+	return true
+
+
+## Où se cloue la plaque sur une carte : au milieu du bord du bas.
+func _point_plaque(k: int, i: int) -> Vector2:
+	var n := _vue(k).noeud(i)
+	if n == null:
+		return _centre_carte(k, i)
+	return _vue(k).position + n.position + Vector2(0, n.taille().y / 2.0 - 12.0)
+
+
+func _fin_vol() -> void:
+	var d := duel as DuelMelee
+	var v: Vector2i = vol["v"]
+	effets.eclats(vol["a"], Color(0.6, 0.42, 0.24), 9, 220.0)
+	vol = {}
+	en_scene = v
+	d.executer(v)
+	montee = 1.0
+	attente_b = maxf(0.2, PAUSE_ACTION - DUREE_VOL * 0.6)
+	_animer_evenements()
+	if d.fini:
+		etat_b = ""
+		_fin_du_duel()
+
+
+## Fin de manche : chaque plaque clouée sur une carte repart vers la roue.
+func _rentrer_plaques() -> void:
+	var d := duel as DuelMelee
+	var cible := file_action.position + Vector2(file_action.size.x / 2.0, file_action.size.y * 0.45)
+	var n := 0
+	for k in 2:
+		for i in d.placements[k]:
+			var c: Dictionary = d.camps[k]["cartes"][i]
+			if c["agi"] and not c["mort"]:
+				vols_retour.append({"camp": k, "carte": i, "de": _point_plaque(k, i), "a": cible, "t": -0.06 * n,
+					"d": 0.55, "def": defs[c["id"]], "retour": true})
+				n += 1
+
+
 ## Combat B : une étape. En placement, on attend le bouton ; en résolution, une action toutes les
 ## PAUSE_ACTION secondes, la file monte d'une rangée, puis on passe à la manche suivante.
 func _tick_b(delta: float) -> void:
 	var d := duel as DuelMelee
 	montee = maxf(0.0, montee - delta * 4.0 * maxf(1.0, vitesse * 0.7))
 	file_action.queue_redraw()
+	for r in vols_retour:
+		r["t"] += delta * maxf(1.0, vitesse * 0.7)
+	vols_retour = vols_retour.filter(func(r): return r["t"] < r["d"])
+	if not vol.is_empty():   # la plaque est en l'air : la carte agit quand elle la touche
+		vol["t"] += delta * maxf(1.0, vitesse * 0.7)
+		if vol["t"] >= vol["d"]:
+			_fin_vol()
+		return
 	if d.fini or etat_b != "resolution" or ordre_arme:
 		return
 	attente_b -= delta * vitesse
 	if attente_b > 0.0:
 		return
 	var v := d.prochaine()
+	if v.x >= 0 and _lancer_vol(v):
+		return
 	if v.x < 0:
+		_rentrer_plaques()
 		d.terminer_manche()
 		_animer_evenements()
 		en_scene = Vector2i(-1, -1)
@@ -572,7 +645,7 @@ func _armer_ordre() -> void:
 
 ## Combat B, toucher une carte : donne l'ordre armé, sinon montre son détail.
 func toucher_combat(role: String, c: Vector2i) -> void:
-	if ordre_arme and role == "joueur" and etat_b == "resolution":
+	if ordre_arme and role == "joueur" and etat_b == "resolution" and vol.is_empty():
 		var d := duel as DuelMelee
 		var i: int = d.occupation(0).get(c, -1)
 		if i >= 0 and d.ordre(0, i):
@@ -1590,8 +1663,25 @@ class VuePlateau extends Control:
 	func _dessiner_chiffres() -> void:
 		for n in noeuds:
 			n.chiffres(calque_chiffres)
+		_dessiner_plaques_clouees()
 		if role == "joueur" and ecran.duel == null and ecran.inc != null:
 			_dessiner_motifs()
+
+	## Pendant la manche, une carte qui a agi garde sa plaque clouée au milieu de son bord du bas.
+	func _dessiner_plaques_clouees() -> void:
+		if role == "reserve" or not ecran._mode_b() or ecran.etat_b != "resolution":
+			return
+		var d: DuelMelee = ecran.duel as DuelMelee
+		var k := _camp()
+		var adverse: String = ecran.inc.adverse if ecran.inc != null else ""
+		for i in d.camps[k]["cartes"].size():
+			var c: Dictionary = d.camps[k]["cartes"][i]
+			if not c["agi"] or c["mort"] or i >= noeuds.size():
+				continue
+			var n: NoeudCarte = noeuds[i]
+			calque_chiffres.draw_set_transform(n.position + Vector2(0, n.taille().y / 2.0 - 12.0), -0.06 if i % 2 == 0 else 0.05, Vector2.ONE)
+			FileAction.dessiner_plaque(calque_chiffres, Vector2(110, 26), ecran.defs[c["id"]], k == 0, true, adverse)
+			calque_chiffres.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 	## Entre les manches : le plateau adverse se grise ; les cartes du joueur brillent d'une lueur dorée
 	## et portent en grand leur rang dans la file.
@@ -2323,6 +2413,57 @@ class GrandeCarte extends Control:
 ## Combat B (prototype) : la file d'initiative entre les deux plateaux. Chaque rangée est une action
 ## à venir (ma carte, ou « ? » pour une valeur adverse) ; la plus haute agit et la file monte.
 ## En placement, on touche une de ses cartes puis une autre valeur à soi pour l'y déplacer.
+## Plaques en vol : de la roue vers la carte qui agit (la plaque adverse se retourne en vol et révèle
+## la carte), et en fin de manche, des cartes vers la roue.
+class CoucheVol extends Control:
+	var ecran
+
+	func _process(_d: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		var tous: Array = ecran.vols_retour.duplicate()
+		if not ecran.vol.is_empty():
+			tous.append(ecran.vol)
+		var adverse: String = ecran.inc.adverse if ecran.inc != null else ""
+		for v in tous:
+			var p := clampf(float(v["t"]) / float(v["d"]), 0.0, 1.0)
+			if float(v["t"]) < 0.0:
+				continue
+			var retour: bool = v.get("retour", false)
+			var moi: bool = v["camp"] == 0
+			var de: Vector2
+			var a: Vector2
+			var taille_de: Vector2
+			var taille_a := Vector2(110, 26)
+			if retour:
+				de = v["de"]
+				a = v["a"]
+				taille_de = taille_a
+			else:
+				de = (v["de"] as Rect2).get_center()
+				a = v["a"]
+				taille_de = (v["de"] as Rect2).size
+			var e := ease(p, -1.8)   # départ et arrivée en douceur
+			var pos := de.lerp(a, e) + Vector2(0, -sin(p * PI) * 110.0)
+			var taille := taille_de.lerp(taille_a, e) * (1.0 + 0.25 * sin(p * PI))
+			# la plaque tournoie ; celle de l'adversaire se retourne à mi-course (et redevient cachée au retour)
+			var rot := sin(p * PI * 2.0) * 0.25
+			var face := true
+			var sx := 1.0
+			if not moi:
+				sx = absf(cos(p * PI))
+				face = p > 0.5 if not retour else p < 0.5
+			var alpha := 1.0 - (maxf(0.0, p - 0.8) / 0.2 if retour else 0.0)
+			draw_set_transform(pos + Vector2(10, 18), rot, Vector2(sx, 1))
+			draw_rect(Rect2(-taille / 2.0, taille), Color(0, 0, 0, 0.4 * alpha))
+			draw_set_transform(pos, rot, Vector2(maxf(0.05, sx), 1))
+			FileAction.dessiner_plaque(self, taille, v["def"], moi, face, adverse)
+			if alpha < 1.0:
+				draw_rect(Rect2(-taille / 2.0, taille).grow(2), Color(0.1, 0.07, 0.04, 1.0 - alpha))
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
 class FileAction extends Control:
 	## La file d'action est une roue de bois vue par sa tranche : les plaques sont clouées sur la bande
 	## de roulement. La plaque sous le repère agit ; la roue tourne vers le haut, cran par cran,
@@ -2490,8 +2631,17 @@ class FileAction extends Control:
 		var moi: bool = r["camp"] == 0
 		var libre: bool = r["carte"] < 0
 		var sombre := 1.0 - lum
-		if r["fait"]:
-			sombre = minf(1.0, sombre + 0.45)
+		var vole: bool = not ecran.vol.is_empty() and ecran.vol["camp"] == r["camp"] and ecran.vol["carte"] == r["carte"]
+		var rentre := false
+		for vr in ecran.vols_retour:
+			if vr["camp"] == r["camp"] and vr["carte"] == r["carte"]:
+				rentre = true
+		if r["fait"] or vole or rentre:   # la plaque est partie : il reste l'encoche vide et ses trous de clous
+			draw_rect(rect, Color(0.08, 0.05, 0.03).darkened(0.5 * sombre))
+			draw_rect(Rect2(rect.position, Vector2(rect.size.x, 2.0)), Color(0, 0, 0, 0.6))
+			for x in [rect.position.x + 8.0, rect.end.x - 8.0]:
+				draw_circle(Vector2(x, rect.get_center().y), 1.6 * lum + 0.4, Color(0, 0, 0, 0.8))
+			return
 		if libre:
 			draw_rect(rect, Color(0.36, 0.25, 0.14).darkened(0.7 * sombre))
 			draw_rect(rect.grow(-3.0), Color(0.2, 0.13, 0.07).darkened(0.7 * sombre))
@@ -2532,6 +2682,45 @@ class FileAction extends Control:
 		if moi:
 			_texte_ecrase(police, Rect2(rect.position + Vector2(40, 0), Vector2(rect.size.x - 44, rect.size.y)), lum,
 				def["nom"], int(clampf(taille * 0.62, 11, 20)), Color(1, 1, 1, lum), HORIZONTAL_ALIGNMENT_LEFT)
+
+	## Rectangle (coordonnées de l'écran) de la plaque d'une carte, s'il est visible sur la roue.
+	func rect_plaque(camp: int, carte: int) -> Rect2:
+		for r in _rangees:
+			if r["camp"] == camp and r["carte"] == carte and r.has("rect"):
+				var q: Rect2 = r["rect"]
+				return Rect2(position + q.position, q.size)
+		return Rect2()
+
+	## Une plaque hors de la roue (en vol, ou clouée sur sa carte) : face visible (illustration et nom)
+	## ou dos (emblème de faction), centrée sur l'origine du dessin.
+	static func dessiner_plaque(ci: CanvasItem, taille: Vector2, def: Dictionary, moi: bool, face: bool,
+			faction: String) -> void:
+		var rect := Rect2(-taille / 2.0, taille)
+		ci.draw_rect(rect, Color(0.12, 0.25, 0.35) if moi else Color(0.38, 0.08, 0.05))
+		if face:
+			var tex: Texture2D = Donnees.texture(def.get("image", ""))
+			if tex != null:
+				var tw := float(tex.get_width())
+				var src_h := tw * rect.size.y / rect.size.x
+				ci.draw_texture_rect_region(tex, rect.grow(-2.0),
+					Rect2(Vector2(0, tex.get_height() * 0.28 - src_h / 2.0), Vector2(tw, src_h)))
+			for j in 6:
+				ci.draw_rect(Rect2(rect.position + Vector2(j * rect.size.x * 0.12, 0), Vector2(rect.size.x * 0.12, rect.size.y)),
+					Color(0, 0, 0, 0.6 * (1.0 - j / 6.0)))
+			var police := ThemeDB.fallback_font
+			var ts := int(clampf(rect.size.y * 0.42, 9, 20))
+			ci.draw_string_outline(police, rect.position + Vector2(6, rect.size.y / 2.0 + ts * 0.36), def.get("nom", ""),
+				HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 10, ts, 5, Color(0, 0, 0, 0.8))
+			ci.draw_string(police, rect.position + Vector2(6, rect.size.y / 2.0 + ts * 0.36), def.get("nom", ""),
+				HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 10, ts, Color.WHITE)
+		else:
+			var cote := minf(rect.size.y * 0.42, 20.0)
+			if cote > 4.0:
+				RenduCarte.embleme(ci, Vector2.ZERO, cote, faction)
+		ci.draw_rect(rect, Color(0.5, 0.7, 0.85) if moi else Color(0.9, 0.35, 0.2), false, 1.5)
+		# deux clous
+		for x in [rect.position.x + 5.0, rect.end.x - 5.0]:
+			ci.draw_circle(Vector2(x, 0), 2.0, Color(0.62, 0.6, 0.56))
 
 	## Texte centré verticalement dans rect et écrasé comme la plaque (vue en biais sur la roue).
 	func _texte_ecrase(f: Font, rect: Rect2, lum: float, txt: String, taille: int, col: Color,

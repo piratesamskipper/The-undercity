@@ -91,15 +91,22 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 	for r in cellules:
 		if absf(r.position.y - r0.position.y) < 2:
 			larg = maxf(larg, r.end.x - r0.position.x)
-	# le bandeau passe sous le médaillon de faction
+	# le bandeau du nom monte au ras du haut du cadre et s'ouvre de part et d'autre du crâne (ou du médaillon)
 	var c := m
-	var y_nom := rayon_medaillon(r0) * 1.45
-	ci.draw_rect(Rect2(r0.position + Vector2(c, y_nom), Vector2(larg - 2.0 * c, 18)), Color(0, 0, 0, 0.6))
+	var atlas_ := cadre_illustre(String(def.get("faction", "")), niveau, Cartes.legendaire(def))
+	var rm_ := rayon_medaillon(r0)
+	var y_nom := r0.size.y * 0.065 if atlas_ != null else m + 1.0
+	var mx := r0.position.x + larg / 2.0
+	var trou := (A_EMBLEME.size.x * r0.size.x / A_CADRE.size.x * 1.25 * 0.36 if atlas_ != null else rm_ + 1.0) + 2.0
 	# à droite du bandeau, la place est prise par la pastille des chiffres
 	var place := rayon_pastille(r0) * 1.45
-	# plus d'étoiles : le métal des coins (bronze, argent, or) montre déjà le niveau
-	ci.draw_string(police, r0.position + Vector2(c + 3, 13 + y_nom), def.get("nom", ""), HORIZONTAL_ALIGNMENT_LEFT,
-			larg - place - 8 - c, 13, Color.WHITE)
+	var g0 := r0.position.x + c
+	var gauche := Rect2(Vector2(g0, r0.position.y + y_nom), Vector2(mx - trou - g0, 18))
+	var droite := Rect2(Vector2(mx + trou, r0.position.y + y_nom), Vector2(r0.position.x + larg - c - mx - trou, 18))
+	ci.draw_rect(gauche, Color(0, 0, 0, 0.6))
+	ci.draw_rect(droite, Color(0, 0, 0, 0.6))
+	_nom_coupe(ci, police, String(def.get("nom", "")), gauche.grow_individual(-3, 0, -2, 0),
+		droite.grow_individual(-3, 0, -place + 2.0, 0))
 	var y_mot := 32.0 + y_nom
 	# sur le plateau (details = false) ou les toutes petites cartes, pas de mots-clés : l'illustration d'abord
 	var assez_grande := details and r0.size.y >= 110.0
@@ -135,6 +142,26 @@ const ARRONDI := 2.6   # rayon des coins, en épaisseurs de cadre
 const FOND_COIN := Color(0.08, 0.07, 0.06)   # ce qu'on voit derrière un coin arrondi (case du plateau)
 const METAUX := [Color(0.74, 0.47, 0.24), Color(0.8, 0.82, 0.86), Color(0.98, 0.78, 0.28)]   # bronze, argent, or
 const OS_ := Color(0.93, 0.89, 0.8)
+
+
+## Nom réparti sur les deux morceaux du bandeau (de part et d'autre du crâne) : on coupe entre deux mots
+## là où les deux moitiés tiennent le mieux, et on réduit la police si besoin.
+static func _nom_coupe(ci: CanvasItem, police: Font, nom: String, g: Rect2, d: Rect2) -> void:
+	var mots := nom.split(" ", false)
+	if mots.is_empty():
+		return
+	var meilleur := [nom, "", INF]
+	for k in range(1, mots.size() + 1):
+		var a := " ".join(mots.slice(0, k))
+		var b := " ".join(mots.slice(k))
+		var ra := police.get_string_size(a, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x / maxf(1.0, g.size.x)
+		var rb := police.get_string_size(b, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x / maxf(1.0, d.size.x) if b != "" else 0.0
+		if maxf(ra, rb) < meilleur[2]:
+			meilleur = [a, b, maxf(ra, rb)]
+	var taille := clampi(int(13.0 / maxf(1.0, meilleur[2])), 9, 13)
+	ci.draw_string(police, g.position + Vector2(0, 13), meilleur[0], HORIZONTAL_ALIGNMENT_LEFT, g.size.x, taille, Color.WHITE)
+	if meilleur[1] != "":
+		ci.draw_string(police, d.position + Vector2(0, 13), meilleur[1], HORIZONTAL_ALIGNMENT_LEFT, d.size.x, taille, Color.WHITE)
 
 
 static func epaisseur_cadre(r: Rect2) -> float:
