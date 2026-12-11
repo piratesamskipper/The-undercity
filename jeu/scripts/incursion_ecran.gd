@@ -2546,7 +2546,7 @@ class FileAction extends Control:
 		var crans := maxi(CRANS_MIN, n + 1)
 		var pas := TAU / crans
 		# la tranche : un cylindre vu de face, entre l'en-tête et le bas de la colonne
-		var haut := HAUT_SCENE + 4.0
+		var haut := haut_entete() + 4.0
 		var bas := size.y - 4.0
 		var cy := (haut + bas) / 2.0
 		var R := (bas - haut) / 2.0
@@ -2637,7 +2637,8 @@ class FileAction extends Control:
 			draw_colored_polygon(pts, Color(0.55, 0.52, 0.48))
 			draw_polyline(pts, Color(0.15, 0.13, 0.12), 1.5)
 		# en-tête, par-dessus la roue
-		_entete(d, police, w)
+		if haut_entete() > 1.0:
+			_entete(police, w)
 
 	## Une plaque : la tienne porte l'illustration et le nom ; celle de l'adversaire est retournée
 	## (emblème de faction) ; une place libre est une planche nue cloutée.
@@ -2763,32 +2764,28 @@ class FileAction extends Control:
 		draw_string(f, Vector2(rect.position.x, taille * 0.36), txt, aligne, rect.size.x, taille, col)
 		draw_set_transform_matrix(Transform2D.IDENTITY)
 
-	func _entete(d: DuelMelee, police: Font, w: float) -> void:
-		draw_rect(Rect2(Vector2.ZERO, Vector2(w, HAUT_SCENE)), Color(0.06, 0.045, 0.03))
-		draw_rect(Rect2(Vector2.ZERO, Vector2(w, HAUT_SCENE)), Color(0.6, 0.48, 0.3, 0.8), false, 2.0)
+	## Hauteur de l'en-tête : il n'existe qu'entre les manches (consigne de placement) ; pendant la
+	## manche, la plaque qui vole suffit à dire qui agit, et la roue prend toute la hauteur.
+	func haut_entete() -> float:
+		return HAUT_SCENE * ease(clampf(ecran.entracte, 0.0, 1.0), 0.5)
+
+	func _entete(police: Font, w: float) -> void:
+		var h := haut_entete()
+		var a := h / HAUT_SCENE
+		draw_rect(Rect2(Vector2.ZERO, Vector2(w, h)), Color(0.06, 0.045, 0.03))
+		draw_rect(Rect2(Vector2.ZERO, Vector2(w, h)), Color(0.6, 0.48, 0.3, 0.8 * a), false, 2.0)
 		var scene := Rect2(Vector2(4, 4), Vector2(w - 8, HAUT_SCENE - 8))
-		var v: Vector2i = ecran.en_scene
-		if v.x >= 0 and ecran.etat_b == "resolution":
-			var nom: String = ecran.defs[d.camps[v.x]["cartes"][v.y]["id"]]["nom"]
-			var coul := Color(0.2, 0.45, 0.6) if v.x == 0 else Color(0.55, 0.12, 0.08)
-			draw_rect(scene, coul)
-			draw_string(police, scene.position + Vector2(6, 20), "Toi" if v.x == 0 else "Adversaire",
-				HORIZONTAL_ALIGNMENT_LEFT, scene.size.x - 12, 13, Color(1, 0.9, 0.7))
-			draw_string(police, scene.position + Vector2(6, 42), nom, HORIZONTAL_ALIGNMENT_LEFT, scene.size.x - 12, 16,
-				Color.WHITE)
-		elif ecran.etat_b == "placement":
+		if a > 0.6:
+			var f := (a - 0.6) / 0.4
 			draw_string(police, scene.position + Vector2(0, 22), "Ordre d'action", HORIZONTAL_ALIGNMENT_CENTER,
-				scene.size.x, int(17 + 5 * ecran.entracte), Color(1, 0.85, 0.45))
+				scene.size.x, int(17 + 5 * ecran.entracte), Color(1, 0.85, 0.45, f))
 			var aide := "Touche une carte, puis une place"
 			var ta := int(13 + 2 * ecran.entracte)
 			while ta > 9 and police.get_string_size(aide, HORIZONTAL_ALIGNMENT_LEFT, -1, ta).x > scene.size.x:
 				ta -= 1
 			draw_string(police, scene.position + Vector2(0, 44), aide, HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, ta,
-				Color(0.85, 0.8, 0.65))
-		else:
-			draw_string(police, scene.position + Vector2(0, 32), "…", HORIZONTAL_ALIGNMENT_CENTER, scene.size.x, 15,
-				Color(0.85, 0.8, 0.65))
-		draw_line(Vector2(0, HAUT_SCENE), Vector2(w, HAUT_SCENE), Color(1, 0.8, 0.35), 2.0)
+				Color(0.85, 0.8, 0.65, f))
+		draw_line(Vector2(0, h), Vector2(w, h), Color(1, 0.8, 0.35, a), 2.0)
 
 	## Un appui bref touche une plaque ; un glissement vertical fait tourner la roue (entracte).
 	func _gui_input(event: InputEvent) -> void:
@@ -2813,7 +2810,7 @@ class FileAction extends Control:
 			if not _glisse and absf(event.position.y - _appui.y) > 10.0:
 				_glisse = true
 			if _glisse:
-				var R := (size.y - HAUT_SCENE - 8.0) / 2.0
+				var R := (size.y - haut_entete() - 8.0) / 2.0
 				var pas := TAU / maxi(CRANS_MIN, _rangees.size() + 1)
 				defile = clampf(defile - event.relative.y / (R * pas), -2.0, maxf(0.0, _rangees.size() - 3.0))
 				accept_event()
