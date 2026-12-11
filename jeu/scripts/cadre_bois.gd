@@ -24,14 +24,57 @@ static func planches() -> Array:
 	return _planches
 
 
+## Teinte du bois selon la faction (multipliée sur les planches désaturées) : sépia et rouille
+## pour les Hommes-rats, bleu roi pour la Garde.
+const TEINTES_FACTION := {"HR": Color(1.0, 0.7, 0.45), "G": Color(0.58, 0.7, 1.0)}
+static var _desaturees: Array = []
+
+
+## Planches en niveaux de gris, à teinter par faction.
+static func planches_grises() -> Array:
+	if _desaturees.is_empty():
+		for tex in planches():
+			var img: Image = (tex as Texture2D).get_image()
+			if img.is_compressed():
+				img.decompress()
+			img.adjust_bcs(1.15, 1.1, 0.0)
+			_desaturees.append(ImageTexture.create_from_image(img))
+	return _desaturees
+
+
+## Skins du cadre : par faction, de longues poutres illustrées (une par côté). Un nouveau skin = de nouvelles images,
+## la forme du cadre (pose des poutres, coins croisés, ombres) reste celle du code.
+const SKINS := {
+	"HR": ["res://images/cadre/poutre_rats_1.png", "res://images/cadre/poutre_rats_2.png"],
+	"G": ["res://images/cadre/poutre_garde_1.png", "res://images/cadre/poutre_garde_2.png"],
+}
+static var _poutres := {}
+
+
+static func poutres(skin: String) -> Array:
+	if not _poutres.has(skin):
+		var l: Array = []
+		for chemin in SKINS.get(skin, []):
+			if ResourceLoader.exists(chemin):
+				l.append(load(chemin))
+		_poutres[skin] = l
+	return _poutres[skin]
+
+
 ## Dessine le cadre autour de `r` (le cadre déborde vers l'extérieur d'environ `ep` pixels).
-static func dessiner(ci: CanvasItem, r: Rect2, graine: int, ep := 24.0) -> void:
+## `faction` : HR ou G pour teinter le bois ; vide, les planches gardent leurs couleurs d'origine.
+static func dessiner(ci: CanvasItem, r: Rect2, graine: int, ep := 24.0, faction := "") -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = graine
-	# ombre portée
-	ci.draw_rect(r.grow(ep + 4).grow_individual(0, 0, 4, 6), Color(0, 0, 0, 0.35))
+	# ombre portée douce : le cadre est décollé du décor, la lumière vient d'en haut à gauche
+	for i in 8:
+		var g := ep + 4.0 + i * 2.5
+		ci.draw_rect(r.grow(g).grow_individual(-6, -6, 12, 16), Color(0, 0, 0, 0.09))
+	if not poutres(faction).is_empty():
+		_dessiner_poutres(ci, r, rng, ep, poutres(faction))
+		return
 	if not planches().is_empty():
-		_dessiner_illustre(ci, r, rng, ep)
+		_dessiner_illustre(ci, r, rng, ep, faction)
 		return
 	# côtés : haut, bas, gauche, droite (le haut et le bas débordent sur les coins)
 	var cotes := [
@@ -144,30 +187,125 @@ static func _ferrure(ci: CanvasItem, rng: RandomNumberGenerator, c: Vector2, ep:
 
 
 ## Cadre fait des planches illustrées : montants d'abord, traverses par-dessus (elles couvrent les coins).
-static func _dessiner_illustre(ci: CanvasItem, r: Rect2, rng: RandomNumberGenerator, ep: float) -> void:
+static func _dessiner_illustre(ci: CanvasItem, r: Rect2, rng: RandomNumberGenerator, ep: float,
+		faction := "") -> void:
 	var th := ep * 1.45   # les planches débordent un peu de la bande du cadre, comme du bois rapporté
-	_bande(ci, rng, Vector2(r.position.x - ep / 2.0, r.position.y - ep), r.size.y + 2 * ep, th, false)
-	_bande(ci, rng, Vector2(r.end.x + ep / 2.0, r.position.y - ep), r.size.y + 2 * ep, th, false)
-	_bande(ci, rng, Vector2(r.position.x - ep - 8, r.position.y - ep / 2.0), r.size.x + 2 * ep + 16, th, true)
-	_bande(ci, rng, Vector2(r.position.x - ep - 8, r.end.y + ep / 2.0), r.size.x + 2 * ep + 16, th, true)
+	var texs: Array = planches_grises() if TEINTES_FACTION.has(faction) else _planches
+	var teinte: Color = TEINTES_FACTION.get(faction, Color.WHITE)
+	# paroi intérieure du bac : le bois descend vers les cases (bande sombre sous les planches)
+	ci.draw_rect(r.grow(5), teinte * Color(0.22, 0.2, 0.18), false, 10.0)
+	_bande(ci, rng, Vector2(r.position.x - ep / 2.0, r.position.y - ep), r.size.y + 2 * ep, th, false, texs, teinte)
+	_bande(ci, rng, Vector2(r.end.x + ep / 2.0, r.position.y - ep), r.size.y + 2 * ep, th, false, texs, teinte)
+	_bande(ci, rng, Vector2(r.position.x - ep - 8, r.position.y - ep / 2.0), r.size.x + 2 * ep + 16, th, true, texs, teinte)
+	_bande(ci, rng, Vector2(r.position.x - ep - 8, r.end.y + ep / 2.0), r.size.x + 2 * ep + 16, th, true, texs, teinte)
 	ci.draw_rect(r.grow(1), Color(0.03, 0.03, 0.04), false, 3.0)
+	# arêtes intérieures : celles du bas et de droite font face à la lumière, celles du haut et de gauche sont dans l'ombre
+	ci.draw_line(Vector2(r.position.x, r.end.y + 3), r.end + Vector2(3, 3), Color(1, 0.95, 0.85, 0.22), 2.0)
+	ci.draw_line(Vector2(r.end.x + 3, r.position.y), r.end + Vector2(3, 3), Color(1, 0.95, 0.85, 0.22), 2.0)
+
+
+## Cadre fait d'une longue poutre par côté : montants d'abord, traverses par-dessus, les bouts se croisent aux coins.
+static func _dessiner_poutres(ci: CanvasItem, r: Rect2, rng: RandomNumberGenerator, ep: float, texs: Array) -> void:
+	var th := ep * 2.0
+	var ext := ep * 0.55   # les bouts dépassent du coin
+	ci.draw_rect(r.grow(5), Color(0.05, 0.045, 0.04), false, 10.0)   # paroi intérieure du bac
+	var g := r.position.x - ep / 2.0
+	var d := r.end.x + ep / 2.0
+	var h := r.position.y - ep / 2.0
+	var b := r.end.y + ep / 2.0
+	# montants tournés d'un quart de tour vers la gauche : le dessus éclairé de la poutre regarde à gauche
+	var cotes := [
+		[Vector2(g, r.end.y + ep + ext), r.size.y + 2 * (ep + ext), -PI / 2.0],
+		[Vector2(d, r.end.y + ep + ext), r.size.y + 2 * (ep + ext), -PI / 2.0],
+		[Vector2(r.position.x - ep - ext, h), r.size.x + 2 * (ep + ext), 0.0],
+		[Vector2(r.position.x - ep - ext, b), r.size.x + 2 * (ep + ext), 0.0],
+	]
+	for c in cotes:
+		var tex: Texture2D = texs[rng.randi() % texs.size()]
+		var inverse := rng.randf() < 0.5
+		var dy := rng.randf_range(-2.0, 2.0)
+		_poutre(ci, tex, c[0] + Vector2(5, 6), c[1], th, c[2], inverse, dy, Color(0, 0, 0, 0.55))   # ombre portée
+		_poutre(ci, tex, c[0], c[1], th, c[2], inverse, dy, Color.WHITE)
+	ci.draw_rect(r.grow(1), Color(0.03, 0.03, 0.04), false, 3.0)
+
+
+## Une poutre étirée sur `longueur` : les deux bouts (ferrures, cordes) gardent leurs proportions, seul le milieu s'allonge.
+static func _poutre(ci: CanvasItem, tex: Texture2D, depart: Vector2, longueur: float, th: float, angle: float,
+		inverse: bool, dy: float, mod: Color) -> void:
+	var t := Transform2D(angle, depart)
+	if inverse:   # retournée bout pour bout, dessus toujours du même côté
+		t = t * Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2(longueur, 0))
+	ci.draw_set_transform_matrix(t)
+	var w := float(tex.get_width())
+	var hh := float(tex.get_height())
+	var s := th / hh
+	var e_src := w * 0.2
+	var e := minf(e_src * s, longueur * 0.45)
+	var y := -th / 2.0 + dy
+	ci.draw_texture_rect_region(tex, Rect2(0, y, e, th), Rect2(0, 0, e_src, hh), mod)
+	ci.draw_texture_rect_region(tex, Rect2(e, y, longueur - 2 * e, th), Rect2(e_src, 0, w - 2 * e_src, hh), mod)
+	ci.draw_texture_rect_region(tex, Rect2(longueur - e, y, e, th), Rect2(w - e_src, 0, e_src, hh), mod)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Ombre que le rebord du cadre projette dans le bac, par-dessus les cartes : forte sous le bord du haut,
+## plus légère le long du bord gauche (lumière venant d'en haut à gauche).
+static func ombre_interieure(ci: CanvasItem, r: Rect2) -> void:
+	var noir := Color(0, 0, 0, 0.78)
+	var rien := Color(0, 0, 0, 0)
+	var h := 52.0
+	var l := 34.0
+	ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y),
+		Vector2(r.end.x, r.position.y + h), Vector2(r.position.x + l, r.position.y + h)]),
+		PackedColorArray([noir, noir, rien, rien]))
+	ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.position.x + l, r.position.y + h),
+		Vector2(r.position.x + l, r.end.y), Vector2(r.position.x, r.end.y)]),
+		PackedColorArray([Color(0, 0, 0, 0.6), rien, rien, Color(0, 0, 0, 0.6)]))
+	# léger reflet le long des bords du bas et de droite
+	var clair := Color(1, 0.9, 0.75, 0.14)
+	var clair0 := Color(1, 0.9, 0.75, 0)
+	ci.draw_polygon(PackedVector2Array([Vector2(r.position.x, r.end.y - 6), Vector2(r.end.x - 6, r.end.y - 6),
+		r.end, Vector2(r.position.x, r.end.y)]), PackedColorArray([clair0, clair0, clair, clair]))
+	ci.draw_polygon(PackedVector2Array([Vector2(r.end.x - 6, r.position.y), Vector2(r.end.x, r.position.y),
+		r.end, Vector2(r.end.x - 6, r.end.y - 6)]), PackedColorArray([clair0, clair, clair, clair0]))
 
 
 ## Une bande de planches mises bout à bout. `depart` est le début de l'axe central de la bande.
 static func _bande(ci: CanvasItem, rng: RandomNumberGenerator, depart: Vector2, longueur: float, th: float,
-		horiz: bool) -> void:
+		horiz: bool, texs: Array = [], teinte := Color.WHITE) -> void:
+	if texs.is_empty():
+		texs = _planches
 	ci.draw_set_transform(depart, 0.0 if horiz else PI / 2.0, Vector2.ONE)
 	var x := 0.0
 	while x < longueur - 2.0:
-		var tex: Texture2D = _planches[rng.randi() % _planches.size()]
+		var tex: Texture2D = texs[rng.randi() % texs.size()]
 		var s := th / tex.get_height()
 		var l := tex.get_width() * s
 		var part := minf(l, longueur - x)
 		# d'une planche à l'autre : petit décalage et légère inclinaison
 		var dy := rng.randf_range(-2.0, 2.0)
 		var src := Rect2(0, 0, part / s, tex.get_height())
-		ci.draw_texture_rect_region(tex, Rect2(x, -th / 2.0 + dy, part, th), src)
+		var rp := Rect2(x, -th / 2.0 + dy, part, th)
+		ci.draw_texture_rect_region(tex, rp, src, teinte)
+		_relief(ci, rp, horiz)
 		if part < l:   # dernière planche, coupée à la longueur de la bande
 			break
 		x += part - rng.randf_range(6.0, 14.0)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Épaisseur d'une planche : arête claire du côté de la lumière (haut, gauche), arête et dégradé sombres de l'autre.
+## Une bande verticale est tournée d'un quart de tour : son « haut » local est à droite à l'écran.
+static func _relief(ci: CanvasItem, rp: Rect2, horiz: bool) -> void:
+	var haut_eclaire := horiz
+	var y_clair := rp.position.y + 1.5 if haut_eclaire else rp.end.y - 1.5
+	var y_sombre := rp.end.y - 1.5 if haut_eclaire else rp.position.y + 1.5
+	ci.draw_line(Vector2(rp.position.x + 2, y_clair), Vector2(rp.end.x - 2, y_clair), Color(1, 0.95, 0.85, 0.55), 3.0)
+	var e := rp.size.y * 0.5
+	var bord := y_sombre
+	var dedans := y_sombre - e if haut_eclaire else y_sombre + e
+	var s0 := Color(0, 0, 0, 0.6)
+	var s1 := Color(0, 0, 0, 0)
+	ci.draw_polygon(PackedVector2Array([Vector2(rp.position.x, dedans), Vector2(rp.end.x, dedans),
+		Vector2(rp.end.x, bord), Vector2(rp.position.x, bord)]), PackedColorArray([s1, s1, s0, s0]))
+	ci.draw_line(Vector2(rp.position.x + 1, y_sombre), Vector2(rp.end.x - 1, y_sombre), Color(0, 0, 0, 0.75), 3.0)

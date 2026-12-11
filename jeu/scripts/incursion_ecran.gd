@@ -129,9 +129,7 @@ func _ready() -> void:
 	bouton_combat = Button.new()
 	bouton_combat.add_theme_font_size_override("font_size", 30)
 	bouton_combat.add_theme_color_override("font_color", Color(1, 0.92, 0.75))
-	bouton_combat.add_theme_stylebox_override("normal", _style_bouton(Color(0.42, 0.07, 0.04), Color(1, 0.78, 0.35)))
-	bouton_combat.add_theme_stylebox_override("hover", _style_bouton(Color(0.52, 0.1, 0.05), Color(1, 0.85, 0.45)))
-	bouton_combat.add_theme_stylebox_override("pressed", _style_bouton(Color(0.3, 0.05, 0.03), Color(1, 0.78, 0.35)))
+	bouton_combat.theme_type_variation = "BoutonAction"
 	bouton_combat.pressed.connect(func(): Sons.jouer("clic", -6.0, 0.03); _lancer(inc.phase == "preparation_pve"))
 	add_child(bouton_combat)
 	bulle = PanelContainer.new()
@@ -154,9 +152,7 @@ func _ready() -> void:
 	bouton_manche = Button.new()
 	bouton_manche.add_theme_font_size_override("font_size", 20)
 	bouton_manche.add_theme_color_override("font_color", Color(1, 0.92, 0.75))
-	bouton_manche.add_theme_stylebox_override("normal", _style_bouton(Color(0.42, 0.07, 0.04), Color(1, 0.78, 0.35)))
-	bouton_manche.add_theme_stylebox_override("hover", _style_bouton(Color(0.52, 0.1, 0.05), Color(1, 0.85, 0.45)))
-	bouton_manche.add_theme_stylebox_override("pressed", _style_bouton(Color(0.3, 0.05, 0.03), Color(1, 0.78, 0.35)))
+	bouton_manche.theme_type_variation = "BoutonAction"
 	bouton_manche.pressed.connect(_lancer_manche)
 	bouton_manche.visible = false
 	add_child(bouton_manche)
@@ -164,10 +160,6 @@ func _ready() -> void:
 	bouton_ordre.add_theme_font_size_override("font_size", 18)
 	bouton_ordre.add_theme_color_override("font_color", Color(1, 0.92, 0.75))
 	bouton_ordre.add_theme_color_override("font_disabled_color", Color(0.6, 0.55, 0.5))
-	bouton_ordre.add_theme_stylebox_override("normal", _style_bouton(Color(0.25, 0.16, 0.06), Color(0.85, 0.65, 0.3)))
-	bouton_ordre.add_theme_stylebox_override("hover", _style_bouton(Color(0.32, 0.2, 0.08), Color(1, 0.8, 0.4)))
-	bouton_ordre.add_theme_stylebox_override("pressed", _style_bouton(Color(0.5, 0.32, 0.08), Color(1, 0.85, 0.45)))
-	bouton_ordre.add_theme_stylebox_override("disabled", _style_bouton(Color(0.14, 0.11, 0.08), Color(0.4, 0.33, 0.25)))
 	bouton_ordre.pressed.connect(_armer_ordre)
 	bouton_ordre.visible = false
 	add_child(bouton_ordre)
@@ -617,6 +609,8 @@ func _bouton(parent: Control, t: String, action: Callable, largeur := 0.0, haute
 	var b := Button.new()
 	b.text = t
 	b.custom_minimum_size = Vector2(largeur, hauteur)
+	if hauteur >= 56.0:
+		b.theme_type_variation = "BoutonGros"
 	b.pressed.connect(func(): Sons.jouer("clic", -6.0, 0.03))
 	b.pressed.connect(action)
 	parent.add_child(b)
@@ -782,7 +776,7 @@ func _motifs_realises() -> int:
 			Color(0.85, 0.88, 0.95), boite)
 		_texte(Cartes.resume(d, 1), Color(0.95, 0.85, 0.55), boite)
 		var b := _bouton(boite, "✦  Invoquer %s" % d["nom"], func(): _invoquer(id), 0, 56)
-		b.add_theme_stylebox_override("normal", _style_bouton(Color(0.2, 0.32, 0.55), Color(0.7, 0.9, 1.0)))
+		b.theme_type_variation = "BoutonAction"
 		panneau.add_child(cadre)
 	return liste.size()
 
@@ -845,9 +839,7 @@ func _confirmation(texte: String, liste: Array) -> void:
 	b.disabled = vise_choix < 0
 	b.add_theme_font_size_override("font_size", 22)
 	if vise_choix >= 0:
-		b.add_theme_stylebox_override("normal", _style_bouton(Color(0.32, 0.2, 0.06), Color(1, 0.8, 0.35)))
-		b.add_theme_stylebox_override("hover", _style_bouton(Color(0.4, 0.26, 0.08), Color(1, 0.85, 0.45)))
-		b.add_theme_stylebox_override("pressed", _style_bouton(Color(0.22, 0.14, 0.04), Color(1, 0.8, 0.35)))
+		b.theme_type_variation = "BoutonAction"
 
 
 func _confirmer_vise() -> void:
@@ -1480,12 +1472,16 @@ class VuePlateau extends Control:
 	var attente_fantome := 0.0
 	var flash_barre := 0.0
 	var calque_chiffres := Node2D.new()   # chiffres des cartes, par-dessus toutes les cartes du plateau
+	var calque_rebord := Node2D.new()     # ombre du rebord du cadre, projetée sur les cartes
+	var decalage := Vector2.ZERO          # décalage de la secousse, partagé avec le calque du rebord
 	var appui_combat := Vector2(-9999, -9999)   # où le doigt s'est posé en combat
 
 	func _init(e, r: String) -> void:
 		ecran = e
 		role = r
 		calque_chiffres.draw.connect(_dessiner_chiffres)
+		calque_rebord.draw.connect(func(): CadreBois.ombre_interieure(calque_rebord, Rect2(decalage, size)))
+		add_child(calque_rebord)
 		add_child(calque_chiffres)
 
 	func _dessiner_chiffres() -> void:
@@ -1525,6 +1521,7 @@ class VuePlateau extends Control:
 		for n in noeuds:
 			n.tick(delta)
 		queue_redraw()
+		calque_rebord.queue_redraw()
 		calque_chiffres.queue_redraw()
 
 	func _pv() -> float:
@@ -1546,6 +1543,7 @@ class VuePlateau extends Control:
 			var n := NoeudCarte.new()
 			n.chiffres_dedans = false
 			add_child(n)
+			move_child(calque_rebord, -1)
 			move_child(calque_chiffres, -1)
 			noeuds.append(n)
 			cles.append("")
@@ -1620,9 +1618,13 @@ class VuePlateau extends Control:
 		var o := Vector2.ZERO
 		if secousse > 0.0:
 			o = Vector2(randf_range(-6, 6), randf_range(-4, 4)) * (secousse / 0.35)
+		decalage = o
 		draw_rect(Rect2(o, size), Color(0.05, 0.04, 0.03, 0.85))
 		var graines := {"joueur": 11, "adverse": 18, "reserve": 31}
-		CadreBois.dessiner(self, Rect2(o, size), graines[role])
+		var faction := ""
+		if ecran.inc != null:
+			faction = ecran.inc.adverse if role == "adverse" else ecran.inc.faction
+		CadreBois.dessiner(self, Rect2(o, size), graines[role], 24.0, faction)
 		var zone := _zone()
 		for y in Cartes.RANGEES:
 			for x in Cartes.COLONNES:

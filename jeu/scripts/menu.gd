@@ -73,6 +73,7 @@ func _bouton(parent: Control, texte: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = texte
 	b.custom_minimum_size = Vector2(0, 58)
+	b.theme_type_variation = "BoutonGros"
 	b.pressed.connect(action)
 	parent.add_child(b)
 	return b

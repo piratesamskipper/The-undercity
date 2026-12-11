@@ -189,6 +189,7 @@ func _armee() -> void:
 		col_armee.add_child(h)
 	var combat := _bouton(col_armee, "Partir au combat", _combattre, 0)
 	combat.custom_minimum_size.y = 64
+	combat.theme_type_variation = "BoutonAction"
 	combat.add_theme_color_override("font_color", Color(0.95, 0.8, 0.3))
 	combat.disabled = armee.is_empty()
 

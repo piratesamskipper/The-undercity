@@ -191,7 +191,37 @@ func theme_tactile() -> Theme:
 		t.default_font = _texte
 	for type in ["Button", "OptionButton", "CheckBox", "CheckButton"]:
 		t.set_constant("h_separation", type, 8)
+	# boutons en dalles de pierre : standard, gros (grands boutons de menu) et action principale
+	t.set_type_variation("BoutonGros", "Button")
+	t.set_type_variation("BoutonAction", "Button")
+	for type in BOUTONS_PIERRE:
+		var img: String = BOUTONS_PIERRE[type][0]
+		var bout: float = BOUTONS_PIERRE[type][1]
+		t.set_stylebox("normal", type, StylePierre.creer(img, bout))
+		t.set_stylebox("hover", type, StylePierre.creer(img, bout, Color(1.12, 1.1, 1.06)))
+		t.set_stylebox("pressed", type, StylePierre.creer(img, bout, Color(0.68, 0.66, 0.64)))
+		t.set_stylebox("hover_pressed", type, StylePierre.creer(img, bout, Color(0.68, 0.66, 0.64)))
+		t.set_stylebox("disabled", type, StylePierre.creer(img, bout, Color(0.5, 0.5, 0.5, 0.85)))
+		t.set_stylebox("focus", type, StyleBoxEmpty.new())
+		t.set_color("font_color", type, Color(0.96, 0.9, 0.78))
+		t.set_color("font_hover_color", type, Color(1, 0.95, 0.85))
+		t.set_color("font_pressed_color", type, Color(0.85, 0.8, 0.7))
+		t.set_color("font_disabled_color", type, Color(0.6, 0.57, 0.52))
+		t.set_color("font_outline_color", type, Color(0, 0, 0, 0.9))
+		t.set_constant("outline_size", type, 5)
+	# les cases à cocher gardent un fond vide (sinon elles hériteraient de la dalle des boutons)
+	for type in ["CheckBox", "CheckButton"]:
+		for etat in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+			t.set_stylebox(etat, type, StyleBoxEmpty.new())
 	return t
+
+
+## Skin des boutons : image et largeur des bouts (en pixels de l'image) qui ne s'étirent pas.
+const BOUTONS_PIERRE := {
+	"Button": ["res://images/ui/bouton_pierre.png", 110.0],
+	"BoutonGros": ["res://images/ui/bouton_pierre_gros.png", 150.0],
+	"BoutonAction": ["res://images/ui/bouton_action.png", 135.0],
+}
 
 
 func _lire(chemin: String, defaut):
