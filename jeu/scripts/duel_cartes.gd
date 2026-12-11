@@ -37,7 +37,7 @@ func _preparer(plateau: Array, pv: int, talents: Array) -> Dictionary:
 	for i in plateau.size():
 		var c: Dictionary = plateau[i]
 		var d: Dictionary = defs[c["id"]]
-		cartes.append({"id": c["id"], "recharge": float(d["recharge"]), "temps": 0.0, "effets": Cartes.valeurs(d, c),
+		cartes.append({"id": c["id"], "recharge": Cartes.recharge(d), "temps": 0.0, "effets": Cartes.valeurs(d, c),
 			"flash": 0.0, "familles": Cartes.familles(d), "famille": Cartes.famille(d),
 			"regles": Cartes.regles(d), "niveau": int(c.get("niveau", 1)), "lent": 0.0, "gel": 0.0, "peste": 0.0, "ferveur": 0.0})
 	var camp := {"plateau": plateau, "cartes": cartes, "pv": float(pv), "pv_max": float(pv),
@@ -62,8 +62,10 @@ func _appliquer_talent(camp: Dictionary, t: Dictionary) -> void:
 		for cle in ["degats", "bouclier", "soin", "poison", "brulure"]:
 			if e.has(cle) and t.has(cle + "_plus"):
 				e[cle] += float(t[cle + "_plus"])
-		if t.has("vitesse") and carte["recharge"] > 0.0:
-			carte["recharge"] *= 1.0 - float(t["vitesse"])
+		if t.has("valeurs_pct"):
+			for cle in ["degats", "bouclier", "soin", "poison", "brulure"]:
+				if e.has(cle):
+					e[cle] = float(e[cle]) * (1.0 + float(t["valeurs_pct"]))
 
 
 ## Règles passives : calculées toutes à partir des valeurs de départ, puis appliquées ensemble.

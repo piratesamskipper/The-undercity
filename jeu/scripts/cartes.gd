@@ -242,7 +242,7 @@ static func normaliser(def: Dictionary) -> Dictionary:
 	var r := []
 	var biais := e.has("en_biais")
 	var voisins := "diagonales" if biais else "adjacentes"
-	if float(def.get("recharge", 0)) > 0.0:
+	if not passive(def):
 		for k in EFFETS_ACTION:
 			if e.has(k):
 				act[k] = e[k]
@@ -500,6 +500,21 @@ const ROBUSTESSES := {"fragile": 0.6, "normale": 1.0, "robuste": 1.5, "rempart":
 const NOMS_ROBUSTESSES := {"fragile": "Fragile", "normale": "Normale", "robuste": "Robuste", "rempart": "Rempart"}
 
 
+## Carte passive : elle n'a pas de tour dans la file d'action (seules ses règles jouent).
+static func passive(def: Dictionary) -> bool:
+	if def.has("recharge"):   # anciennes fiches (tests du moteur en secondes)
+		return float(def["recharge"]) <= 0.0
+	return bool(def.get("passive", false))
+
+
+## Temps entre deux actions pour le moteur en secondes (DuelCartes, base des combats par manches) :
+## une manche pour une carte active. Les fiches n'ont plus de recharge, sauf d'anciennes fiches de test.
+static func recharge(def: Dictionary) -> float:
+	if def.has("recharge"):
+		return float(def["recharge"])
+	return 0.0 if passive(def) else DuelInitiative.MANCHE
+
+
 static func robustesse(def: Dictionary) -> float:
 	return float(ROBUSTESSES.get(String(def.get("robustesse", "normale")), 1.0))
 
@@ -654,13 +669,12 @@ static func resume(def: Dictionary, niveau: int) -> String:
 		pv_txt += " (%s)" % NOMS_ROBUSTESSES.get(rob, rob)
 	if Incursion.moteur == "melee":   # combat B : chaque carte a ses PV
 		lignes.append(pv_txt)
-	if float(def.get("recharge", 0)) > 0:
-		if morceaux.is_empty():
-			lignes.append("Agit toutes les %s s" % _nombre(def["recharge"]))
-		else:
-			lignes.append("Toutes les %s s : %s" % [_nombre(def["recharge"]), ", ".join(morceaux)])
+	if passive(def):
+		lignes.append("Passive (n'agit pas)")
+	elif morceaux.is_empty():
+		lignes.append("Agit à son tour")
 	else:
-		lignes.append("Passive")
+		lignes.append("À son tour : %s" % ", ".join(morceaux))
 	for r in regles(def):
 		lignes.append("• " + texte_regle(r, niveau))
 	return "\n".join(lignes)

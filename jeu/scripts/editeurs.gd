@@ -271,8 +271,16 @@ class EditeurCartesJCJ extends HBoxContainer:
 		ed.bouton(hi, "◀", func(): defiler.call(-1), 50)
 		hi.add_child(choix_img)
 		ed.bouton(hi, "▶", func(): defiler.call(1), 50)
-		ed.ligne_decimal(fiche, "Recharge (s, 0 = passif)", float(c["recharge"]), 0.0, 30.0,
-				func(v): c["recharge"] = v; _sauver(false), 0.5, 2.0)
+		var passive := CheckBox.new()
+		passive.text = "Passive (n'agit pas, seules ses règles jouent)"
+		passive.button_pressed = bool(c.get("passive", false))
+		passive.toggled.connect(func(v):
+			if v:
+				c["passive"] = true
+			else:
+				c.erase("passive")
+			_sauver(false))
+		fiche.add_child(passive)
 		ed.ligne_nombre(fiche, "Rang (zone d'apparition)", int(c.get("rang", 1)), 1, 3,
 				func(v): c["rang"] = v; _sauver(true), 1)
 		var titre := Label.new()
@@ -344,7 +352,7 @@ class EditeurCartesJCJ extends HBoxContainer:
 
 	func _nouvelle() -> void:
 		Donnees.cartes_jcj.append({"id": _id_libre("carte"), "nom": "Nouvelle carte", "faction": "HR",
-			"types": ["troupe"], "familles": [], "forme": "1", "recharge": 4.0, "rang": 1, "action": {"degats": 8}, "regles": []})
+			"types": ["troupe"], "familles": [], "forme": "1", "rang": 1, "action": {"degats": 8}, "regles": []})
 		choisie = Donnees.cartes_jcj.size() - 1
 		_sauver(true)
 

@@ -11,9 +11,8 @@
   ],
   "forme": "2h",
   "rang": 1,
-  "recharge": 4.0,
   "action": {
-   "degats": 10
+   "degats": 13
   },
   "regles": [
    {
@@ -41,9 +40,8 @@
   ],
   "forme": "1",
   "rang": 1,
-  "recharge": 3.0,
   "action": {
-   "degats": 6
+   "degats": 10
   },
   "regles": [
    {
@@ -73,7 +71,6 @@
   ],
   "forme": "1",
   "rang": 1,
-  "recharge": 5.0,
   "action": {
    "degats": 14
   },
@@ -92,7 +89,6 @@
   ],
   "forme": "1",
   "rang": 1,
-  "recharge": 5.0,
   "action": {
    "bouclier": 12
   },
@@ -112,9 +108,8 @@
   ],
   "forme": "1",
   "rang": 1,
-  "recharge": 4.0,
   "action": {
-   "poison": 2
+   "poison": 3
   },
   "regles": [],
   "image": "rats/44.png"
@@ -131,7 +126,6 @@
   ],
   "forme": "1",
   "rang": 2,
-  "recharge": 6.0,
   "action": {},
   "regles": [
    {
@@ -159,7 +153,6 @@
   ],
   "forme": "1",
   "rang": 2,
-  "recharge": 0.0,
   "action": {},
   "regles": [
    {
@@ -170,7 +163,8 @@
     "filtre": ""
    }
   ],
-  "image": "rats/13.png"
+  "image": "rats/13.png",
+  "passive": true
  },
  {
   "id": "rongeur_biais",
@@ -184,7 +178,6 @@
   ],
   "forme": "1",
   "rang": 2,
-  "recharge": 0.0,
   "action": {},
   "regles": [
    {
@@ -195,7 +188,8 @@
     "filtre": ""
    }
   ],
-  "image": "rats/49.png"
+  "image": "rats/49.png",
+  "passive": true
  },
  {
   "id": "charogne",
@@ -210,9 +204,8 @@
   ],
   "forme": "2v",
   "rang": 2,
-  "recharge": 6.0,
   "action": {
-   "soin": 12
+   "soin": 10
   },
   "regles": [
    {
@@ -240,9 +233,8 @@
   ],
   "forme": "L1",
   "rang": 3,
-  "recharge": 7.0,
   "action": {
-   "degats": 32
+   "degats": 23
   },
   "regles": [
    {
@@ -270,9 +262,8 @@
   ],
   "forme": "3h",
   "rang": 3,
-  "recharge": 6.0,
   "action": {
-   "poison": 5
+   "poison": 4
   },
   "regles": [],
   "image": "rats/97.png"
@@ -290,7 +281,6 @@
   ],
   "forme": "1",
   "rang": 2,
-  "recharge": 5.0,
   "action": {
    "degats": 8
   },
@@ -320,7 +310,6 @@
   ],
   "forme": "1",
   "rang": 2,
-  "recharge": 5.0,
   "action": {},
   "regles": [
    {
@@ -348,9 +337,8 @@
   ],
   "forme": "1",
   "rang": 1,
-  "recharge": 3.0,
   "action": {
-   "degats": 6
+   "degats": 10
   },
   "regles": [
    {
@@ -377,7 +365,6 @@
   ],
   "forme": "2v",
   "rang": 1,
-  "recharge": 5.0,
   "action": {
    "degats": 16
   },
@@ -396,7 +383,6 @@
   ],
   "forme": "2h",
   "rang": 1,
-  "recharge": 5.0,
   "action": {
    "bouclier": 16
   },
@@ -416,7 +402,6 @@
   ],
   "forme": "1",
   "rang": 1,
-  "recharge": 5.0,
   "action": {
    "poison": 2
   },
@@ -447,7 +432,6 @@
   ],
   "forme": "1",
   "rang": 2,
-  "recharge": 5.0,
   "action": {
    "soin": 10
   },
@@ -466,7 +450,6 @@
   ],
   "forme": "1",
   "rang": 2,
-  "recharge": 0.0,
   "action": {},
   "regles": [
    {
@@ -477,7 +460,8 @@
     "filtre": ""
    }
   ],
-  "image": "garde/37.png"
+  "image": "garde/37.png",
+  "passive": true
  },
  {
   "id": "tambour",
@@ -491,7 +475,6 @@
   ],
   "forme": "1",
   "rang": 2,
-  "recharge": 6.0,
   "action": {},
   "regles": [
    {
@@ -519,7 +502,6 @@
   ],
   "forme": "1",
   "rang": 2,
-  "recharge": 5.0,
   "action": {
    "ralentir": 1.5
   },
@@ -538,9 +520,8 @@
   ],
   "forme": "L2",
   "rang": 3,
-  "recharge": 7.0,
   "action": {
-   "degats": 30
+   "degats": 21
   },
   "regles": [
    {
@@ -568,9 +549,8 @@
   ],
   "forme": "3v",
   "rang": 3,
-  "recharge": 6.0,
   "action": {
-   "bouclier": 30
+   "bouclier": 25
   },
   "regles": [
    {
@@ -598,9 +578,8 @@
   ],
   "forme": "1",
   "rang": 2,
-  "recharge": 4.0,
   "action": {
-   "degats": 8
+   "degats": 10
   },
   "regles": [
    {
@@ -631,7 +610,6 @@
   ],
   "forme": "1",
   "rang": 2,
-  "recharge": 5.0,
   "action": {},
   "regles": [
    {
@@ -682,9 +660,8 @@
     "vermine"
    ]
   ],
-  "recharge": 4.0,
   "action": {
-   "degats": 14
+   "degats": 18
   },
   "regles": [
    {
@@ -746,9 +723,8 @@
     "mutation"
    ]
   ],
-  "recharge": 6.0,
   "action": {
-   "degats": 24,
+   "degats": 20,
    "poison": 3
   },
   "regles": [

@@ -42,7 +42,7 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 				r.size.x / s, r.size.y / s)
 			ci.draw_texture_rect_region(tex, r, src)
 	# recharge : une lueur monte du bas de la carte, crête ondulante et étincelles ; prête, la carte brille
-	var rech := float(def.get("recharge", 0.0))
+	var rech := Cartes.recharge(def)
 	var col_charge := Color(1, 0.8, 0.3)
 	if float(etat.get("gel", 0.0)) > 0.0:
 		col_charge = Color(0.8, 0.95, 1.0)
@@ -122,9 +122,6 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 		else:
 			ci.draw_string(police, barre.position + Vector2(0, 4), "PASSIF", HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
 					Color(0.9, 0.8, 0.6))
-	elif rech > 0.0 and not etat.has("pv_max"):
-		ci.draw_string(police, r0.position + Vector2(larg - 40 - m, r0.size.y - 4 - m), "%.1fs" % rech, HORIZONTAL_ALIGNMENT_RIGHT,
-				36, 11, Color(0.85, 0.85, 0.8))
 	if avec_chiffres:
 		chiffres(ci, cellules, def, niveau, valeurs, etat)
 

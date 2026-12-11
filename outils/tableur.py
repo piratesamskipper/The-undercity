@@ -1,7 +1,7 @@
 """Conversion entre le tableur « Cartes JCJ — Undercity » et jeu/donnees/cartes.json.
 
 Le tableur a deux onglets de saisie :
-- Cartes : une ligne par carte (identité, recharge et effets de l'action) ;
+- Cartes : une ligne par carte (identité, passive ou non, effets de l'action) ;
 - Règles : une ligne par règle (passif ou déclencheur), rattachée à une carte par son nom.
 
 Usage :
@@ -45,7 +45,7 @@ CIBLES_ACTION = {k: ("Toutes les cartes adverses" if k == "adverses" else v) for
 NOMBRES = {"": "Toutes", "un": "Une seule (la plus proche d'agir)"}
 DUREES = {"combat": "Ce combat", "incursion": "Toute l'incursion"}
 
-ENTETE_CARTES = ["Nom", "Faction", "Rang", "Famille principale", "Autres familles", "Types", "Forme", "Recharge (s)",
+ENTETE_CARTES = ["Nom", "Faction", "Rang", "Famille principale", "Autres familles", "Types", "Forme", "Passive",
                  "Effet 1", "Valeur 1", "Effet 2", "Valeur 2", "Cible de l'action", "Illustration", "Id", "Notes"]
 ENTETE_REGLES = ["Carte", "Genre", "Quand", "Source", "Filtre source", "Effet", "Valeur", "Cible", "Filtre cible",
                  "Nombre de cibles", "Multiplié par (nombre de cartes…)", "Filtre multiplicateur", "Durée", "Notes"]
@@ -97,7 +97,7 @@ def vers_tableur(cartes):
             act.append((None, None))
         lignes.append([c["nom"], FACTIONS[c["faction"]], "'%d" % c.get("rang", 1),
                        FAMILLES.get(fam[0]) if fam else None, ", ".join(FAMILLES[f] for f in fam[1:]) or None,
-                       ", ".join(TYPES[t] for t in c.get("types", [])), FORMES[c["forme"]], c["recharge"],
+                       ", ".join(TYPES[t] for t in c.get("types", [])), FORMES[c["forme"]], "oui" if c.get("passive") else None,
                        EFFETS_ACTION.get(act[0][0]), act[0][1], EFFETS_ACTION.get(act[1][0]), act[1][1],
                        CIBLES_ACTION[c["cible"]] if c.get("cible") else None, c.get("image"), c["id"], c.get("notes")])
         for r in c.get("regles", []):
@@ -147,7 +147,9 @@ def depuis_tableur(lignes, regles):
         c = {"id": ident, "nom": nom, "faction": cle(FACTIONS, l[1], "Faction", n),
              "types": [cle(TYPES, t, "Type", n) for t in _liste(l[5])], "familles": familles,
              "forme": cle(FORMES, l[6], "Forme", n) or "1", "rang": int(str(l[2] or "1").strip("'")),
-             "recharge": float(_nombre(l[7]) or 0), "action": action, "regles": [], "image": l[13] or ""}
+             "action": action, "regles": [], "image": l[13] or ""}
+        if str(l[7] or "").strip().lower() in ("oui", "x", "1", "vrai"):
+            c["passive"] = True
         cible = cle(CIBLES_ACTION, l[12], "Cible de l'action", n)
         if cible:
             c["cible"] = cible

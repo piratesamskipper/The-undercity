@@ -3,15 +3,14 @@ extends DuelCartes
 ## PROTOTYPE (simulation seulement, pas encore d'interface) : combat par manches et file d'initiative.
 ##
 ## À chaque manche, les 24 valeurs d'initiative sont distribuées au hasard : 12 à chaque camp.
-## Chaque camp pose ses cartes actives sur ses valeurs (une carte par valeur) ; la valeur de la carte
-## s'ajoute à son modificateur d'initiative (cartes rapides : négatif, lentes : positif).
+## Chaque camp pose ses cartes actives (non passives) sur ses valeurs (une carte par valeur) : la valeur
+## posée est son initiative (seuls le gel, le ralentissement et la hâte la décalent).
 ## Les actions se résolvent dans l'ordre croissant (à égalité : le joueur d'abord, puis l'ordre choisi).
 ## Chaque carte agit une fois par manche ; on vise toujours les PV du seigneur adverse.
 ## Les valeurs non utilisées donnent un petit bouclier.
 ##
-## Conversion depuis le combat en secondes : une manche vaut MANCHE secondes. Les valeurs d'une carte
-## sont multipliées par MANCHE / recharge, pour garder la même force qu'avant ; une seconde de gel,
-## d'avance ou de ralentissement vaut 24 / MANCHE points d'initiative.
+## Plus de recharge : une carte active agit une fois par manche avec les valeurs de sa fiche. Les durées
+## héritées du combat en secondes (gel, ralentir, hâte) valent 24 / MANCHE points d'initiative par seconde.
 
 const MANCHE := 5.0               # secondes d'ancien combat par manche
 const VALEURS := 24
@@ -39,11 +38,6 @@ func _init(definitions: Dictionary, plateau_joueur: Array, plateau_adverse: Arra
 		for c in camps[k]["cartes"]:
 			c["decal"] = float(c.get("decal", 0.0))   # points d'initiative en plus (gel, ralentir) ou en moins (avance)
 			c["agi"] = false
-
-
-## Modificateur d'initiative tiré de l'ancienne recharge : 3 s → -2, 5 s → +1, 8 s → +4.
-static func modificateur(recharge: float) -> int:
-	return clampi(roundi((recharge - 4.5) * 1.2), -4, 4)
 
 
 func _effet_carte(ct: Dictionary, effet: String, v: float) -> bool:
@@ -165,7 +159,7 @@ func terminer_manche() -> void:
 
 func _initiative(k: int, i: int) -> float:
 	var c: Dictionary = camps[k]["cartes"][i]
-	return float(placements[k][i]) + modificateur(c["recharge"]) + c["decal"]
+	return float(placements[k][i]) + c["decal"]
 
 
 ## Prochaine carte à agir : Vector2i(camp, carte), ou (-1, -1) si la manche est finie.
@@ -282,8 +276,7 @@ func _priorite(k: int, i: int) -> float:
 		p += 5.0
 	if e.has("soin"):
 		p -= 5.0
-	# les cartes lentes d'abord à priorité égale (elles rattrapent leur modificateur)
-	return p + modificateur(c["recharge"]) * 0.1
+	return p
 
 
 func _melanger(a: Array) -> void:

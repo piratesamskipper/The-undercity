@@ -9,13 +9,13 @@ func _initialize():
 		defs[d["id"]] = d
 	var ok := true
 	var p := [{"id": "surineur", "niveau": 1, "ancre": Vector2i(0, 0)}]
-	var talents := [{"degats_plus": 2}, {"pv_plus": 20}, {"bouclier_depart": 15}, {"vitesse": 0.15, "famille": "assassin"}, {"frenesie": 1}]
+	var talents := [{"degats_plus": 2}, {"pv_plus": 20}, {"bouclier_depart": 15}, {"valeurs_pct": 0.5, "famille": "assassin"}, {"frenesie": 1}]
 	var duel := DuelCartes.new(defs, p, [], 100, [talents, []])
 	var c: Dictionary = duel.camps[0]["cartes"][0]
-	ok = ok and c["effets"]["degats"] == 8.0 and duel.camps[0]["pv_max"] == 120.0 and duel.camps[0]["bouclier"] == 15.0
-	ok = ok and absf(c["recharge"] - 2.55) < 0.001
-	duel.avancer(2.6)
-	ok = ok and c["effets"]["degats"] == 9.0      # frénésie après la première action
+	# surineur : 10 dégâts, +2 puis +50 % (famille assassin) = 18
+	ok = ok and c["effets"]["degats"] == 18.0 and duel.camps[0]["pv_max"] == 120.0 and duel.camps[0]["bouclier"] == 15.0
+	duel.avancer(DuelInitiative.MANCHE + 0.1)
+	ok = ok and c["effets"]["degats"] == 19.0     # frénésie après la première action
 	# montées de niveau : 8 XP au niveau 1 (seuil 6) → niveau 2, un choix en attente
 	var inc := Incursion.new(defs)
 	inc.gagner_xp(8)

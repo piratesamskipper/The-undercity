@@ -1,16 +1,16 @@
 [
   {"id": "griffes", "nom": "Griffes acérées", "faction": "HR", "texte": "+2 dégâts à toutes vos cartes qui frappent.", "effet": {"degats_plus": 2}},
   {"id": "pestilence", "nom": "Pestilence", "faction": "HR", "texte": "+1 poison à vos cartes qui empoisonnent.", "effet": {"poison_plus": 1}},
-  {"id": "grouillement", "nom": "Grouillement", "faction": "HR", "texte": "Vos cartes Vermine se rechargent 15 % plus vite.", "effet": {"vitesse": 0.15, "famille": "vermine"}},
+  {"id": "grouillement", "nom": "Grouillement", "faction": "HR", "texte": "Vos cartes Vermine ont des valeurs d'action +15 %.", "effet": {"valeurs_pct": 0.15, "famille": "vermine"}},
   {"id": "carapace", "nom": "Carapace d'ordures", "faction": "HR", "texte": "Commencez chaque combat avec un bouclier de 15 % de vos PV.", "effet": {"bouclier_depart_pct": 0.15}},
   {"id": "vigueur", "nom": "Vigueur répugnante", "faction": "HR", "texte": "+20 % de PV en combat.", "effet": {"pv_pct": 0.2}},
   {"id": "frenesie", "nom": "Frénésie", "faction": "HR", "texte": "Vos cartes qui frappent gagnent +1 dégât à chaque action.", "effet": {"frenesie": 1}},
   {"id": "mutations", "nom": "Mutations instables", "faction": "HR", "texte": "Vos cartes Mutation infligent +5 dégâts.", "effet": {"degats_plus": 5, "famille": "mutation"}},
   {"id": "discipline", "nom": "Discipline de fer", "faction": "G", "texte": "+2 dégâts à toutes vos cartes qui frappent.", "effet": {"degats_plus": 2}},
   {"id": "boucliers_lourds", "nom": "Boucliers lourds", "faction": "G", "texte": "+4 bouclier à vos cartes qui protègent.", "effet": {"bouclier_plus": 4}},
-  {"id": "cadence", "nom": "Cadence de tir", "faction": "G", "texte": "Vos cartes Entraînement se rechargent 20 % plus vite.", "effet": {"vitesse": 0.2, "famille": "entrainement"}},
+  {"id": "cadence", "nom": "Cadence de tir", "faction": "G", "texte": "Vos cartes Entraînement ont des valeurs d'action +20 %.", "effet": {"valeurs_pct": 0.2, "famille": "entrainement"}},
   {"id": "remparts", "nom": "Derrière les remparts", "faction": "G", "texte": "Commencez chaque combat avec un bouclier de 20 % de vos PV.", "effet": {"bouclier_depart_pct": 0.2}},
   {"id": "endurance", "nom": "Endurance du soldat", "faction": "G", "texte": "+20 % de PV en combat.", "effet": {"pv_pct": 0.2}},
   {"id": "soins_campagne", "nom": "Soins de campagne", "faction": "G", "texte": "+4 soin à vos cartes qui soignent.", "effet": {"soin_plus": 4}},
-  {"id": "milice_aguerrie", "nom": "Milice aguerrie", "faction": "G", "texte": "Vos cartes Formation se rechargent 15 % plus vite.", "effet": {"vitesse": 0.15, "famille": "formation"}}
+  {"id": "milice_aguerrie", "nom": "Milice aguerrie", "faction": "G", "texte": "Vos cartes Formation ont des valeurs d'action +15 %.", "effet": {"valeurs_pct": 0.15, "famille": "formation"}}
 ]

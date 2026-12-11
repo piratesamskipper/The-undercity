@@ -32,11 +32,7 @@ func _ready() -> void:
 	sous.add_theme_color_override("font_color", Color(0.65, 0.65, 0.6))
 	boite.add_child(sous)
 
-	var bi := _bouton(boite, "Incursion (cartes JCJ)", func():
-		Incursion.moteur = "temps"
-		get_tree().change_scene_to_file("res://scenes/incursion.tscn"))
-	bi.add_theme_color_override("font_color", Color(0.6, 0.85, 0.5))
-	var bm := _bouton(boite, "Incursion — combat B (prototype)", func():
+	var bm := _bouton(boite, "Incursion", func():
 		Incursion.moteur = "melee"
 		get_tree().change_scene_to_file("res://scenes/incursion.tscn"))
 	bm.add_theme_color_override("font_color", Color(0.95, 0.7, 0.4))

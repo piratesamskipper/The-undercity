@@ -38,8 +38,8 @@ var phase_apres := ""           # phase à reprendre après le choix de niveau
 var choix_niveau: Array = []               # dernière fusion (affichée par l'écran puis effacée)
 var rng := RandomNumberGenerator.new()
 var legendaires: Array = []     # légendaires déjà obtenues pendant cette incursion (une fois chacune)
-## Moteur de combat : « temps » (recharges en secondes) ou « initiative » (prototype en simulation).
-static var moteur := "temps"     # ou « melee » : version B, les cartes s'affrontent
+## Moteur de combat : « melee » (combat par manches du jeu) ; « temps » et « initiative » : anciens moteurs, gardés pour les tests.
+static var moteur := "melee"    # combat par manches, les cartes s'affrontent (« temps » et « initiative » : anciens moteurs, tests)
 
 
 func _init(definitions: Dictionary, camp := "HR") -> void:
