@@ -2398,7 +2398,10 @@ class CoucheRecrue extends Control:
 			if t < TOUR:   # éclair, puis la carte fusionnée fait un tour sur elle-même
 				var u := (t - RAPPROCHE) / (TOUR - RAPPROCHE)
 				var e := ease(u, 0.5)
-				_carte(d, n + 1, valeurs, centre, c_grand * lerpf(1.0, 1.4, e) * (1.0 + 0.18 * sin(u * PI)), TAU * e, 1.0 - 0.4 * u)
+				# tour complet en 3D autour de l'axe vertical : la carte s'amincit, montre son dos, revient de face
+				var sx := cos(TAU * e)
+				_carte(d, n + 1, valeurs, centre, c_grand * lerpf(1.0, 1.4, e) * (1.0 + 0.12 * sin(u * PI)),
+					0.06 * sin(TAU * e), 1.0 - 0.4 * u, sx)
 			else:
 				var u := clampf((t - TOUR) / (FIN_FUSION - TOUR), 0.0, 1.0)
 				var e := smoothstep(0.0, 1.0, u)
@@ -2423,9 +2426,11 @@ class CoucheRecrue extends Control:
 				Color(1, 0.95, 0.7, 0.5 * a), 3.0)
 
 	## Une carte en vol : centre, taille d'une case, rotation, halo doré (0 à 1).
-	func _carte(d: Dictionary, n: int, valeurs: Dictionary, c: Vector2, c_t: float, rot: float, halo: float) -> void:
+	func _carte(d: Dictionary, n: int, valeurs: Dictionary, c: Vector2, c_t: float, rot: float, halo: float, sx := 1.0) -> void:
 		if c_t < 2.0:
 			return
+		var dos := sx < 0.0
+		var ech := Vector2(maxf(absf(sx), 0.03), 1.0 + 0.06 * (1.0 - absf(sx)))   # légère perspective sur la tranche
 		var cs: Array = Cartes.cases(d, Vector2i.ZERO)
 		var mini := Vector2i(999, 999)
 		for k in cs:
@@ -2434,16 +2439,42 @@ class CoucheRecrue extends Control:
 		var cellules := []
 		for k in cs:
 			cellules.append(Rect2(Vector2(k - mini) * c_t - demi + Vector2(2, 2), Vector2.ONE * (c_t - 4)))
-		draw_set_transform(c + Vector2(10, 16) * (c_t / 100.0), rot, Vector2.ONE)   # ombre portée
+		draw_set_transform(c + Vector2(10, 16) * (c_t / 100.0), rot, ech)   # ombre portée
 		for q in cellules:
 			draw_rect(q, Color(0, 0, 0, 0.35))
-		draw_set_transform(c, rot, Vector2.ONE)
+		draw_set_transform(c, rot, ech)
 		if halo > 0.01:
 			for q in cellules:
 				for k in 3:
 					draw_rect(q.grow(3 + k * 5), Color(1, 0.82, 0.4, halo * 0.35 / (k + 1)), false, 5.0)
-		RenduCarte.dessiner(self, cellules, d, n, -1.0, 0.0, false, valeurs)
+		if dos:
+			_dos(cellules, d, n)
+		else:
+			RenduCarte.dessiner(self, cellules, d, n, -1.0, 0.0, false, valeurs)
+		if absf(sx) < 0.999:   # plus sombre quand on la voit par la tranche
+			for q in cellules:
+				draw_rect(q, Color(0, 0, 0, 0.55 * (1.0 - absf(sx))))
 		draw_set_transform_matrix(Transform2D.IDENTITY)
+
+	## Dos d'une carte : cuir sombre gaufré, filet du métal de son niveau, médaillon de la faction au centre.
+	func _dos(cellules: Array, d: Dictionary, n: int) -> void:
+		var m := RenduCarte.metal(n)
+		var boite: Rect2 = cellules[0]
+		for q: Rect2 in cellules:
+			boite = boite.merge(q)
+			draw_rect(q, Color(0.17, 0.1, 0.07))
+			var pas := q.size.x / 6.0
+			for i in 6:   # losanges gaufrés, dans la case
+				for j in int(q.size.y / pas):
+					var o := q.position + Vector2(i + 0.5, j + 0.5) * pas
+					var h := pas * 0.42
+					draw_polyline(PackedVector2Array([o + Vector2(0, -h), o + Vector2(h, 0), o + Vector2(0, h),
+						o + Vector2(-h, 0), o + Vector2(0, -h)]), Color(0.27, 0.16, 0.1), maxf(1.0, pas * 0.06))
+		for q in cellules:
+			draw_rect(q.grow(-q.size.x * 0.06), Color(m.darkened(0.55), 0.9), false, maxf(2.0, q.size.x * 0.02))
+			draw_rect(q, m, false, maxf(3.0, q.size.x * 0.035))
+		var rm := minf(boite.size.x, boite.size.y) * 0.22
+		RenduCarte.medaillon(self, boite.get_center(), rm, String(d.get("faction", "")), m)
 
 	func _boite(d: Dictionary) -> Vector2:
 		var cs: Array = Cartes.cases(d, Vector2i.ZERO)
