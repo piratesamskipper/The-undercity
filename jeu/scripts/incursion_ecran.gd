@@ -2380,7 +2380,7 @@ class CoucheRecrue extends Control:
 	const RAPPROCHE := 0.8      # fusion : les deux cartes se percutent
 	const TOUR := 1.35          # fin du tour sur elle-même
 	const FIN_FUSION := 1.8
-	const DOS_ILLUSTRES := {"HR": "cadre/dos_rats.png"}   # sinon, dos dessiné (cuir gaufré et médaillon)
+	const DOS_ILLUSTRES := {"HR": "cadre/dos_rats.png", "G": "cadre/dos_garde.png"}   # sinon, dos dessiné (cuir gaufré et médaillon)
 	var ecran
 	var _m := Transform2D.IDENTITY
 
