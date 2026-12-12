@@ -557,7 +557,7 @@ static func chiffres(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 		ci.draw_circle(c, ray + 1.5, Color(0.12, 0.08, 0.05))
 		ci.draw_circle(c, ray, col.darkened(0.15))
 		ci.draw_circle(c + Vector2(0, -ray * 0.25), ray * 0.7, Color(col.lightened(0.35), 0.35))
-		ci.draw_arc(c, ray - 1.0, 0, TAU, 24, Color(1, 0.85, 0.5, 0.8), 1.5)
+		anneau(ci, c, ray)
 		var t := police.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille)
 		var pos := c + Vector2(-t.x / 2.0, t.y * 0.3 - ray * 0.08)
 		ci.draw_string_outline(police, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, 4, Color(0, 0, 0, 0.85))
@@ -613,12 +613,23 @@ static func _pastille(ci: CanvasItem, c: Vector2, ray: float, col: Color, txt: S
 				ci.draw_colored_polygon(pts, col.darkened(0.15))
 				# surface du liquide : un liseré clair
 				ci.draw_line(pts[0], pts[pts.size() - 1], Color(col.lightened(0.45), 0.8), 1.5)
-	ci.draw_arc(c, ray - 1.0, 0, TAU, 24, Color(1, 0.85, 0.5, 0.8), 1.5)
+	anneau(ci, c, ray)
 	var taille := roundi(ray * (1.05 if txt.length() < 3 else 0.85))
 	var t := police.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille)
 	var pos := c + Vector2(-t.x / 2.0, t.y * 0.3 - ray * 0.08)
 	ci.draw_string_outline(police, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, 4, Color(0, 0, 0, 0.85))
 	ci.draw_string(police, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, Color.WHITE)
+
+
+## Anneau de fer riveté autour d'une pastille de rayon `ray` (images/ui/anneau.png : diamètre extérieur
+## 253 px sur 256, bord intérieur à 80 %) ; à défaut, un liseré doré.
+static func anneau(ci: CanvasItem, c: Vector2, ray: float) -> void:
+	var tex: Texture2D = Donnees.texture("ui/anneau.png")
+	if tex == null:
+		ci.draw_arc(c, ray - 1.0, 0, TAU, 24, Color(1, 0.85, 0.5, 0.8), 1.5)
+		return
+	var re := (ray + 1.0) / 0.8 * 128.0 / 126.8
+	ci.draw_texture_rect(tex, Rect2(c - Vector2(re, re), Vector2(re, re) * 2.0), false)
 
 
 static func rayon_pastille(r0: Rect2) -> float:
@@ -693,11 +704,19 @@ static func givre(ci: CanvasItem, cellules: Array) -> void:
 			ci.draw_line(c - d, c + d, Color(1, 1, 1, 0.8), 2.0)
 
 
-## Petite icône ronde pour un effet (dessinée, sans police spéciale).
+## Petite icône ronde pour un effet : disque de la couleur de l'effet, symbole d'ivoire gravé
+## (images/icones/<clé>.png) ; s'il manque, un symbole dessiné.
 static func icone(ci: CanvasItem, c: Vector2, cle: String, r: float) -> void:
 	var col: Color = COULEURS_ICONES.get(cle, Color.GRAY)
 	ci.draw_circle(c, r, col)
 	ci.draw_arc(c, r, 0, TAU, 16, Color(0, 0, 0, 0.6), 1.5)
+	var tex: Texture2D = Donnees.texture("icones/%s.png" % cle)
+	if tex != null:
+		var cote := r * 1.6
+		ci.draw_texture_rect(tex, Rect2(c + Vector2(1, 1.5) - Vector2(cote, cote) / 2.0, Vector2(cote, cote)), false,
+			Color(0, 0, 0, 0.55))   # ombre
+		ci.draw_texture_rect(tex, Rect2(c - Vector2(cote, cote) / 2.0, Vector2(cote, cote)), false)
+		return
 	var b := Color(1, 1, 1, 0.95)
 	match cle:
 		"degats":   # épée
