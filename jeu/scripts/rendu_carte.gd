@@ -465,19 +465,26 @@ static func embleme(ci: CanvasItem, c: Vector2, s: float, faction: String) -> vo
 			ci.draw_circle(c + Vector2(0.06, 0.5) * s, 0.05 * s, trou)
 			ci.draw_rect(Rect2(c + Vector2(-0.12, 0.7) * s, Vector2(0.11, 0.32) * s), OS_)
 			ci.draw_rect(Rect2(c + Vector2(0.01, 0.7) * s, Vector2(0.11, 0.32) * s), OS_)
-		"G":   # poing fermé vu de face : quatre phalanges, pouce replié en travers, poignet
-			var acier := Color(0.88, 0.86, 0.8)
-			ci.draw_rect(Rect2(c + Vector2(-0.38, 0.55) * s, Vector2(0.76, 0.42) * s), acier)
-			ci.draw_rect(Rect2(c + Vector2(-0.68, -0.5) * s, Vector2(1.36, 1.1) * s), acier)
-			for n in 4:
-				var x := -0.51 + n * 0.34
-				ci.draw_circle(c + Vector2(x, -0.5) * s, 0.17 * s, acier)
-				if n > 0:
-					ci.draw_line(c + Vector2(x - 0.17, -0.62) * s, c + Vector2(x - 0.17, -0.1) * s, trou, maxf(1.0, s * 0.09))
-			# pouce : bande en travers des doigts, du bord gauche vers le milieu
-			ci.draw_line(c + Vector2(-0.68, 0.0) * s, c + Vector2(0.3, 0.0) * s, trou, maxf(1.0, s * 0.09))
-			ci.draw_line(c + Vector2(-0.68, 0.32) * s, c + Vector2(0.3, 0.32) * s, trou, maxf(1.0, s * 0.09))
-			ci.draw_line(c + Vector2(0.3, 0.0) * s, c + Vector2(0.3, 0.32) * s, trou, maxf(1.0, s * 0.09))
+		"G":   # lanterne dans un écu : la Garde apporte la lumière et repousse les ténèbres
+			var ecu := PackedVector2Array()
+			for q in [Vector2(-0.72, -0.82), Vector2(0.72, -0.82), Vector2(0.72, 0.15), Vector2(0.5, 0.62),
+					Vector2(0.0, 0.95), Vector2(-0.5, 0.62), Vector2(-0.72, 0.15)]:
+				ecu.append(c + q * s)
+			ci.draw_colored_polygon(ecu, Color(0.14, 0.27, 0.58))
+			var bord := ecu.duplicate()
+			bord.append(ecu[0])
+			ci.draw_polyline(bord, Color(0.82, 0.84, 0.88), maxf(1.0, s * 0.1))
+			var laiton := Color(0.9, 0.7, 0.32)
+			var l := maxf(1.0, s * 0.08)
+			ci.draw_arc(c + Vector2(0, -0.6) * s, 0.1 * s, 0, TAU, 12, laiton, l)   # anneau
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.12, -0.5) * s, c + Vector2(0.12, -0.5) * s,
+				c + Vector2(0.24, -0.34) * s, c + Vector2(-0.24, -0.34) * s]), laiton)   # chapeau
+			ci.draw_circle(c + Vector2(0, -0.02) * s, 0.42 * s, Color(1, 0.8, 0.35, 0.25))   # halo
+			ci.draw_rect(Rect2(c + Vector2(-0.2, -0.34) * s, Vector2(0.4, 0.58) * s), Color(1, 0.88, 0.5))   # verre allumé
+			ci.draw_circle(c + Vector2(0, -0.02) * s, 0.09 * s, Color(1, 1, 0.9))   # flamme
+			for x in [-0.2, 0.0, 0.2]:   # montants
+				ci.draw_line(c + Vector2(x, -0.34) * s, c + Vector2(x, 0.24) * s, laiton.darkened(0.2), l * (0.6 if x == 0.0 else 1.0))
+			ci.draw_rect(Rect2(c + Vector2(-0.26, 0.24) * s, Vector2(0.52, 0.12) * s), laiton)   # socle
 		"N", "NEC":   # crâne humain : boîte crânienne, mâchoire, orbites, nez, dents
 			ci.draw_circle(c + Vector2(0, -0.2) * s, 0.68 * s, OS_)
 			ci.draw_rect(Rect2(c + Vector2(-0.38, 0.2) * s, Vector2(0.76, 0.62) * s), OS_)
