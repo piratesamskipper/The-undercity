@@ -95,9 +95,11 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 	var c := m
 	var atlas_ := cadre_illustre(String(def.get("faction", "")), niveau, Cartes.legendaire(def))
 	var rm_ := rayon_medaillon(r0)
-	var y_nom := r0.size.y * 0.065 if atlas_ != null else m + 1.0
+	var geo := geometrie(String(def.get("faction", "")))
+	var y_nom := r0.size.y * float(geo["nom"]) if atlas_ != null else m + 1.0
 	var mx := r0.position.x + larg / 2.0
-	var trou := (A_EMBLEME.size.x * r0.size.x / A_CADRE.size.x * 1.25 * 0.36 if atlas_ != null else rm_ + 1.0) + 2.0
+	var trou := ((geo["embleme"] as Rect2).size.x * r0.size.x / (geo["cadre"] as Rect2).size.x * float(geo["embleme_k"]) * 0.36
+		if atlas_ != null else rm_ + 1.0) + 2.0
 	# à droite du bandeau, la place est prise par la pastille des chiffres
 	var place := rayon_pastille(r0) * 1.45
 	var g0 := r0.position.x + c
@@ -217,7 +219,7 @@ static func _cadre_sobre(ci: CanvasItem, cellules: Array, def: Dictionary, nivea
 			if not v["d"]:
 				ci.draw_rect(Rect2(Vector2(r.end.x - o - e, r.position.y), Vector2(e, ly)), col)
 	if atlas != null:
-		_cadre_atlas(ci, cellules, voisins, atlas)
+		_cadre_atlas(ci, cellules, voisins, atlas, geometrie(String(def.get("faction", ""))))
 		if legende:
 			_eclats(ci, cellules, voisins)
 		return
@@ -344,20 +346,29 @@ static func _etoile(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
 	ci.draw_circle(c, f * 1.4, Color(0.8, 0.95, 1.0, col.a))
 
 
-# --- Cadre illustré (Hommes-rats) : un cadre peint, découpé en coins, bords et emblème ---------------
-# L'image (images/cadre/cadre_rats_<métal>.png) est un cadre carré : on en tire les quatre coins, un bout
-# de chaque bord (étiré le long des bords extérieurs de la forme) et le crâne du haut. Ainsi le même cadre
-# habille toutes les formes, coins en L compris. Le métal suit le niveau (bronze, argent, or).
-const CADRES_ILLUSTRES := {"HR": "cadre/cadre_rats_%s.png"}
+# --- Cadre illustré (Hommes-rats, Garde) : un cadre peint, découpé en coins, bords et emblème --------
+# L'image (images/cadre/cadre_<faction>_<métal>.png) est un cadre : on en tire les quatre coins, un bout
+# de chaque bord (étiré le long des bords extérieurs de la forme) et l'emblème du haut (crâne des rats,
+# lanterne de la Garde). Ainsi le même cadre habille toutes les formes, coins en L compris. Le métal suit
+# le niveau (bronze, argent, or), diamant pour les légendaires.
+const CADRES_ILLUSTRES := {"HR": "cadre/cadre_rats_%s.png", "G": "cadre/cadre_garde_%s.png"}
 const NOMS_METAUX := ["bronze", "argent", "or"]
-# Repères dans l'image : bords extérieurs du cadre (gauche, haut, droite, bas)
-const A_CADRE := Rect2(51.5, 79.0, 713.5, 628.0)
-const A_COINS := [Rect2(0, 0, 131, 131), Rect2(685, 0, 135, 131), Rect2(685, 627, 135, 133), Rect2(0, 627, 131, 133)]
-const A_HAUT := Rect2(135, 66, 200, 50)     # ligne extérieure à y = 79
-const A_BAS := Rect2(150, 666, 500, 50)     # ligne extérieure à y = 707
-const A_GAUCHE := Rect2(40, 166, 50, 400)   # ligne extérieure à x = 51.5
-const A_DROITE := Rect2(725, 166, 50, 400)  # ligne extérieure à x = 765
-const A_EMBLEME := Rect2(335, 30, 120, 120) # crâne, centré sur x = 395
+# Repères dans chaque image : cadre = bords extérieurs ; haut, bas, gauche, droite = bouts de bord (dont la
+# ligne extérieure tombe sur celle du cadre) ; emblème, son centre x et son agrandissement.
+const GEOMETRIES := {
+	"HR": {"cadre": Rect2(51.5, 79.0, 713.5, 628.0),
+		"coins": [Rect2(0, 0, 131, 131), Rect2(685, 0, 135, 131), Rect2(685, 627, 135, 133), Rect2(0, 627, 131, 133)],
+		"haut": Rect2(135, 66, 200, 50), "bas": Rect2(150, 666, 500, 50),
+		"gauche": Rect2(40, 166, 50, 400), "droite": Rect2(725, 166, 50, 400),
+		"embleme": Rect2(335, 30, 120, 120), "embleme_x": 395.0, "embleme_k": 1.25, "nom": 0.065},
+	# Garde : les bords sont tous tirés du bord du bas (retourné, tourné), le seul long et nu
+	"G": {"cadre": Rect2(45.75, 66.75, 549, 610.5),
+		"coins": [Rect2(0, 22.5, 153.75, 180), Rect2(487.5, 22.5, 153.75, 180), Rect2(487.5, 540, 153.75, 183.75),
+			Rect2(0, 540, 153.75, 183.75)],
+		"haut": Rect2(645, 54, 326.25, 67.5), "bas": Rect2(157.5, 622.5, 326.25, 67.5),
+		"gauche": Rect2(33.75, 735, 67.5, 326.25), "droite": Rect2(540, 735, 67.5, 326.25),
+		"embleme": Rect2(251.25, 0, 142.5, 187.5), "embleme_x": 320.25, "embleme_k": 1.0, "nom": 0.085},
+}
 const PIQUES := 0.8   # les pointes des coins, un peu réduites pour ne pas trop mordre sur les voisines
 
 static var _atlas_cadres := {}
@@ -373,13 +384,26 @@ static func cadre_illustre(faction: String, niveau: int, legende := false) -> Te
 	return _atlas_cadres[chemin]
 
 
-static func _cadre_atlas(ci: CanvasItem, cellules: Array, voisins: Array, tex: Texture2D) -> void:
+## Repères du cadre illustré d'une faction (ceux des rats par défaut).
+static func geometrie(faction: String) -> Dictionary:
+	return GEOMETRIES.get(faction, GEOMETRIES["HR"])
+
+
+static func _cadre_atlas(ci: CanvasItem, cellules: Array, voisins: Array, tex: Texture2D, geo: Dictionary) -> void:
+	var A_CADRE: Rect2 = geo["cadre"]
+	var A_COINS: Array = geo["coins"]
+	var A_HAUT: Rect2 = geo["haut"]
+	var A_BAS: Rect2 = geo["bas"]
+	var A_GAUCHE: Rect2 = geo["gauche"]
+	var A_DROITE: Rect2 = geo["droite"]
+	var A_EMBLEME: Rect2 = geo["embleme"]
 	var pas := ECART_CASES
 	var echelle := (cellules[0] as Rect2).size.x / A_CADRE.size.x
 	var s := echelle
 	# bords : du coin intérieur au coin intérieur, ou jusqu'à la case voisine (et par-dessus l'écart)
-	var rentre_x := (A_COINS[0].end.x - A_CADRE.position.x) * s * PIQUES
-	var rentre_y := (A_COINS[0].end.y - A_CADRE.position.y) * s * PIQUES
+	var c0: Rect2 = A_COINS[0]
+	var rentre_x := (c0.end.x - A_CADRE.position.x) * s * PIQUES
+	var rentre_y := (c0.end.y - A_CADRE.position.y) * s * PIQUES
 	for i in cellules.size():
 		var r: Rect2 = cellules[i]
 		var v: Dictionary = voisins[i]
@@ -425,9 +449,9 @@ static func _cadre_atlas(ci: CanvasItem, cellules: Array, voisins: Array, tex: T
 		if absf(r.position.y - haut) < 2.0:
 			g = minf(g, r.position.x)
 			d_ = maxf(d_, r.end.x)
-	var t := s * 1.25
+	var t := s * float(geo["embleme_k"])
 	var centre := Vector2((g + d_) / 2.0, haut)
-	ci.draw_texture_rect_region(tex, Rect2(centre + (A_EMBLEME.position - Vector2(395, A_CADRE.position.y)) * t,
+	ci.draw_texture_rect_region(tex, Rect2(centre + (A_EMBLEME.position - Vector2(geo["embleme_x"], A_CADRE.position.y)) * t,
 		A_EMBLEME.size * t), A_EMBLEME)
 
 
