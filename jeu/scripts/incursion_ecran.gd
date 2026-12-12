@@ -2494,6 +2494,9 @@ class FileAction extends Control:
 	var defile := 0.0                 # entracte : rotation ajoutée au doigt, en crans
 	var _appui := Vector2.INF
 	var _glisse := false
+	var _cran_vu := 0                 # dernier cran passé sous les griffes (pour le clic)
+	var sens := 1.0                   # sens où tourne la roue (+1 vers le haut)
+	var rebond := 0.0                 # 1 juste après un clic, retombe à 0 : les griffes se referment en rebondissant
 	var tex_planche: Texture2D = load("res://images/roue/planche.png")   # une planche de la bande de roulement
 	var tex_fer: Texture2D = load("res://images/roue/fer.png")           # bande de fer rivetée, verticale
 
@@ -2542,7 +2545,20 @@ class FileAction extends Control:
 			if r["fait"]:
 				n_faites += 1
 		var cible := float(n_faites) + defile
+		var avant := rot
 		rot = lerpf(rot, cible, 1.0 - exp(-delta * 7.0))
+		if absf(rot - avant) > 0.0005:
+			sens = signf(rot - avant)
+		# cliquet : chaque joint de planches qui passe sous les griffes les soulève, puis elles retombent
+		# avec un petit clic (et une vibration brève quand on fait tourner la roue au doigt)
+		var cran := roundi(rot)
+		if cran != _cran_vu:
+			_cran_vu = cran
+			rebond = 1.0
+			Sons.jouer("cliquet", -6.0, 0.12)
+			if _glisse:
+				Input.vibrate_handheld(8)
+		rebond = maxf(0.0, rebond - delta * 3.5)
 		queue_redraw()
 
 	func _draw() -> void:
@@ -2659,8 +2675,16 @@ class FileAction extends Control:
 			if griffe != null:   # griffe de fer illustrée, pointe vers la plaque ; celle de droite en miroir
 				var gw := 40.0
 				var gh := gw * float(griffe.get_height()) / float(griffe.get_width())
-				draw_set_transform(Vector2(px, yr), 0.0, Vector2(dir, 1.0))
-				draw_texture_rect(griffe, Rect2(Vector2(-gw * 0.75, -gh / 2.0), Vector2(gw, gh)), false)
+				# la griffe pivote sur sa base : soulevée par le joint qui passe, puis rabattue en rebondissant
+				# f : avance dans le cran (0 = plaque centrée, ±0,5 = joint sous la griffe) ; la griffe monte
+				# progressivement du côté où la roue arrive, et retombe d'un coup une fois le joint passé
+				var f := (rot - roundf(rot)) * sens
+				var leve := smoothstep(0.05, 0.5, f)
+				var claque := 0.22 * rebond * sin((1.0 - rebond) * 15.0)
+				var ang := -(leve * 0.5 + claque) * dir * sens
+				var base := Vector2(px - dir * gw * 0.75, yr)
+				draw_set_transform_matrix(Transform2D(ang, Vector2(dir, 1.0), 0.0, base))
+				draw_texture_rect(griffe, Rect2(Vector2(0.0, -gh / 2.0), Vector2(gw, gh)), false)
 				draw_set_transform_matrix(Transform2D.IDENTITY)
 			else:
 				var pts := PackedVector2Array([Vector2(px - dir * 10.0, yr - 11.0), Vector2(px + dir * 9.0, yr), Vector2(px - dir * 10.0, yr + 11.0)])
