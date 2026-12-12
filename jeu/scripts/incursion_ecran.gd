@@ -68,6 +68,9 @@ var vol := {}                    # plaque qui vole de la roue vers la carte qui 
 var vols_retour: Array = []      # fin de manche : les plaques quittent les cartes et rentrent dans la roue
 const DUREE_VOL := 0.5
 var couche_vol: CoucheVol
+var couche_recrue: CoucheRecrue
+## Carte qu'on vient de recruter ou de fusionner, en vol vers sa place : {id, n, fusion, depart, t, grille, i, ...}.
+var recrue := {}
 var voile_gris: ColorRect        # entracte : tout l'écran passe en gris, sauf ce qui est posé au-dessus
 var file_base := Rect2()         # place de la file et du bouton de manche hors entracte
 var manche_base := Rect2()
@@ -206,6 +209,12 @@ func _ready() -> void:
 	couche_vol.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	couche_vol.z_index = Z_LEVE + 5
 	add_child(couche_vol)
+	couche_recrue = CoucheRecrue.new()
+	couche_recrue.ecran = self
+	couche_recrue.set_anchors_preset(Control.PRESET_FULL_RECT)
+	couche_recrue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	couche_recrue.z_index = Z_LEVE + 20
+	add_child(couche_recrue)
 	bouton_manche.z_index = Z_LEVE
 	bulle.z_index = Z_LEVE + 10
 	couche_prise.z_index = Z_LEVE + 10
@@ -303,6 +312,7 @@ func _process(delta: float) -> void:
 	for r in vols_retour:
 		r["t"] += delta * maxf(1.0, vitesse * 0.7)
 	vols_retour = vols_retour.filter(func(r): return r["t"] < r["d"])
+	_avancer_recrue(delta)
 	if arret > 0.0:
 		arret -= delta
 		return
@@ -771,6 +781,12 @@ func rafraichir() -> void:
 	decor.queue_redraw()
 	for v in [vue_joueur, vue_adverse, vue_reserve]:
 		v.queue_redraw()
+	# pendant une fusion animée, l'annonce attend l'éclair
+	if inc.annonce != "" and not (not recrue.is_empty() and recrue["fusion"] and not recrue.has("eclair")):
+		_montrer_annonce()
+
+
+func _montrer_annonce() -> void:
 	if inc.annonce != "":
 		effets.ajouter(vue_joueur.position + Vector2(30, vue_joueur.size.y * 0.5),
 				inc.annonce, Color(1, 0.85, 0.35), 24, 2.2, vue_joueur.size.x - 60)
@@ -1365,6 +1381,90 @@ func _deposer(p: Vector2) -> void:
 
 # =============================================================================
 ## Carte tenue au doigt et aperçu de l'endroit où elle tombera, par-dessus tout.
+## Recrutement animé : la carte choisie s'envole, passe au premier plan, puis se pose sur le plateau
+## (ou file dans la réserve). Fusion : la recrue et son double s'envolent, se percutent dans un éclair,
+## et la carte fusionnée tourne sur elle-même avant de rejoindre la place du double.
+## `depart` : rectangle de la carte dans le choix (coordonnées globales). Appelle `action` (le vrai recrutement).
+func lancer_recrue(option: Dictionary, depart: Rect2, action: Callable) -> void:
+	var id: String = option["id"]
+	var n := int(option.get("niveau", 1))
+	var r := {"id": id, "n": n, "fusion": false, "depart": depart, "t": 0.0, "grille": "", "i": -1, "pose": false}
+	var ex: Dictionary = inc.exemplaire(id, n)
+	if option.get("fusion", false) and not ex.is_empty():
+		r["fusion"] = true
+		r["grille"] = ex["grille"]
+		r["i"] = ex["i"]
+		r["depart_double"] = rect_carte(ex["grille"], ex["i"])
+		r["valeurs_double"] = Cartes.valeurs(defs[id], ex["carte"])
+	var avant_p := inc.plateau.size()
+	var avant_r := inc.reserve.size()
+	recrue = r   # posée avant l'action, pour que le plateau cache déjà la carte en se reconstruisant
+	if not r["fusion"]:
+		r["grille"] = "plateau"
+		r["i"] = avant_p
+	action.call()
+	if not r["fusion"]:
+		if inc.plateau.size() > avant_p:
+			r["grille"] = "plateau"
+			r["i"] = inc.plateau.size() - 1
+		elif inc.reserve.size() > avant_r:
+			r["grille"] = "reserve"
+			r["i"] = inc.reserve.size() - 1
+		else:   # plus de place : la carte tombe et disparaît
+			r["grille"] = ""
+			r["i"] = -1
+	couche_recrue.mouse_filter = Control.MOUSE_FILTER_STOP   # pas de manipulation pendant le vol
+	Sons.jouer("recrue", -4.0)
+
+
+func recrue_cachee(grille: String, i: int) -> bool:
+	return not recrue.is_empty() and not recrue["pose"] and recrue["grille"] == grille and recrue["i"] == i
+
+
+## Rectangle d'une carte possédée, en coordonnées globales (l'onglet de la réserve si elle est fermée).
+func rect_carte(grille: String, i: int) -> Rect2:
+	var v: VuePlateau = vue_reserve if grille == "reserve" else vue_joueur
+	if not v.visible or not v.is_visible_in_tree():
+		return onglet.get_global_rect()
+	var n := v.noeud(i)
+	if n == null:
+		return onglet.get_global_rect() if grille == "reserve" else v.get_global_rect()
+	var g := v.get_global_transform()
+	var t := n.taille() * g.get_scale()
+	return Rect2(g * n.repos - t / 2.0, t)
+
+
+func _avancer_recrue(delta: float) -> void:
+	if recrue.is_empty():
+		return
+	recrue["t"] += delta
+	var t: float = recrue["t"]
+	var pose_a: float = CoucheRecrue.FIN_FUSION if recrue["fusion"] else CoucheRecrue.FIN_RECRUE
+	if recrue["fusion"] and not recrue.has("eclair") and t >= CoucheRecrue.RAPPROCHE:
+		recrue["eclair"] = true
+		Sons.jouer("fusion")
+		Input.vibrate_handheld(25)
+		_montrer_annonce()
+	if not recrue["pose"] and t >= pose_a:
+		recrue["pose"] = true
+		if recrue["grille"] != "":
+			var v: VuePlateau = vue_reserve if recrue["grille"] == "reserve" else vue_joueur
+			var n := v.noeud(recrue["i"]) if v.visible else null
+			if n != null:   # la carte se pose : petit tassement et secousse du plateau
+				n.self_modulate.a = 1.0
+				n.modulate.a = 1.0
+				n.scale = Vector2(1.12, 1.12)
+				var tw := n.create_tween()
+				tw.tween_property(n, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				v.secouer(0.12)
+			Sons.jouer("carte", -2.0)
+	couche_recrue.queue_redraw()
+	if t >= pose_a + 0.05:
+		recrue = {}
+		couche_recrue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		couche_recrue.queue_redraw()
+
+
 class CouchePrise extends Control:
 	var ecran
 	var cellules: Array = []
@@ -1849,6 +1949,8 @@ class VuePlateau extends Control:
 			n.selectionnee = role != "adverse" and ecran.selection.get("grille", "") == grille and ecran.selection.get("i", -1) == i
 			var tenue: bool = ecran.duel == null and ecran.prise.get("grille", "") == grille and ecran.prise.get("i", -1) == i
 			n.self_modulate.a = (0.0 if ecran.prise.has("retour") else 0.25) if tenue else 1.0
+			if ecran.recrue_cachee(grille, i):   # recrue en vol : elle n'apparaît qu'en se posant
+				n.self_modulate.a = 0.0
 			if n.etat.get("mort", false):   # K.O. : la carte s'efface et quitte le plateau
 				n.fondu = maxf(0.0, n.fondu - get_process_delta_time() * 1.6)
 				n.self_modulate.a = n.fondu
@@ -2214,6 +2316,148 @@ class CoucheEffets extends Control:
 
 # =============================================================================
 ## Un choix d'événement présenté comme une carte illustrée.
+## Dessin de la recrue en vol (voir lancer_recrue).
+class CoucheRecrue extends Control:
+	const MONTEE := 0.35        # du choix jusqu'au premier plan
+	const POSE := 0.75          # fin de la pause au premier plan
+	const FIN_RECRUE := 1.2     # posée sur le plateau
+	const RAPPROCHE := 0.8      # fusion : les deux cartes se percutent
+	const TOUR := 1.35          # fin du tour sur elle-même
+	const FIN_FUSION := 1.8
+	var ecran
+	var _m := Transform2D.IDENTITY
+
+	func _draw() -> void:
+		var r: Dictionary = ecran.recrue
+		if r.is_empty() or r["pose"]:
+			return
+		_m = get_global_transform().affine_inverse()
+		var d: Dictionary = ecran.defs[r["id"]]
+		var bb := _boite(d)
+		var centre := size / 2.0
+		var c_grand := minf(size.y * 0.46 / bb.y, size.x * (0.2 if r["fusion"] else 0.3) / bb.x)
+		var dep := _local(r["depart"])
+		var c_dep := minf(dep.size.x / bb.x, dep.size.y / bb.y)
+		var t: float = r["t"]
+		# voile sombre pendant le passage au premier plan, levé pendant que la carte rejoint sa place
+		var fin_voile := TOUR if r["fusion"] else POSE
+		var voile := smoothstep(0.0, MONTEE, t) * (1.0 - smoothstep(fin_voile, fin_voile + 0.3, t))
+		if voile > 0.01:
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.015, 0.01, 0.55 * voile))
+		if not r["fusion"]:
+			_recrue(r, d, bb, centre, c_grand, dep, c_dep, t)
+		else:
+			_fusion(r, d, bb, centre, c_grand, dep, c_dep, t)
+
+	func _recrue(r: Dictionary, d: Dictionary, bb: Vector2, centre: Vector2, c_grand: float, dep: Rect2, c_dep: float, t: float) -> void:
+		var n: int = r["n"]
+		if t < MONTEE:
+			var e := ease(t / MONTEE, 0.4)
+			_carte(d, n, {}, dep.get_center().lerp(centre, e), lerpf(c_dep, c_grand, e), sin(e * PI) * 0.12, e * 0.6)
+		elif t < POSE:
+			var u := (t - MONTEE) / (POSE - MONTEE)
+			_carte(d, n, {}, centre + Vector2(0, -sin(u * PI) * 6.0), c_grand * (1.0 + 0.03 * sin(u * PI)), 0.0, 0.6)
+		else:
+			var u := clampf((t - POSE) / (FIN_RECRUE - POSE), 0.0, 1.0)
+			var e := smoothstep(0.0, 1.0, u)
+			var valeurs := {}
+			var a: Vector2
+			var c_a: float
+			if r["grille"] == "":   # plus de place : elle tombe et rapetisse
+				a = centre + Vector2(0, size.y * 0.6)
+				c_a = 0.0
+			else:
+				var dest := _local(ecran.rect_carte(r["grille"], r["i"]))
+				a = dest.get_center()
+				c_a = minf(dest.size.x / bb.x, dest.size.y / bb.y)
+				var liste: Array = ecran.inc.plateau if r["grille"] == "plateau" else ecran.inc.reserve
+				if r["i"] < liste.size():
+					valeurs = Cartes.valeurs(d, liste[r["i"]])
+			_carte(d, n, valeurs, centre.lerp(a, e) + Vector2(0, -sin(u * PI) * 70.0), lerpf(c_grand, c_a, e),
+				-sin(u * PI) * 0.18, 0.6 * (1.0 - e))
+
+	func _fusion(r: Dictionary, d: Dictionary, bb: Vector2, centre: Vector2, c_grand: float, dep: Rect2, c_dep: float, t: float) -> void:
+		var n: int = r["n"]
+		var ecart := c_grand * bb.x * 0.62
+		var dep2 := _local(r["depart_double"])
+		var c_dep2 := minf(dep2.size.x / bb.x, dep2.size.y / bb.y)
+		var vd: Dictionary = r["valeurs_double"]
+		if t < MONTEE:   # les deux cartes s'envolent, de part et d'autre du centre
+			var e := ease(t / MONTEE, 0.4)
+			_carte(d, n, vd, dep2.get_center().lerp(centre - Vector2(ecart, 0), e), lerpf(c_dep2, c_grand, e), -0.1 * e, e * 0.5)
+			_carte(d, n, {}, dep.get_center().lerp(centre + Vector2(ecart, 0), e), lerpf(c_dep, c_grand, e), 0.1 * e, e * 0.5)
+		elif t < RAPPROCHE:   # elles reculent un peu, puis se précipitent l'une vers l'autre
+			var u := (t - MONTEE) / (RAPPROCHE - MONTEE)
+			var k := 1.0 + 0.12 * sin(u * PI) - pow(u, 3.0)
+			var tremble := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 3.0 * u
+			_carte(d, n, vd, centre - Vector2(ecart * k, 0) + tremble, c_grand, -0.1 * (1.0 - u) + 0.15 * u, 0.5 + 0.5 * u)
+			_carte(d, n, {}, centre + Vector2(ecart * k, 0) - tremble, c_grand, 0.1 * (1.0 - u) - 0.15 * u, 0.5 + 0.5 * u)
+		else:
+			var liste: Array = ecran.inc.plateau if r["grille"] == "plateau" else ecran.inc.reserve
+			var valeurs: Dictionary = Cartes.valeurs(d, liste[r["i"]]) if r["i"] < liste.size() else {}
+			if t < TOUR:   # éclair, puis la carte fusionnée fait un tour sur elle-même
+				var u := (t - RAPPROCHE) / (TOUR - RAPPROCHE)
+				var e := ease(u, 0.5)
+				_carte(d, n + 1, valeurs, centre, c_grand * lerpf(1.0, 1.4, e) * (1.0 + 0.18 * sin(u * PI)), TAU * e, 1.0 - 0.4 * u)
+			else:
+				var u := clampf((t - TOUR) / (FIN_FUSION - TOUR), 0.0, 1.0)
+				var e := smoothstep(0.0, 1.0, u)
+				var dest := _local(ecran.rect_carte(r["grille"], r["i"]))
+				var c_a := minf(dest.size.x / bb.x, dest.size.y / bb.y)
+				_carte(d, n + 1, valeurs, centre.lerp(dest.get_center(), e) + Vector2(0, -sin(u * PI) * 70.0),
+					lerpf(c_grand * 1.4, c_a, e), -sin(u * PI) * 0.18, 0.6 * (1.0 - e))
+			_eclair(centre, c_grand * maxf(bb.x, bb.y), t - RAPPROCHE)
+
+	## Éclair de la fusion : un voile blanc bref sur tout l'écran et une boule de lumière qui s'étend.
+	func _eclair(c: Vector2, r: float, t: float) -> void:
+		if t < 0.0 or t > 0.6:
+			return
+		var a := 1.0 - t / 0.6
+		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 0.97, 0.85, 0.55 * a * a))
+		for k in 6:
+			var rr := r * (0.4 + t * 2.2) * (1.0 + k * 0.18)
+			draw_circle(c, rr, Color(1, 0.9, 0.55, 0.16 * a / (k + 1)))
+		for k in 10:   # rayons
+			var ang := k * TAU / 10.0 + t * 2.0
+			draw_line(c + Vector2.from_angle(ang) * r * 0.3, c + Vector2.from_angle(ang) * r * (0.7 + t * 2.5),
+				Color(1, 0.95, 0.7, 0.5 * a), 3.0)
+
+	## Une carte en vol : centre, taille d'une case, rotation, halo doré (0 à 1).
+	func _carte(d: Dictionary, n: int, valeurs: Dictionary, c: Vector2, c_t: float, rot: float, halo: float) -> void:
+		if c_t < 2.0:
+			return
+		var cs: Array = Cartes.cases(d, Vector2i.ZERO)
+		var mini := Vector2i(999, 999)
+		for k in cs:
+			mini = Vector2i(mini.x if mini.x < k.x else k.x, mini.y if mini.y < k.y else k.y)
+		var demi := _boite(d) * c_t / 2.0
+		var cellules := []
+		for k in cs:
+			cellules.append(Rect2(Vector2(k - mini) * c_t - demi + Vector2(2, 2), Vector2.ONE * (c_t - 4)))
+		draw_set_transform(c + Vector2(10, 16) * (c_t / 100.0), rot, Vector2.ONE)   # ombre portée
+		for q in cellules:
+			draw_rect(q, Color(0, 0, 0, 0.35))
+		draw_set_transform(c, rot, Vector2.ONE)
+		if halo > 0.01:
+			for q in cellules:
+				for k in 3:
+					draw_rect(q.grow(3 + k * 5), Color(1, 0.82, 0.4, halo * 0.35 / (k + 1)), false, 5.0)
+		RenduCarte.dessiner(self, cellules, d, n, -1.0, 0.0, false, valeurs)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+
+	func _boite(d: Dictionary) -> Vector2:
+		var cs: Array = Cartes.cases(d, Vector2i.ZERO)
+		var mini := Vector2i(999, 999)
+		var maxi := Vector2i(-999, -999)
+		for k in cs:
+			mini = Vector2i(mini.x if mini.x < k.x else k.x, mini.y if mini.y < k.y else k.y)
+			maxi = Vector2i(maxi.x if maxi.x > k.x else k.x, maxi.y if maxi.y > k.y else k.y)
+		return Vector2(maxi - mini + Vector2i.ONE)
+
+	func _local(g: Rect2) -> Rect2:
+		return Rect2(_m * g.position, g.size * _m.get_scale())
+
+
 class OptionCarte extends Control:
 	const COULEURS_DIFFICULTE := [Color(0.55, 0.85, 0.45), Color(0.95, 0.82, 0.45), Color(1.0, 0.45, 0.35)]
 	var ecran
@@ -2222,6 +2466,7 @@ class OptionCarte extends Control:
 	var porte := false   # dessinée comme une porte entrouverte sur la récompense
 	var indice := -1
 	var ouverture := 0.0   # 0 → 1 quand le choix est désigné (porte qui s'ouvre, carte qui se soulève)
+	var zone_carte := Rect2()   # où la carte est dessinée (pour son envol au recrutement)
 
 	func _init(e, o: Dictionary, a: Callable, taille := Vector2(190, 300), k := -1) -> void:
 		ecran = e
@@ -2255,7 +2500,11 @@ class OptionCarte extends Control:
 
 	func confirmer() -> void:
 		ecran.vise_choix = -1
-		action.call()
+		if option.get("type", "") == "carte" and ecran.has_method("lancer_recrue") and zone_carte.size.x > 0.0:
+			var g := get_global_transform()
+			ecran.lancer_recrue(option, Rect2(g * zone_carte.position, zone_carte.size * g.get_scale()), action)
+		else:
+			action.call()
 
 	func _draw() -> void:
 		var police := ThemeDB.fallback_font
@@ -2294,6 +2543,7 @@ class OptionCarte extends Control:
 			"carte":
 				var d: Dictionary = ecran.defs[option["id"]]
 				var n := int(option.get("niveau", 1))
+				zone_carte = zone
 				if option.get("fusion", false):
 					# doublon : aperçu de la carte fusionnée, avec un halo doré
 					draw_rect(zone.grow(4), Color(1, 0.8, 0.3, 0.5 + 0.2 * sin(Time.get_ticks_msec() / 250.0)), false, 4.0)

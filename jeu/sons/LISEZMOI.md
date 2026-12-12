@@ -14,6 +14,8 @@ Un son absent est simplement ignoré.
 | `eboulement` | éboulement en fin de combat |
 | `victoire` | combat gagné |
 | `defaite` | combat perdu |
+| `recrue` | une carte recrutée s'envole vers le premier plan |
+| `fusion` | deux cartes se percutent et fusionnent (éclair) |
 | `cliquet` | un cran de la roue passe sous les griffes (petit clic de bois et de fer) |
 
 Noter la source et la licence de chaque son dans `CREDITS.md`.
