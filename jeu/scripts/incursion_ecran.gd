@@ -2324,6 +2324,7 @@ class CoucheRecrue extends Control:
 	const RAPPROCHE := 0.8      # fusion : les deux cartes se percutent
 	const TOUR := 1.35          # fin du tour sur elle-même
 	const FIN_FUSION := 1.8
+	const DOS_ILLUSTRES := {"HR": "cadre/dos_rats.png"}   # sinon, dos dessiné (cuir gaufré et médaillon)
 	var ecran
 	var _m := Transform2D.IDENTITY
 
@@ -2413,9 +2414,9 @@ class CoucheRecrue extends Control:
 
 	## Éclair de la fusion : un voile blanc bref sur tout l'écran et une boule de lumière qui s'étend.
 	func _eclair(c: Vector2, r: float, t: float) -> void:
-		if t < 0.0 or t > 0.6:
+		if t < 0.0 or t > 0.4:   # bref : le dos de la carte doit se voir pendant son tour
 			return
-		var a := 1.0 - t / 0.6
+		var a := 1.0 - t / 0.4
 		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 0.97, 0.85, 0.55 * a * a))
 		for k in 6:
 			var rr := r * (0.4 + t * 2.2) * (1.0 + k * 0.18)
@@ -2462,6 +2463,16 @@ class CoucheRecrue extends Control:
 		var boite: Rect2 = cellules[0]
 		for q: Rect2 in cellules:
 			boite = boite.merge(q)
+		# dos illustré de la faction : l'image couvre la carte entière, chaque case en montre sa part
+		var tex: Texture2D = Donnees.texture(DOS_ILLUSTRES.get(String(d.get("faction", "")), ""))
+		if tex != null:
+			var e := maxf(boite.size.x / tex.get_width(), boite.size.y / tex.get_height())
+			var o := (Vector2(tex.get_size()) - boite.size / e) / 2.0
+			for q: Rect2 in cellules:
+				draw_texture_rect_region(tex, q, Rect2(o + (q.position - boite.position) / e, q.size / e))
+				draw_rect(q, m, false, maxf(3.0, q.size.x * 0.03))
+			return
+		for q: Rect2 in cellules:
 			draw_rect(q, Color(0.17, 0.1, 0.07))
 			var pas := q.size.x / 6.0
 			for i in 6:   # losanges gaufrés, dans la case
