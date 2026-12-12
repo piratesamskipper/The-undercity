@@ -490,7 +490,8 @@ static func cases(def: Dictionary, ancre: Vector2i) -> Array:
 # Une légendaire ne se recrute pas et ne fusionne pas : on l'obtient en disposant ses cartes selon son
 # motif. Le motif ("motif" : [[x, y, famille], ...]) couvre exactement la forme de la légendaire ; chaque
 # case doit être occupée par une carte de cette famille (principale ou non), et chaque carte qui touche
-# le motif doit y tenir entièrement. Les cartes du motif se fondent alors en la légendaire, à leur place.
+# le motif doit y tenir entièrement. Une case peut aussi demander une carte précise : "carte:<id>"
+# (ex. Brise-os + Maître de rang d'Egenon = Egenon). Les cartes du motif se fondent alors en la légendaire, à leur place.
 
 # --- Robustesse : PV par case selon la carte (15 par case pour une carte « normale ») ----------------
 const PV_CASE := 15.0
@@ -526,11 +527,14 @@ static func legendaire(def: Dictionary) -> bool:
 	return bool(def.get("legendaire", false))
 
 
-## Motif d'une légendaire : [{case: Vector2i, famille}].
+## Motif d'une légendaire : [{case: Vector2i, famille, carte}] ; `carte` est l'id demandé pour une case
+## qui veut une carte précise ("carte:<id>" dans les données), "" sinon (alors `famille` compte).
 static func motif(def: Dictionary) -> Array:
 	var res := []
 	for m in def.get("motif", []):
-		res.append({"case": Vector2i(int(m[0]), int(m[1])), "famille": String(m[2])})
+		var v := String(m[2])
+		var carte := v.substr(6) if v.begins_with("carte:") else ""
+		res.append({"case": Vector2i(int(m[0]), int(m[1])), "famille": "" if carte != "" else v, "carte": carte})
 	return res
 
 
@@ -571,7 +575,12 @@ static func _motif_ici(plateau: Array, defs: Dictionary, occ: Dictionary, m: Arr
 			return []
 		var i: int = occ[c]
 		var d: Dictionary = defs[plateau[i]["id"]]
-		if legendaire(d) or not String(e["famille"]) in familles(d):
+		if legendaire(d):
+			return []
+		if String(e["carte"]) != "":
+			if String(plateau[i]["id"]) != String(e["carte"]):
+				return []
+		elif not String(e["famille"]) in familles(d):
 			return []
 		if not i in indices:
 			indices.append(i)

@@ -994,9 +994,15 @@ func _grimoire() -> void:
 			_texte(Cartes.resume(d, 1), Color(0.95, 0.85, 0.55), col)
 		else:
 			var compte := {}
+			var precises := []   # cartes précises demandées : leur nom, une fois chacune
 			for e in Cartes.motif(d):
-				compte[e["famille"]] = compte.get(e["famille"], 0) + 1
-			var morceaux := []
+				if String(e["carte"]) != "":
+					var nc := String(defs.get(e["carte"], {}).get("nom", e["carte"]))
+					if not nc in precises:
+						precises.append(nc)
+				else:
+					compte[e["famille"]] = compte.get(e["famille"], 0) + 1
+			var morceaux := precises.duplicate()
 			for f in compte:
 				morceaux.append("%s ×%d" % [Cartes.nom_famille(f), compte[f]])
 			_texte("Demande : " + ", ".join(morceaux), Color(0.85, 0.85, 0.8), col)
@@ -2914,7 +2920,9 @@ class MotifMini extends Control:
 			var k: Vector2i = e["case"]
 			var r := Rect2(Vector2(k) * c + Vector2(2, 2), Vector2.ONE * (c - 4))
 			var f: String = e["famille"]
-			draw_rect(r, COULEURS.get(f, Color.GRAY) if connu else Color(0.25, 0.3, 0.4))
+			var precise := String(e.get("carte", "")) != ""   # une carte précise : case dorée, étoile
+			var fond: Color = Color(0.7, 0.55, 0.2) if precise else COULEURS.get(f, Color.GRAY)
+			draw_rect(r, fond if connu or precise else Color(0.25, 0.3, 0.4))
 			draw_rect(r, Color(0.6, 0.85, 1.0, 0.8), false, 1.5)
-			var lettre := Cartes.nom_famille(f).substr(0, 1) if connu else "?"
+			var lettre := "★" if precise else (Cartes.nom_famille(f).substr(0, 1) if connu else "?")
 			draw_string(police, r.position + Vector2(0, r.size.y * 0.68), lettre, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color.WHITE)

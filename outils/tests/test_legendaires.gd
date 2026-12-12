@@ -48,6 +48,19 @@ func _initialize():
 		for o in inc.options:
 			if o.get("type", "") == "carte" and Cartes.legendaire(defs[o["id"]]):
 				echecs.append("légendaire proposée au recrutement")
+	# 7. case qui demande une carte précise : seule cette carte la remplit
+	var duo := {"id": "duo", "nom": "Duo", "faction": "HR", "legendaire": true, "forme": "2h", "familles": ["vermine"],
+		"motif": [[0, 0, "carte:sifflet"], [1, 0, "vermine"]]}
+	defs["duo"] = duo
+	inc.legendaires = ["roi_des_rats", "abomination"]
+	inc.plateau = [_c("sifflet", 0, 2), _c("matrone", 1, 2)]
+	m = inc.motifs_realises()
+	if not (m.size() == 1 and m[0]["id"] == "duo"):
+		echecs.append("carte précise : %s" % str(m))
+	inc.plateau = [_c("nuee", 0, 2), _c("matrone", 1, 2)]
+	if inc.motifs_realises().any(func(x): return x["id"] == "duo"):
+		echecs.append("une autre Vermine prend la place d'une carte précise")
+	defs.erase("duo")
 	ok = echecs.is_empty()
 	for e in echecs:
 		print("ÉCHEC : ", e)
