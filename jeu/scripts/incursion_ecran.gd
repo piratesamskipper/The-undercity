@@ -2652,12 +2652,19 @@ class FileAction extends Control:
 		var hr := R * (sin(ANGLE_REPERE + pas / 2.0) - sin(ANGLE_REPERE - pas / 2.0))
 		var lueur := 0.55 + 0.45 * sin(t * 4.0)
 		draw_rect(Rect2(Vector2(x0 - 2.0, yr - hr / 2.0), Vector2(x1 - x0 + 4.0, hr)), Color(1, 0.75, 0.3, 0.55 * lueur), false, 2.5)
+		var griffe := Donnees.texture("roue/griffe.png")
 		for cote in [0, 1]:
 			var px := x0 - 3.0 if cote == 0 else x1 + 3.0
 			var dir := 1.0 if cote == 0 else -1.0
-			var pts := PackedVector2Array([Vector2(px - dir * 10.0, yr - 11.0), Vector2(px + dir * 9.0, yr), Vector2(px - dir * 10.0, yr + 11.0)])
-			draw_colored_polygon(pts, Color(0.55, 0.52, 0.48))
-			draw_polyline(pts, Color(0.15, 0.13, 0.12), 1.5)
+			if griffe != null:   # griffe de fer illustrée, pointe vers la plaque ; celle de droite en miroir
+				var gw := 40.0
+				var gh := gw * float(griffe.get_height()) / float(griffe.get_width())
+				draw_set_transform(Vector2(px, yr), 0.0, Vector2(dir, 1.0))
+				draw_texture_rect(griffe, Rect2(Vector2(-gw * 0.75, -gh / 2.0), Vector2(gw, gh)), false)
+				draw_set_transform_matrix(Transform2D.IDENTITY)
+			else:
+				var pts := PackedVector2Array([Vector2(px - dir * 10.0, yr - 11.0), Vector2(px + dir * 9.0, yr), Vector2(px - dir * 10.0, yr + 11.0)])
+				draw_colored_polygon(pts, Color(0.55, 0.52, 0.48))
 		# en-tête, par-dessus la roue
 		if haut_entete() > 1.0:
 			_entete(police, w)
@@ -2708,16 +2715,13 @@ class FileAction extends Control:
 				draw_rect(Rect2(rect.position + Vector2(j * rect.size.x * 0.12, 0), Vector2(rect.size.x * 0.12, rect.size.y)),
 					Color(0, 0, 0, 0.6 * (1.0 - j / 6.0)))
 			var bord := Color(1, 0.8, 0.35, (0.5 + 0.5 * a) * lum) if a > 0.0 else Color(0.5, 0.7, 0.85, 0.7 * lum)
+			cadre_cuivre(self, rect, Color.WHITE.darkened(0.8 * sombre))
+			if a > 0.0:   # entracte : liseré doré
+				draw_rect(rect, Color(bord, bord.a * 0.8), false, 1.5)
 			if r["carte"] == ecran.file_sel:
-				bord = Color(1, 0.95, 0.7, lum)
-				draw_rect(rect.grow(2.0), bord, false, 3.0)
-			draw_rect(rect, bord, false, 1.5)
+				draw_rect(rect.grow(2.0), Color(1, 0.95, 0.7, lum), false, 3.0)
 		else:
-			draw_rect(rect, Color(0.38, 0.08, 0.05).darkened(0.7 * sombre))
-			var cote := minf(rect.size.y * 0.42, 20.0)
-			if cote > 4.0:
-				RenduCarte.embleme(self, rect.get_center() + Vector2(rect.size.x * 0.12, 0), cote, ecran.inc.adverse if ecran.inc != null else "")
-			draw_rect(rect, Color(0.9, 0.35, 0.2, 0.6 * lum), false, 1.5)
+			dos_plaque(self, rect, ecran.inc.adverse if ecran.inc != null else "", Color.WHITE.darkened(0.8 * sombre), lum)
 		# numéro d'ordre (ou valeur, hors entracte), puis le nom pour mes cartes
 		var rang: int = rangs.get(Vector2i(r["camp"], r["carte"]), 0)
 		var num := str(rang) if rang > 0 else str(roundi(r["ini"]))
@@ -2736,12 +2740,54 @@ class FileAction extends Control:
 				return Rect2(position + q.position, q.size)
 		return Rect2()
 
+	## Cadre de cuivre riveté (illustré) autour d'une plaque : découpé en 9, les coins gardent leur forme.
+	static func cadre_cuivre(ci: CanvasItem, rect: Rect2, mod := Color.WHITE) -> void:
+		var tex := Donnees.texture("roue/cadre_cuivre.png")
+		if tex == null:
+			ci.draw_rect(rect, Color(0.8, 0.5, 0.3, mod.a), false, 1.5)
+			return
+		var ts := Vector2(tex.get_size())
+		var sm := 64.0                                         # bord du cadre dans l'image
+		var dm := clampf(minf(rect.size.x, rect.size.y) * 0.2, 3.0, 9.0)   # bord à l'écran
+		var xs := [0.0, sm, ts.x - sm, ts.x]
+		var ys := [0.0, sm, ts.y - sm, ts.y]
+		var xd := [rect.position.x, rect.position.x + dm, rect.end.x - dm, rect.end.x]
+		var yd := [rect.position.y, rect.position.y + dm, rect.end.y - dm, rect.end.y]
+		for i in 3:
+			for j in 3:
+				if i == 1 and j == 1:
+					continue
+				ci.draw_texture_rect_region(tex, Rect2(xd[i], yd[j], xd[i + 1] - xd[i], yd[j + 1] - yd[j]),
+					Rect2(xs[i], ys[j], xs[i + 1] - xs[i], ys[j + 1] - ys[j]), mod)
+
+	## Dos d'une plaque adverse. Garde : planche peinte en bleu, fissurée, avec le blason (lanterne dans un écu).
+	## `ecrase` : 1 = vue de face, moins = plaque vue en biais sur la roue.
+	static func dos_plaque(ci: CanvasItem, rect: Rect2, faction: String, mod := Color.WHITE, ecrase := 1.0) -> void:
+		var planche := Donnees.texture("roue/planche_bleue.png")
+		var ecu := Donnees.texture("roue/ecu_garde.png")
+		if faction == "G" and planche != null and ecu != null:
+			var th := float(planche.get_height())
+			var lw := minf(float(planche.get_width()), th * rect.size.x / maxf(rect.size.y / maxf(ecrase, 0.3), 1.0))
+			ci.draw_texture_rect_region(planche, rect, Rect2(Vector2((planche.get_width() - lw) / 2.0, 0), Vector2(lw, th)), mod)
+			var h := rect.size.y * 1.08
+			var w := h / maxf(ecrase, 0.3) * float(ecu.get_width()) / float(ecu.get_height())
+			ci.draw_texture_rect(ecu, Rect2(rect.get_center() - Vector2(w, h) / 2.0, Vector2(w, h)), false, mod)
+			return
+		ci.draw_rect(rect, Color(0.38, 0.08, 0.05) * mod)
+		var cote := minf(rect.size.y * 0.42, 20.0)
+		if cote > 4.0:
+			RenduCarte.embleme(ci, rect.get_center(), cote, faction)
+		ci.draw_rect(rect, Color(0.9, 0.35, 0.2, 0.6 * mod.a), false, 1.5)
+
 	## Une plaque hors de la roue (en vol, ou clouée sur sa carte) : face visible (illustration et nom)
 	## ou dos (emblème de faction), centrée sur l'origine du dessin.
 	static func dessiner_plaque(ci: CanvasItem, taille: Vector2, def: Dictionary, moi: bool, face: bool,
 			faction: String) -> void:
 		var rect := Rect2(-taille / 2.0, taille)
-		ci.draw_rect(rect, Color(0.12, 0.25, 0.35) if moi else Color(0.38, 0.08, 0.05))
+		if not face:
+			dos_plaque(ci, rect, faction)
+			return
+		ci.draw_rect(rect, Color(0.12, 0.25, 0.35) if moi else Color(0.1, 0.18, 0.4))
 		if face:
 			var tex: Texture2D = Donnees.texture(def.get("image", ""))
 			if tex != null:
@@ -2758,14 +2804,12 @@ class FileAction extends Control:
 				HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 10, ts, 5, Color(0, 0, 0, 0.8))
 			ci.draw_string(police, rect.position + Vector2(6, rect.size.y / 2.0 + ts * 0.36), def.get("nom", ""),
 				HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 10, ts, Color.WHITE)
-		else:
-			var cote := minf(rect.size.y * 0.42, 20.0)
-			if cote > 4.0:
-				RenduCarte.embleme(ci, Vector2.ZERO, cote, faction)
-		ci.draw_rect(rect, Color(0.5, 0.7, 0.85) if moi else Color(0.9, 0.35, 0.2), false, 1.5)
-		# deux clous
-		for x in [rect.position.x + 5.0, rect.end.x - 5.0]:
-			ci.draw_circle(Vector2(x, 0), 2.0, Color(0.62, 0.6, 0.56))
+		if moi:
+			cadre_cuivre(ci, rect)
+		else:   # adversaire révélé : liseré bleu et acier de la Garde
+			ci.draw_rect(rect, Color(0.45, 0.6, 0.95), false, 2.0)
+			for x in [rect.position.x + 5.0, rect.end.x - 5.0]:
+				ci.draw_circle(Vector2(x, 0), 2.0, Color(0.8, 0.82, 0.86))
 
 	## Texte centré verticalement dans rect et écrasé comme la plaque (vue en biais sur la roue).
 	func _texte_ecrase(f: Font, rect: Rect2, lum: float, txt: String, taille: int, col: Color,
