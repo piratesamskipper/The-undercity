@@ -16,6 +16,7 @@ Un son absent est simplement ignoré.
 | `defaite` | combat perdu |
 | `recrue` | une carte recrutée s'envole vers le premier plan |
 | `fusion` | deux cartes se percutent et fusionnent (éclair) |
+| `deblocage` | des cases du plateau se débloquent (planches qui sautent) |
 | `cliquet` | un cran de la roue passe sous les griffes (petit clic de bois et de fer) |
 
 Noter la source et la licence de chaque son dans `CREDITS.md`.

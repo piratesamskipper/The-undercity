@@ -1756,6 +1756,8 @@ class VuePlateau extends Control:
 	var leve := false                     # entracte : les cartes du joueur sont soulevées au-dessus du voile gris
 	var decalage := Vector2.ZERO          # décalage de la secousse, partagé avec le calque du rebord
 	var appui_combat := Vector2(-9999, -9999)   # où le doigt s'est posé en combat
+	var zone_vue := Vector2i(-1, -1)      # partie ouverte au dernier tick, pour voir des cases se débloquer
+	var debloquees := {}                  # case -> temps depuis son déblocage (les planches tombent)
 
 	func _init(e, r: String) -> void:
 		ecran = e
@@ -1889,6 +1891,21 @@ class VuePlateau extends Control:
 			attente_fantome -= delta
 		else:
 			pv_fantome = maxf(pv, pv_fantome - delta * maxf(30.0, (pv_fantome - pv) * 3.0))
+		var zn := _zone()
+		if zone_vue.x >= 0 and zn != zone_vue:
+			for y in Cartes.RANGEES:
+				for x in Cartes.COLONNES:
+					var k := Vector2i(x, y)
+					if Cartes.dans_grille(k, zn) and not Cartes.dans_grille(k, zone_vue):
+						debloquees[k] = 0.0
+			if not debloquees.is_empty():
+				Sons.jouer("deblocage")
+				secouer(0.15)
+		zone_vue = zn
+		for k in debloquees.keys():
+			debloquees[k] += delta
+			if debloquees[k] > 1.0:
+				debloquees.erase(k)
 		_synchroniser()
 		for n in noeuds:
 			n.tick(delta)
@@ -2023,10 +2040,11 @@ class VuePlateau extends Control:
 			for x in Cartes.COLONNES:
 				var r := Rect2(o + Vector2(x, y) * c_t + Vector2(2, 2), Vector2.ONE * (c_t - 4))
 				if Cartes.dans_grille(Vector2i(x, y), zone):
-					draw_rect(r, Color(0.12, 0.11, 0.1, 0.85))
-					draw_rect(r, Color(0.3, 0.27, 0.22, 0.6), false, 1.0)
+					_dalle(r, x, y, Color(0.78, 0.78, 0.78))
 				else:
 					_case_fermee(r, police, x, y)
+		for k: Vector2i in debloquees:   # cases qui viennent de s'ouvrir : la barricade saute et tombe, par-dessus
+			_barricade(Rect2(o + Vector2(k) * c_t + Vector2(2, 2), Vector2.ONE * (c_t - 4)), debloquees[k], k.x)
 		# entre les manches, les cartes du joueur se soulèvent : leur ombre reste sur le plateau
 		if role == "joueur" and ecran.entracte > 0.0 and ecran._mode_b():
 			var a: float = ease(ecran.entracte, 0.5)
@@ -2159,17 +2177,55 @@ class VuePlateau extends Control:
 		return ecran.inc.zone_plateau()
 
 	## Case encore fermée : planches clouées en travers, et le niveau qui l'ouvre.
+	## Dalle d'égout sous une case ; tournée d'un quart de tour selon la case, pour casser la répétition.
+	func _dalle(r: Rect2, x: int, y: int, teinte: Color) -> void:
+		var tex: Texture2D = Donnees.texture("cadre/dalle.png")
+		if tex == null:
+			draw_rect(r, Color(0.12, 0.11, 0.1, 0.85))
+			return
+		draw_set_transform(r.get_center(), ((x * 3 + y * 5) % 4) * PI / 2.0, Vector2.ONE)
+		draw_texture_rect(tex, Rect2(-r.size / 2.0, r.size), false, teinte)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+
+	## Planches clouées en X ; `t` > 0 : elles viennent de sauter (déblocage) et tombent en tournoyant.
+	func _barricade(r: Rect2, t := -1.0, x := 0) -> void:
+		var tex: Texture2D = Donnees.texture("cadre/barricade.png")
+		if tex == null:
+			var bois := Color(0.3, 0.21, 0.13, 0.85)
+			draw_line(r.position + Vector2(8, 10), r.end - Vector2(8, 10), bois, 7.0)
+			draw_line(Vector2(r.end.x - 8, r.position.y + 10), Vector2(r.position.x + 8, r.end.y - 10), bois, 7.0)
+			return
+		var l := r.size.x * 0.96
+		var taille := Vector2(l, l * tex.get_height() / tex.get_width())
+		var c := r.get_center()
+		var rot := 0.0
+		var alpha := 1.0
+		if t >= 0.0:
+			var sens := 1.0 if x % 2 == 0 else -1.0
+			c += Vector2(sens * t * r.size.x * 0.25, -r.size.y * 0.25 * sin(minf(t, 0.3) / 0.3 * PI * 0.5) + t * t * r.size.y * 1.6)
+			rot = sens * t * 1.4
+			alpha = 1.0 - smoothstep(0.55, 1.0, t)
+		draw_set_transform(c, rot, Vector2.ONE)
+		draw_texture_rect(tex, Rect2(-taille / 2.0, taille), false, Color(1, 1, 1, alpha))
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+
 	func _case_fermee(r: Rect2, police: Font, x: int, y: int) -> void:
-		draw_rect(r, Color(0.03, 0.025, 0.02, 0.92))
-		var bois := Color(0.3, 0.21, 0.13, 0.85)
-		draw_line(r.position + Vector2(8, 10), r.end - Vector2(8, 10), bois, 7.0)
-		draw_line(Vector2(r.end.x - 8, r.position.y + 10), Vector2(r.position.x + 8, r.end.y - 10), bois, 7.0)
+		_dalle(r, x, y, Color(0.38, 0.36, 0.36))
+		_barricade(r)
 		if role == "joueur":
 			var n := 1
 			while n < Cartes.OUVERTURES.size() and not Cartes.dans_grille(Vector2i(x, y), Cartes.zone_niveau(n)):
 				n += 1
-			draw_string(police, r.get_center() + Vector2(-r.size.x / 2, 6), "Niv. %d" % n, HORIZONTAL_ALIGNMENT_CENTER,
-				r.size.x, 18, Color(0.8, 0.7, 0.55))
+			# plaque de fer clouée sur les planches, avec le niveau requis
+			var p := Rect2(r.get_center() - Vector2(r.size.x * 0.26, 13), Vector2(r.size.x * 0.52, 26))
+			draw_rect(Rect2(p.position + Vector2(2, 3), p.size), Color(0, 0, 0, 0.5))
+			draw_rect(p, Color(0.2, 0.19, 0.19))
+			draw_rect(p, Color(0.5, 0.42, 0.33), false, 2.0)
+			for q in [p.position + Vector2(5, 5), Vector2(p.end.x - 5, p.position.y + 5),
+					Vector2(p.position.x + 5, p.end.y - 5), p.end - Vector2(5, 5)]:
+				draw_circle(q, 2.2, Color(0.62, 0.55, 0.45))
+			draw_string(police, Vector2(p.position.x, p.get_center().y + 6), "Niv. %d" % n, HORIZONTAL_ALIGNMENT_CENTER,
+				p.size.x, 17, Color(0.92, 0.84, 0.7))
 
 	func _gui_input(event: InputEvent) -> void:
 		if ecran.duel != null:   # en combat : toucher une carte montre son détail (ou reçoit l'ordre) ;
