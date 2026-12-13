@@ -9,7 +9,7 @@ const RANGEE := 78.0     # rangée des portraits et barres de vie
 const CADRE := 24.0      # épaisseur du cadre en bois
 const MARGE := 10.0
 const ECART := 36.0      # écart entre les deux cadres, au centre
-const FONDS := {1: "egouts", 2: "catacombes", 3: "underdark"}   # jeu/images/fonds/<nom>.jpg
+const FONDS := {0: "abri", 1: "egouts", 2: "catacombes", 3: "underdark"}   # jeu/images/fonds/<nom>.jpg ; 0 : retour à l'abri
 const AMBIANCES := {
 	1: {"fond": Color(0.07, 0.09, 0.06), "pierre": Color(0.2, 0.24, 0.16), "lueur": Color(0.35, 0.45, 0.15)},
 	2: {"fond": Color(0.1, 0.09, 0.08), "pierre": Color(0.3, 0.27, 0.22), "lueur": Color(0.6, 0.5, 0.3)},
@@ -1535,6 +1535,8 @@ class Decor extends Control:
 
 	func _process(_d: float) -> void:
 		var zone: int = ecran.inc.zone() if ecran.inc != null else 1
+		if ecran.inc != null and ecran.inc.phase == "fin" and ecran.inc.issue == "abri":
+			zone = 0   # retour à l'abri : le refuge au coin du feu
 		if zone != zone_affichee and size.x > 0:
 			zone_affichee = zone
 			_installer(zone)
@@ -1776,7 +1778,6 @@ class VuePlateau extends Control:
 		ecran = e
 		role = r
 		calque_chiffres.draw.connect(_dessiner_chiffres)
-		calque_rebord.draw.connect(func(): CadreBois.ombre_interieure(calque_rebord, Rect2(decalage, size)))
 		calque_entracte.draw.connect(_dessiner_entracte)
 		add_child(calque_rebord)
 		add_child(calque_chiffres)
