@@ -1032,7 +1032,13 @@ func _confirmer_vise() -> void:
 		if l is HBoxContainer or l is TroisPlaques:
 			for o in l.get_children():
 				if o is OptionCarte and o.indice == vise_choix:
-					o.confirmer()
+					if o.plaque:   # on plonge dans le trou choisi, puis la récompense est prise
+						var g: Transform2D = o.get_global_transform()
+						var d: float = o.size.x
+						Plongee.lancer(self, g * Vector2(d / 2.0, d / 2.0), d * 0.38 * g.get_scale().x, inc.zone(),
+							inc.etage * 15, Callable(), o.confirmer, "")
+					else:
+						o.confirmer()
 					return
 
 
@@ -1156,34 +1162,14 @@ func toucher(role: String, c: Vector2i) -> void:
 	montrer_detail(role, c)
 
 
-## Passage à l'étage suivant. Version provisoire de l'écran de transition : fondu au noir et nom
-## du lieu. Plus tard : couloir, caméra qui tremble au pas et avance, puis ce titre (et un écran
-## de descente quand on change de zone).
+## Passage à l'étage suivant : plongée dans un puits (tombe, caverne selon la zone), puis le nom du lieu.
 func _descendre() -> void:
 	var nouvelle_zone := inc.etage % 3 == 0
-	var voile := ColorRect.new()
-	voile.color = Color(0, 0, 0, 0)
-	voile.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(voile)
-	var titre := Label.new()
-	titre.set_anchors_preset(Control.PRESET_FULL_RECT)
-	titre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	titre.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	titre.add_theme_font_size_override("font_size", 56)
-	Donnees.en_titre(titre)
-	titre.add_theme_color_override("font_color", Color(0.95, 0.85, 0.6))
 	var zone: String = Incursion.ZONES[inc.etage / 3]
-	titre.text = ("Descente vers : %s\n" % zone if nouvelle_zone else "%s\n" % zone) + "Étage %d" % (inc.etage + 1)
-	titre.modulate.a = 0.0
-	voile.add_child(titre)
-	var tw := create_tween()
-	tw.tween_property(voile, "color:a", 1.0, 0.5)
-	tw.tween_callback(func(): inc.continuer(); rafraichir())
-	tw.tween_property(titre, "modulate:a", 1.0, 0.4)
-	tw.tween_interval(1.4 if nouvelle_zone else 1.0)
-	tw.tween_property(titre, "modulate:a", 0.0, 0.3)
-	tw.tween_property(voile, "color:a", 0.0, 0.5)
-	tw.tween_callback(voile.queue_free)
+	var titre := ("Descente vers : %s\n" % zone if nouvelle_zone else "%s\n" % zone) + "Étage %d" % (inc.etage + 1)
+	var taille := get_viewport_rect().size
+	Plongee.lancer(self, taille / 2.0, taille.y * 0.12, inc.zone(), inc.etage * 15,
+		func(): inc.continuer(); rafraichir(), Callable(), titre)
 
 
 ## Détail de la carte touchée (grande carte, familles, règles, bonus acquis), à tout moment.
@@ -3473,3 +3459,138 @@ class MotifMini extends Control:
 			draw_rect(r, Color(0.6, 0.85, 1.0, 0.8), false, 1.5)
 			var lettre := "★" if precise else (Cartes.nom_famille(f).substr(0, 1) if connu else "?")
 			draw_string(police, r.position + Vector2(0, r.size.y * 0.68), lettre, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color.WHITE)
+
+
+## Plongée (prototype) : la caméra fonce dans un trou (rebord illustré de la zone), puis descend un
+## tunnel fait du même rebord répété, de plus en plus sombre ; des poussières remontent, un compteur de
+## profondeur défile, et une lueur grandit au fond jusqu'à remplir l'écran. `milieu` est appelé quand
+## l'écran est couvert (on change ce qu'il y a derrière), `fin` quand la plongée a disparu.
+class Plongee extends Control:
+	const ZOOM := 0.75
+	const TUNNEL := 1.9
+	const SORTIE := 0.65
+	var t := 0.0
+	var centre0 := Vector2.ZERO
+	var rayon0 := 60.0
+	var z := 1
+	var trou: Dictionary
+	var tex: Texture2D
+	var profondeur0 := 0
+	var milieu := Callable()
+	var fin := Callable()
+	var titre := ""
+	var milieu_fait := false
+	var poussieres: Array = []
+
+	static func lancer(parent: Control, centre_global: Vector2, rayon: float, zone: int, prof: int,
+			au_milieu: Callable, a_la_fin: Callable, texte: String) -> void:
+		var p := Plongee.new()
+		p.set_anchors_preset(Control.PRESET_FULL_RECT)
+		p.mouse_filter = Control.MOUSE_FILTER_STOP
+		p.z = clampi(zone, 1, 3)
+		p.trou = OptionCarte.TROUS[p.z - 1]
+		p.tex = Donnees.texture(p.trou["image"])
+		p.profondeur0 = prof
+		p.milieu = au_milieu
+		p.fin = a_la_fin
+		p.titre = texte
+		parent.add_child(p)
+		p.centre0 = p.get_global_transform().affine_inverse() * centre_global
+		p.rayon0 = rayon
+		for i in 70:
+			p.poussieres.append({"a": randf() * TAU, "z": randf_range(0.3, 6.0), "v": randf_range(0.7, 1.4)})
+
+	func _process(delta: float) -> void:
+		t += delta
+		if not milieu_fait and t >= ZOOM + TUNNEL:
+			milieu_fait = true
+			if milieu.is_valid():
+				milieu.call()
+		if t >= ZOOM + TUNNEL + SORTIE:
+			queue_free()
+			if fin.is_valid():
+				fin.call()
+			return
+		modulate.a = 1.0 - clampf((t - ZOOM - TUNNEL) / SORTIE, 0.0, 1.0)   # tout s'efface sur le nouvel écran
+		queue_redraw()
+
+	## Distance parcourue dans le tunnel (en anneaux) : accélère puis ralentit à l'approche du fond.
+	func _avance() -> float:
+		var u := clampf((t - ZOOM) / TUNNEL, 0.0, 1.0)
+		return 0.85 + 7.0 * (u * u * (3.0 - 2.0 * u)) + 1.4 * u
+
+	## Rotation d'un anneau au suivant (la tombe, carrée, tourne à peine).
+	func _tour() -> float:
+		return 0.12 if z == 2 else 0.9
+
+	func _anneau(c: Vector2, r: float, rot: float, teinte: Color) -> void:
+		var s: float = r / float(trou["rayon"])
+		draw_set_transform(c, rot, Vector2(s, s))
+		draw_texture(tex, -trou["centre"], teinte)
+		draw_set_transform(Vector2.ZERO)
+
+	func _draw() -> void:
+		var ecr := size
+		var c := ecr / 2.0
+		var police := ThemeDB.fallback_font
+		var paroi: Color = [Color(0.11, 0.075, 0.05), Color(0.12, 0.115, 0.1), Color(0.075, 0.05, 0.1)][z - 1]
+		var lueur: Color = [Color(1.0, 0.8, 0.5), Color(1.0, 0.92, 0.75), Color(0.6, 0.9, 1.0)][z - 1]
+		if t < ZOOM:   # 1. la caméra fonce dans le trou choisi
+			var u := t / ZOOM
+			var e := u * u * u
+			var cc := centre0.lerp(c, smoothstep(0.0, 1.0, u))
+			var r := lerpf(rayon0, ecr.y * 0.3 / 0.27, e)   # finit là où le tunnel reprend (premier anneau)
+			draw_rect(Rect2(Vector2.ZERO, ecr), Color(0, 0, 0, 0.75 * u))
+			draw_circle(cc, r * 1.02, Color(0.02, 0.02, 0.02))
+			# le premier anneau du tunnel apparaît déjà au fond
+			if tex != null:
+				_anneau(cc, r * 0.27 / 1.27, _tour(), Color(0.95, 0.95, 0.95, u))
+				_anneau(cc, r, 0.0, Color.WHITE)
+			return
+		draw_rect(Rect2(Vector2.ZERO, ecr), Color(0.01, 0.01, 0.01))
+		var p := _avance()
+		var f := ecr.y * 0.3   # rayon à l'écran d'un anneau à la profondeur 1
+		var u := clampf((t - ZOOM) / TUNNEL, 0.0, 1.0)
+		# lueur au fond, qui grandit vers la fin
+		var lr := f * (0.15 + 3.0 * pow(u, 3.0))
+		for k in 6:
+			draw_circle(c, lr * (1.0 + k * 0.35), Color(lueur, (0.05 + 0.5 * u * u) / (k + 1.5)))
+		# anneaux du lointain vers le proche ; entre deux anneaux, la paroi (plus sombre au loin)
+		var n := 9
+		var frac := fposmod(p, 1.0)
+		var base := floori(p)
+		for k in range(n - 1, -1, -1):
+			var zz := float(k) + 1.0 - frac + 0.12
+			var r := f / zz
+			var eclat := clampf(1.6 / (zz + 0.4), 0.0, 1.0) * (1.0 - 0.6 * u * u) + 0.35 * u * u / (zz + 0.5)
+			var r_proche := f / maxf(zz - 1.0, 0.05)
+			# paroi entre cet anneau et le suivant (vers nous)
+			var ep := minf(r_proche, ecr.length()) - r * 1.02
+			if ep > 0.0:
+				draw_arc(c, r * 1.02 + ep / 2.0, 0.0, TAU, 64, paroi * Color(eclat, eclat, eclat), ep + 2.0)
+			if tex != null:
+				var a := clampf((zz - 0.12) * 8.0, 0.0, 1.0) * clampf((n - zz) / 1.5, 0.0, 1.0)
+				_anneau(c, r, (base + k) * _tour(), Color(eclat, eclat, eclat, a))
+		# poussières et gouttes qui remontent vers l'écran
+		for q in poussieres:
+			var zz: float = fposmod(q["z"] - p * 1.6 * q["v"], 6.0) + 0.25
+			var d := Vector2.from_angle(q["a"])
+			var r1 := f * 1.1 / zz
+			var r2 := f * 1.1 / (zz + 0.25)
+			var al := clampf(0.8 / zz, 0.0, 0.5) * clampf(u * 4.0, 0.0, 1.0)
+			draw_line(c + d * r2, c + d * r1, Color(lueur, al), clampf(2.5 / zz, 1.0, 4.0))
+		# compteur de profondeur
+		var m := profondeur0 + int(15.0 * u)
+		draw_string_outline(police, Vector2(0, ecr.y - 40), "−%d m" % m, HORIZONTAL_ALIGNMENT_CENTER, ecr.x, 28, 6, Color(0, 0, 0, 0.8))
+		draw_string(police, Vector2(0, ecr.y - 40), "−%d m" % m, HORIZONTAL_ALIGNMENT_CENTER, ecr.x, 28, Color(0.9, 0.85, 0.7, 0.85))
+		# 3. on débouche : la lueur couvre l'écran, puis s'efface sur ce qu'il y a derrière
+		var s := clampf((t - ZOOM - TUNNEL * 0.8) / (TUNNEL * 0.2), 0.0, 1.0)
+		var sortie := clampf((t - ZOOM - TUNNEL) / SORTIE, 0.0, 1.0)
+		draw_rect(Rect2(Vector2.ZERO, ecr), Color(lueur.lerp(Color.WHITE, 0.3), s * 0.92))
+		if titre != "":
+			var at := clampf(u * 3.0 - 1.2, 0.0, 1.0)
+			var y := ecr.y * 0.42
+			for ligne in titre.split("\n"):
+				draw_string_outline(police, Vector2(0, y), ligne, HORIZONTAL_ALIGNMENT_CENTER, ecr.x, 52, 10, Color(0, 0, 0, at))
+				draw_string(police, Vector2(0, y), ligne, HORIZONTAL_ALIGNMENT_CENTER, ecr.x, 52, Color(0.95, 0.85, 0.6, at))
+				y += 64
