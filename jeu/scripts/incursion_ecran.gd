@@ -881,18 +881,8 @@ func _remplir_panneau() -> void:
 			_titre("Étage %d — %s · %s porte" % [inc.etage, inc.nom_zone(), "première" if inc.porte == 1 else "deuxième"])
 			if inc.porte == 2 and inc.dernier != "":
 				_texte(inc.dernier, Color(0.95, 0.8, 0.3))
-			_texte("Trois portes. Ce qui t'attend derrière chacune se devine déjà :")
-			var ligne := HBoxContainer.new()
-			ligne.add_theme_constant_override("separation", 10)
-			var larg := (zone_droite.size.x - 16 - 20) / 3.0
-			for i in inc.options.size():
-				var k := i
-				var o := OptionCarte.new(self, inc.options[i], func(): inc.choisir_option(k); message = ""; rafraichir(),
-					Vector2(larg, minf(zone_droite.size.y - 190, larg * 1.9)), k)
-				o.porte = true
-				ligne.add_child(o)
-			panneau.add_child(ligne)
-			_confirmation("Ouvrir cette porte", inc.options)
+			_texte("Trois plaques d'égout entrouvertes : touche-en une pour voir ce qu'elle cache, puis Ouvrir.")
+			_trois_plaques()
 		"monstres":
 			_titre("Étage %d — des monstres barrent le passage" % inc.etage)
 			_texte("Choisis ton adversaire : plus il est redoutable, plus la récompense est grosse.")
@@ -1039,11 +1029,54 @@ func _confirmation(texte: String, liste: Array) -> void:
 
 func _confirmer_vise() -> void:
 	for l in panneau.get_children():
-		if l is HBoxContainer:
+		if l is HBoxContainer or l is TroisPlaques:
 			for o in l.get_children():
 				if o is OptionCarte and o.indice == vise_choix:
 					o.confirmer()
 					return
+
+
+## Trois plaques d'égout en triangle (une en haut, deux en bas), le bouton Ouvrir au centre ; sous le
+## triangle, le détail de la plaque désignée.
+func _trois_plaques() -> void:
+	var w := zone_droite.size.x - 16
+	var h := maxf(330.0, get_viewport_rect().size.y - zone_droite.position.y - 150.0)
+	var bloc := TroisPlaques.new()
+	bloc.ecran = self
+	bloc.custom_minimum_size = Vector2(w, h)
+	panneau.add_child(bloc)
+	var titre := 24.0   # nom du choix sous chaque plaque
+	var ecart := 116.0  # entre les deux plaques du bas, la place du bouton
+	# les plaques du bas glissent vers l'extérieur : on leur garde de la place de chaque côté
+	var d := floorf(minf((w - ecart) / 2.6, (h - titre - 44.0) / 1.85))
+	var y_bas := d * 0.85
+	var haut := clampf((h - (y_bas + d + titre + 44.0)) / 2.0, 0.0, 40.0)   # un peu d'air sous la consigne
+	y_bas += haut
+	var places := [Vector2((w - d) / 2.0, haut), Vector2(w / 2.0 - ecart / 2.0 - d, y_bas), Vector2(w / 2.0 + ecart / 2.0, y_bas)]
+	for i in mini(inc.options.size(), 3):
+		var k := i
+		var o := OptionCarte.new(self, inc.options[i], func(): inc.choisir_option(k); message = ""; rafraichir(),
+			Vector2(d, d + titre), k)
+		o.plaque = true
+		o.position = places[i]
+		o.size = Vector2(d, d + titre)
+		bloc.add_child(o)
+	bloc.y_detail = y_bas + d + titre + 6.0
+	var b := Button.new()
+	var cote := 96.0
+	b.text = "Ouvrir" if vise_choix >= 0 else "?"
+	b.disabled = vise_choix < 0
+	b.add_theme_font_size_override("font_size", 22 if vise_choix >= 0 else 36)
+	for etat in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var st := _style_bouton(Color(0.16, 0.13, 0.1, 0.95) if vise_choix < 0 else Color(0.42, 0.28, 0.1),
+			Color(0.45, 0.4, 0.33) if vise_choix < 0 else Color(1, 0.82, 0.4))
+		st.set_corner_radius_all(int(cote / 2.0))
+		st.set_content_margin_all(4)
+		b.add_theme_stylebox_override(etat, st)
+	b.position = Vector2(w / 2.0 - cote / 2.0, haut + d + 30.0)
+	b.size = Vector2(cote, cote)
+	b.pressed.connect(_confirmer_vise)
+	bloc.add_child(b)
 
 
 func _style_bouton(fond: Color, bord: Color) -> StyleBoxFlat:
@@ -2556,12 +2589,35 @@ class CoucheRecrue extends Control:
 		return Rect2(_m * g.position, g.size * _m.get_scale())
 
 
+class TroisPlaques extends Control:
+	var ecran
+	var y_detail := 0.0
+
+	func _process(_delta: float) -> void:
+		queue_redraw()
+
+	## Sous le triangle : ce que cache la plaque désignée, ou la consigne.
+	func _draw() -> void:
+		var police := ThemeDB.fallback_font
+		var texte := "Touche une plaque pour voir de plus près ce qu'elle cache."
+		var couleur := Color(0.8, 0.78, 0.72)
+		for o in get_children():
+			if o is OptionCarte and o.indice == ecran.vise_choix and o.detail_txt != "":
+				texte = o.detail_txt
+				couleur = Color(0.95, 0.9, 0.8)
+		draw_multiline_string_outline(police, Vector2(0, y_detail + 14), texte, HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, 3, 4,
+			Color(0, 0, 0, 0.85))
+		draw_multiline_string(police, Vector2(0, y_detail + 14), texte, HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, 3, couleur)
+
+
 class OptionCarte extends Control:
 	const COULEURS_DIFFICULTE := [Color(0.55, 0.85, 0.45), Color(0.95, 0.82, 0.45), Color(1.0, 0.45, 0.35)]
 	var ecran
 	var option: Dictionary
 	var action: Callable
 	var porte := false   # dessinée comme une porte entrouverte sur la récompense
+	var plaque := false  # dessinée comme une plaque d'égout entrouverte sur un puits rond
+	var detail_txt := ""  # détail de la récompense, affiché sous le triangle quand la plaque est désignée
 	var indice := -1
 	var ouverture := 0.0   # 0 → 1 quand le choix est désigné (porte qui s'ouvre, carte qui se soulève)
 	var zone_carte := Rect2()   # où la carte est dessinée (pour son envol au recrutement)
@@ -2607,6 +2663,9 @@ class OptionCarte extends Control:
 	func _draw() -> void:
 		var police := ThemeDB.fallback_font
 		var r := Rect2(Vector2.ZERO, size)
+		if plaque:
+			_dessiner_plaque(police)
+			return
 		if ouverture > 0.02:   # choix désigné : halo doré qui palpite autour
 			var a := ouverture * (0.55 + 0.25 * sin(Time.get_ticks_msec() / 180.0))
 			for k in 3:
@@ -2616,6 +2675,20 @@ class OptionCarte extends Control:
 		var zone := Rect2(Vector2(8, 8), Vector2(size.x - 16, size.y * 0.62))
 		if porte:
 			zone = _dessiner_porte()
+		var td := _recompense(zone, police)
+		var titre: String = td[0]
+		var detail: String = td[1]
+		if porte:
+			_battant(zone)
+		var tt := 22
+		while tt > 13 and police.get_string_size(titre, HORIZONTAL_ALIGNMENT_LEFT, -1, tt).x > size.x - 8:
+			tt -= 1
+		draw_string(police, Vector2(0, zone.end.y + 28), titre, HORIZONTAL_ALIGNMENT_CENTER, size.x, tt, Color(0.95, 0.82, 0.45))
+		draw_multiline_string(police, Vector2(10, zone.end.y + 52), detail, HORIZONTAL_ALIGNMENT_CENTER, size.x - 20, 14, -1,
+				Color(0.85, 0.85, 0.8))
+
+	## Dessine la récompense dans `zone` ; renvoie [titre, détail].
+	func _recompense(zone: Rect2, police: Font) -> Array:
 		var titre := ""
 		var detail := ""
 		match option["type"]:
@@ -2696,14 +2769,79 @@ class OptionCarte extends Control:
 					draw_arc(zone.get_center() + Vector2(-36 + (i % 4) * 24, 20 - (i / 4) * 18), 13, 0, TAU, 16, Color(0.5, 0.38, 0.1), 2)
 				titre = "Fouiller"
 				detail = "+%d butin" % option.get("n", 0)
-		if porte:
-			_battant(zone)
-		var tt := 22
-		while tt > 13 and police.get_string_size(titre, HORIZONTAL_ALIGNMENT_LEFT, -1, tt).x > size.x - 8:
+		return [titre, detail]
+
+	## Puits rond cerclé de pierre, récompense au fond, plaque de fonte qui glisse vers l'extérieur du
+	## triangle : entrouverte au repos, tirée sur le côté quand le choix est désigné.
+	func _dessiner_plaque(police: Font) -> void:
+		var d := size.x
+		var c := Vector2(d / 2.0, d / 2.0)
+		var rayon := d * 0.42
+		var t := Time.get_ticks_msec() / 1000.0
+		# margelle de pierre et ses joints
+		draw_circle(c + Vector2(2, 4), rayon * 1.16, Color(0, 0, 0, 0.5))
+		draw_circle(c, rayon * 1.15, Color(0.3, 0.28, 0.25))
+		draw_arc(c, rayon * 1.15, 0, TAU, 48, Color(0.45, 0.42, 0.37), 2.0)
+		for j in 12:
+			var a := j * TAU / 12.0 + 0.13
+			draw_line(c + Vector2.from_angle(a) * rayon, c + Vector2.from_angle(a) * rayon * 1.15, Color(0.15, 0.13, 0.12), 2.0)
+		# fond du puits : noir, reflet d'eau qui ondule
+		draw_circle(c, rayon, Color(0.03, 0.03, 0.03))
+		draw_circle(c + Vector2(0, rayon * 0.3), rayon * 0.75, Color(0.08, 0.12, 0.12, 0.6))
+		draw_arc(c + Vector2(0, rayon * 0.35), rayon * (0.45 + 0.04 * sin(t * 2.0)), PI * 1.1, PI * 1.9, 20, Color(0.4, 0.6, 0.6, 0.25), 2.0)
+		# la récompense monte un peu quand on désigne la plaque
+		var cote := rayon * 1.36 * (1.0 + 0.1 * ouverture)
+		var zone := Rect2(c - Vector2(cote, cote) / 2.0, Vector2(cote, cote))
+		var td := _recompense(zone, police)
+		# la plaque : vers le haut pour celle du haut, vers l'extérieur pour celles du bas
+		var sens: Vector2 = [Vector2(0.75, -0.65).normalized(), Vector2(-1, 0.15).normalized(), Vector2(1, 0.15).normalized()][clampi(indice, 0, 2)]
+		# désignée, elle bascule sur sa tranche au bord du puits (vue de dessus : une ellipse qui s'aplatit)
+		var aplati := lerpf(1.0, 0.3, ouverture)
+		var rp := rayon * 1.02
+		var decal := lerpf(rayon * 0.85, rayon * 1.15 + rp * aplati, ouverture)
+		var pc := c + sens * decal
+		draw_set_transform(pc + Vector2(3, 6), sens.angle(), Vector2(aplati, 1.0))
+		draw_circle(Vector2.ZERO, rp, Color(0, 0, 0, 0.55))
+		draw_set_transform(pc, sens.angle(), Vector2(aplati, 1.0))
+		_plaque_fonte(Vector2.ZERO, rp, indice * 0.7, 1.0 - 0.45 * ouverture)
+		draw_set_transform(Vector2.ZERO)
+		if ouverture > 0.02:   # choix désigné : liseré doré qui palpite autour de la margelle
+			var a := ouverture * (0.55 + 0.25 * sin(Time.get_ticks_msec() / 180.0))
+			for k in 3:
+				draw_arc(c, rayon * 1.15 + 3 + k * 4, 0, TAU, 64, Color(1, 0.8, 0.35, a / (k + 1.5)), 4.0)
+		var titre: String = td[0]
+		var detail: String = td[1]
+		detail_txt = titre + " — " + detail.replace("\n", " · ")
+		var tt := 20
+		while tt > 13 and police.get_string_size(titre, HORIZONTAL_ALIGNMENT_LEFT, -1, tt).x > size.x:
 			tt -= 1
-		draw_string(police, Vector2(0, zone.end.y + 28), titre, HORIZONTAL_ALIGNMENT_CENTER, size.x, tt, Color(0.95, 0.82, 0.45))
-		draw_multiline_string(police, Vector2(10, zone.end.y + 52), detail, HORIZONTAL_ALIGNMENT_CENTER, size.x - 20, 14, -1,
-				Color(0.85, 0.85, 0.8))
+		draw_string_outline(police, Vector2(0, d + 16), titre, HORIZONTAL_ALIGNMENT_CENTER, size.x, tt, 4, Color(0, 0, 0, 0.8))
+		draw_string(police, Vector2(0, d + 16), titre, HORIZONTAL_ALIGNMENT_CENTER, size.x, tt, Color(0.95, 0.82, 0.45))
+		queue_redraw()
+
+	## Plaque d'égout en fonte, vue de dessus : bord épais, quadrillage en relief, deux trous de levage.
+	func _plaque_fonte(c: Vector2, rayon: float, rot: float, clarte := 1.0) -> void:
+		var fonte := Color(0.24, 0.23, 0.22) * Color(clarte, clarte, clarte)
+		draw_circle(c, rayon, fonte.darkened(0.35))
+		draw_circle(c, rayon * 0.93, fonte)
+		draw_arc(c, rayon * 0.93, PI * 1.05, PI * 1.6, 24, fonte.lightened(0.35), 2.0)
+		draw_arc(c, rayon * 0.7, 0, TAU, 40, fonte.darkened(0.3), 2.0)
+		# quadrillage en relief dans l'anneau central
+		var x := Vector2.from_angle(rot)
+		var y := x.orthogonal()
+		var pas := rayon * 0.18
+		for i in range(-3, 4):
+			for j in range(-3, 4):
+				var p := c + (x * i + y * j) * pas
+				if p.distance_to(c) < rayon * 0.6:
+					var pts := PackedVector2Array([p - x * pas * 0.32 - y * pas * 0.32, p + x * pas * 0.32 - y * pas * 0.32,
+						p + x * pas * 0.32 + y * pas * 0.32, p - x * pas * 0.32 + y * pas * 0.32])
+					draw_colored_polygon(pts, fonte.lightened(0.12))
+					draw_line(pts[0], pts[1], fonte.lightened(0.3), 1.0)
+		# deux trous de levage dans la couronne
+		for k: int in [-1, 1]:
+			var q := c + x * rayon * 0.81 * k
+			draw_circle(q, rayon * 0.055, Color(0.02, 0.02, 0.02))
 
 	## Encadrement de pierre en arc et battant de bois entrouvert ; renvoie la zone visible derrière la porte.
 	func _dessiner_porte() -> Rect2:
