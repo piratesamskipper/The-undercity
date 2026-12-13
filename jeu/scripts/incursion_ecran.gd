@@ -1032,13 +1032,7 @@ func _confirmer_vise() -> void:
 		if l is HBoxContainer or l is TroisPlaques:
 			for o in l.get_children():
 				if o is OptionCarte and o.indice == vise_choix:
-					if o.plaque:   # on plonge dans le trou choisi, puis la récompense est prise
-						var g: Transform2D = o.get_global_transform()
-						var d: float = o.size.x
-						Plongee.lancer(self, g * Vector2(d / 2.0, d / 2.0), d * 0.38 * g.get_scale().x, inc.zone(),
-							inc.etage * 15, Callable(), o.confirmer, "")
-					else:
-						o.confirmer()
+					o.confirmer()
 					return
 
 
