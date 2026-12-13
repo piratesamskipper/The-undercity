@@ -878,10 +878,10 @@ func _remplir_panneau() -> void:
 		return   # l'encart d'invocation prend la place des explications, au-dessus du bouton de combat
 	match inc.phase:
 		"evenement":
-			_titre("Étage %d — %s · %s porte" % [inc.etage, inc.nom_zone(), "première" if inc.porte == 1 else "deuxième"])
+			_titre("Étage %d — %s · %s passage" % [inc.etage, inc.nom_zone(), "premier" if inc.porte == 1 else "second"])
 			if inc.porte == 2 and inc.dernier != "":
 				_texte(inc.dernier, Color(0.95, 0.8, 0.3))
-			_texte("Trois plaques d'égout entrouvertes : touche-en une pour voir ce qu'elle cache, puis Ouvrir.")
+			_texte(["Trois puits", "Trois tombes ouvertes", "Trois cavernes"][inc.zone() - 1] + " : touche-en un pour voir de plus près ce qui t'attend au fond, puis Ouvrir.")
 			_trois_plaques()
 		"monstres":
 			_titre("Étage %d — des monstres barrent le passage" % inc.etage)
@@ -1047,8 +1047,7 @@ func _trois_plaques() -> void:
 	panneau.add_child(bloc)
 	var titre := 24.0   # nom du choix sous chaque plaque
 	var ecart := 116.0  # entre les deux plaques du bas, la place du bouton
-	# les plaques du bas glissent vers l'extérieur : on leur garde de la place de chaque côté
-	var d := floorf(minf((w - ecart) / 2.6, (h - titre - 44.0) / 1.85))
+	var d := floorf(minf((w - ecart) / 2.05, (h - titre - 44.0) / 1.85))
 	var y_bas := d * 0.85
 	var haut := clampf((h - (y_bas + d + titre + 44.0)) / 2.0, 0.0, 40.0)   # un peu d'air sous la consigne
 	y_bas += haut
@@ -2599,7 +2598,7 @@ class TroisPlaques extends Control:
 	## Sous le triangle : ce que cache la plaque désignée, ou la consigne.
 	func _draw() -> void:
 		var police := ThemeDB.fallback_font
-		var texte := "Touche une plaque pour voir de plus près ce qu'elle cache."
+		var texte := "Touche un choix pour le voir de plus près."
 		var couleur := Color(0.8, 0.78, 0.72)
 		for o in get_children():
 			if o is OptionCarte and o.indice == ecran.vise_choix and o.detail_txt != "":
@@ -2771,44 +2770,60 @@ class OptionCarte extends Control:
 				detail = "+%d butin" % option.get("n", 0)
 		return [titre, detail]
 
-	## Puits rond cerclé de pierre, récompense au fond, plaque de fonte qui glisse vers l'extérieur du
-	## triangle : entrouverte au repos, tirée sur le côté quand le choix est désigné.
+	## Trou ouvert selon la zone (puits des égouts, tombe des catacombes, caverne de l'Underdark), la
+	## récompense au fond ; l'ombre du bord mange les coins de la carte. Désigné, la récompense monte.
 	func _dessiner_plaque(police: Font) -> void:
 		var d := size.x
 		var c := Vector2(d / 2.0, d / 2.0)
-		var rayon := d * 0.42
+		var rayon := d * 0.43
 		var t := Time.get_ticks_msec() / 1000.0
-		# margelle de pierre et ses joints
-		draw_circle(c + Vector2(2, 4), rayon * 1.16, Color(0, 0, 0, 0.5))
-		draw_circle(c, rayon * 1.15, Color(0.3, 0.28, 0.25))
-		draw_arc(c, rayon * 1.15, 0, TAU, 48, Color(0.45, 0.42, 0.37), 2.0)
-		for j in 12:
-			var a := j * TAU / 12.0 + 0.13
-			draw_line(c + Vector2.from_angle(a) * rayon, c + Vector2.from_angle(a) * rayon * 1.15, Color(0.15, 0.13, 0.12), 2.0)
-		# fond du puits : noir, reflet d'eau qui ondule
-		draw_circle(c, rayon, Color(0.03, 0.03, 0.03))
-		draw_circle(c + Vector2(0, rayon * 0.3), rayon * 0.75, Color(0.08, 0.12, 0.12, 0.6))
-		draw_arc(c + Vector2(0, rayon * 0.35), rayon * (0.45 + 0.04 * sin(t * 2.0)), PI * 1.1, PI * 1.9, 20, Color(0.4, 0.6, 0.6, 0.25), 2.0)
-		# la récompense monte un peu quand on désigne la plaque
-		var cote := rayon * 1.36 * (1.0 + 0.1 * ouverture)
-		var zone := Rect2(c - Vector2(cote, cote) / 2.0, Vector2(cote, cote))
+		var z: int = ecran.inc.zone()
+		var contour := _contour(c, rayon, z)
+		var bord := _contour(c, rayon * 1.075, z)
+		var pierre: Color = [Color(0.3, 0.28, 0.25), Color(0.36, 0.34, 0.3), Color(0.22, 0.2, 0.24)][z - 1]
+		# ombre portée et fond du trou
+		draw_colored_polygon(_decale(_contour(c, rayon * 1.16, z), Vector2(3, 6)), Color(0, 0, 0, 0.5))
+		draw_colored_polygon(contour, Color(0.03, 0.03, 0.03))
+		if z == 1:   # reflet d'eau au fond du puits
+			draw_arc(c + Vector2(0, rayon * 0.35), rayon * (0.45 + 0.04 * sin(t * 2.0)), PI * 1.1, PI * 1.9, 20, Color(0.4, 0.6, 0.6, 0.25), 2.0)
+		# la récompense, un peu plus grande que le trou : ses coins passent sous le bord
+		var cote := rayon * (2.05 if z == 2 else 1.62) * (1.0 + 0.08 * ouverture)
+		var zone := Rect2(c - Vector2(cote, cote) / 2.0 + Vector2(0, -4.0 * ouverture), Vector2(cote, cote))
 		var td := _recompense(zone, police)
-		# la plaque : vers le haut pour celle du haut, vers l'extérieur pour celles du bas
-		var sens: Vector2 = [Vector2(0.75, -0.65).normalized(), Vector2(-1, 0.15).normalized(), Vector2(1, 0.15).normalized()][clampi(indice, 0, 2)]
-		# désignée, elle bascule sur sa tranche au bord du puits (vue de dessus : une ellipse qui s'aplatit)
-		var aplati := lerpf(1.0, 0.3, ouverture)
-		var rp := rayon * 1.02
-		var decal := lerpf(rayon * 0.85, rayon * 1.15 + rp * aplati, ouverture)
-		var pc := c + sens * decal
-		draw_set_transform(pc + Vector2(3, 6), sens.angle(), Vector2(aplati, 1.0))
-		draw_circle(Vector2.ZERO, rp, Color(0, 0, 0, 0.55))
-		draw_set_transform(pc, sens.angle(), Vector2(aplati, 1.0))
-		_plaque_fonte(Vector2.ZERO, rp, indice * 0.7, 1.0 - 0.45 * ouverture)
-		draw_set_transform(Vector2.ZERO)
-		if ouverture > 0.02:   # choix désigné : liseré doré qui palpite autour de la margelle
+		# ombre intérieure : du bord vers le centre, de plus en plus légère (moins quand le choix est désigné)
+		var n := 10
+		for k in n:
+			var f := float(k) / n
+			var a := (0.92 - 0.3 * ouverture) * pow(1.0 - f, 1.7)
+			draw_polyline(_contour(c, rayon * (1.0 - 0.34 * f), z), Color(0, 0, 0, a), rayon * 0.36 / n + 1.5, true)
+		# margelle : un large bord qui couvre ce qui dépasse
+		draw_polyline(bord, pierre, rayon * 0.17, true)
+		draw_polyline(_contour(c, rayon * 1.15, z), pierre.darkened(0.4), 2.0, true)
+		draw_polyline(contour, pierre.darkened(0.55), 2.0, true)
+		var hl := _contour(c, rayon * 1.12, z)
+		draw_polyline(hl.slice(int(hl.size() * 0.55), int(hl.size() * 0.85)), pierre.lightened(0.3), 2.0, true)
+		match z:
+			1:   # joints des pierres du puits
+				for j in 12:
+					var a := j * TAU / 12.0 + 0.13
+					draw_line(c + Vector2.from_angle(a) * rayon * 1.0, c + Vector2.from_angle(a) * rayon * 1.15, pierre.darkened(0.5), 2.0)
+			2:   # dalles du rebord de la tombe et crâne gravé en haut
+				for k in 3:
+					var x := c.x - rayon + rayon * 2.0 * (k + 1) / 4.0
+					draw_line(Vector2(x, c.y - rayon * 1.15), Vector2(x, c.y - rayon), pierre.darkened(0.5), 2.0)
+					draw_line(Vector2(x, c.y + rayon), Vector2(x, c.y + rayon * 1.15), pierre.darkened(0.5), 2.0)
+				draw_circle(c + Vector2(0, -rayon * 1.075), rayon * 0.06, pierre.lightened(0.35))
+			3:   # pointes de cristal sur le rebord de la caverne
+				for k in 5:
+					var a := -PI * 0.85 + k * 0.55 + indice
+					var p := c + Vector2.from_angle(a) * rayon * 1.1
+					var u := Vector2.from_angle(a)
+					draw_colored_polygon(PackedVector2Array([p - u.orthogonal() * 4, p + u * rayon * 0.14, p + u.orthogonal() * 4]),
+						Color(0.45, 0.75, 0.85, 0.8 + 0.2 * sin(t * 2.0 + k)))
+		if ouverture > 0.02:   # choix désigné : liseré doré qui palpite autour
 			var a := ouverture * (0.55 + 0.25 * sin(Time.get_ticks_msec() / 180.0))
 			for k in 3:
-				draw_arc(c, rayon * 1.15 + 3 + k * 4, 0, TAU, 64, Color(1, 0.8, 0.35, a / (k + 1.5)), 4.0)
+				draw_polyline(_contour(c, rayon * 1.18 + 3 + k * 4, z), Color(1, 0.8, 0.35, a / (k + 1.5)), 4.0, true)
 		var titre: String = td[0]
 		var detail: String = td[1]
 		detail_txt = titre + " — " + detail.replace("\n", " · ")
@@ -2819,29 +2834,29 @@ class OptionCarte extends Control:
 		draw_string(police, Vector2(0, d + 16), titre, HORIZONTAL_ALIGNMENT_CENTER, size.x, tt, Color(0.95, 0.82, 0.45))
 		queue_redraw()
 
-	## Plaque d'égout en fonte, vue de dessus : bord épais, quadrillage en relief, deux trous de levage.
-	func _plaque_fonte(c: Vector2, rayon: float, rot: float, clarte := 1.0) -> void:
-		var fonte := Color(0.24, 0.23, 0.22) * Color(clarte, clarte, clarte)
-		draw_circle(c, rayon, fonte.darkened(0.35))
-		draw_circle(c, rayon * 0.93, fonte)
-		draw_arc(c, rayon * 0.93, PI * 1.05, PI * 1.6, 24, fonte.lightened(0.35), 2.0)
-		draw_arc(c, rayon * 0.7, 0, TAU, 40, fonte.darkened(0.3), 2.0)
-		# quadrillage en relief dans l'anneau central
-		var x := Vector2.from_angle(rot)
-		var y := x.orthogonal()
-		var pas := rayon * 0.18
-		for i in range(-3, 4):
-			for j in range(-3, 4):
-				var p := c + (x * i + y * j) * pas
-				if p.distance_to(c) < rayon * 0.6:
-					var pts := PackedVector2Array([p - x * pas * 0.32 - y * pas * 0.32, p + x * pas * 0.32 - y * pas * 0.32,
-						p + x * pas * 0.32 + y * pas * 0.32, p - x * pas * 0.32 + y * pas * 0.32])
-					draw_colored_polygon(pts, fonte.lightened(0.12))
-					draw_line(pts[0], pts[1], fonte.lightened(0.3), 1.0)
-		# deux trous de levage dans la couronne
-		for k: int in [-1, 1]:
-			var q := c + x * rayon * 0.81 * k
-			draw_circle(q, rayon * 0.055, Color(0.02, 0.02, 0.02))
+	## Contour fermé du trou : cercle (puits), rectangle aux coins arrondis (tombe), cercle bosselé (caverne).
+	func _contour(c: Vector2, r: float, z: int) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		var n := 48
+		for k in n + 1:
+			var a := TAU * k / n - PI / 2.0
+			var u := Vector2.from_angle(a)
+			match z:
+				2:   # superellipse : un rectangle aux coins arrondis
+					var e := 0.25
+					pts.append(c + Vector2(signf(u.x) * pow(absf(u.x), e), signf(u.y) * pow(absf(u.y), e)) * r)
+				3:
+					var bosse := 1.0 + 0.07 * sin(a * 3.0 + indice * 1.7) + 0.05 * sin(a * 7.0 + indice)
+					pts.append(c + u * r * bosse)
+				_:
+					pts.append(c + u * r)
+		return pts
+
+	func _decale(pts: PackedVector2Array, v: Vector2) -> PackedVector2Array:
+		var o := PackedVector2Array()
+		for p in pts:
+			o.append(p + v)
+		return o
 
 	## Encadrement de pierre en arc et battant de bois entrouvert ; renvoie la zone visible derrière la porte.
 	func _dessiner_porte() -> Rect2:
