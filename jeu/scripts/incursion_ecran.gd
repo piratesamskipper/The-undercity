@@ -2094,6 +2094,21 @@ class VuePlateau extends Control:
 			draw_string(police, Vector2(0, size.y + CADRE + 26), texte, HORIZONTAL_ALIGNMENT_CENTER, b, 17, couleur)
 
 	## Portrait au coin haut extérieur + barre de vie verte posée sur le bord haut du cadre.
+	## Rainure du boîtier de barre de vie (ui/barre_vie.png) et ouverture du cadre de portrait (ui/cadre_portrait.png).
+	const BARRE_RAINURE := Rect2(132, 74, 760, 64)
+	const PORTRAIT_TROU := Rect2(168, 144, 584, 600)
+
+	## Image étirée en largeur : les deux bouts (`bout` pixels de l'image) gardent leurs proportions.
+	func _trois_morceaux(tex: Texture2D, r: Rect2, bout: float) -> void:
+		var k := r.size.y / tex.get_height()
+		var w := tex.get_width()
+		var bd := minf(bout * k, r.size.x / 2.0)
+		draw_texture_rect_region(tex, Rect2(r.position, Vector2(bd, r.size.y)), Rect2(0, 0, bout, tex.get_height()))
+		draw_texture_rect_region(tex, Rect2(r.position + Vector2(bd, 0), Vector2(r.size.x - 2.0 * bd, r.size.y)),
+			Rect2(bout, 0, w - 2.0 * bout, tex.get_height()))
+		draw_texture_rect_region(tex, Rect2(Vector2(r.end.x - bd, r.position.y), Vector2(bd, r.size.y)),
+			Rect2(w - bout, 0, bout, tex.get_height()))
+
 	func _portrait_et_vie(police: Font, b: float) -> void:
 		var k := _camp()
 		var pv := float(ecran.inc.pv_combat())
@@ -2109,17 +2124,30 @@ class VuePlateau extends Control:
 			poison = cp["poison"]
 			brulure = cp.get("brulure", 0.0)
 		var y := -CADRE - PORTRAIT + 10
-		var portrait := Rect2(Vector2(-CADRE - 16, y), Vector2(PORTRAIT, PORTRAIT)) if k == 0 \
-			else Rect2(Vector2(b + CADRE + 16 - PORTRAIT, y), Vector2(PORTRAIT, PORTRAIT))
+		# le cadre illustré du portrait est épais : le portrait rentre un peu pour qu'il tienne dans l'écran
+		var rentre := 22.0 if Donnees.texture("ui/cadre_portrait.png") != null else 0.0
+		var portrait := Rect2(Vector2(-CADRE - 16 + rentre, y + rentre * 0.3), Vector2(PORTRAIT, PORTRAIT)) if k == 0 \
+			else Rect2(Vector2(b + CADRE + 16 - PORTRAIT - rentre, y + rentre * 0.3), Vector2(PORTRAIT, PORTRAIT))
 		var barre: Rect2
 		if k == 0:
 			barre = Rect2(Vector2(portrait.end.x + 4, -CADRE - 26), Vector2(b + CADRE - portrait.end.x - 4, 24))
 		else:
 			barre = Rect2(Vector2(-CADRE, -CADRE - 26), Vector2(portrait.position.x - 4 + CADRE, 24))
+		# boîtier illustré (fer et bois) : la barre se loge dans sa rainure, les embouts débordent de chaque côté
+		var boitier: Texture2D = Donnees.texture("ui/barre_vie.png")
+		if boitier != null:
+			var kb := barre.size.y / BARRE_RAINURE.size.y
+			var zone_b := Rect2(barre.position - Vector2(0, BARRE_RAINURE.position.y * kb),
+				Vector2(barre.size.x, boitier.get_height() * kb))
+			var gx := BARRE_RAINURE.position.x * kb
+			var dx := (boitier.get_width() - BARRE_RAINURE.end.x) * kb
+			barre = Rect2(barre.position + Vector2(gx, 0), Vector2(barre.size.x - gx - dx, barre.size.y))
+			_trois_morceaux(boitier, zone_b, 300.0)
 		# barre de vie (verte), qui se vide vers l'extérieur pour l'adversaire (symétrie)
 		var f := clampf(pv / pv_max, 0.0, 1.0)
-		draw_rect(barre.grow(2), Color(0.05, 0.04, 0.03, 0.9))
-		draw_rect(barre, Color(0.12, 0.2, 0.08))
+		if boitier == null:
+			draw_rect(barre.grow(2), Color(0.05, 0.04, 0.03, 0.9))
+		draw_rect(barre, Color(0.04, 0.06, 0.03, 0.75))
 		var ff := clampf(maxf(pv_fantome, pv) / pv_max, 0.0, 1.0)
 		var fantome := Rect2(barre.position, Vector2(barre.size.x * ff, barre.size.y))
 		if k == 1:
@@ -2137,7 +2165,10 @@ class VuePlateau extends Control:
 			var rb := Rect2(barre.position, Vector2(bl, 7)) if k == 0 \
 				else Rect2(Vector2(barre.end.x - bl, barre.position.y), Vector2(bl, 7))
 			draw_rect(rb, Color(0.6, 0.78, 1))
-		draw_rect(barre, Color(0, 0, 0, 0.9), false, 2.0)
+		if boitier == null:
+			draw_rect(barre, Color(0, 0, 0, 0.9), false, 2.0)
+		draw_string_outline(police, barre.position + Vector2(8, 18), "%d / %d" % [maxf(0, pv), pv_max],
+				HORIZONTAL_ALIGNMENT_LEFT if k == 0 else HORIZONTAL_ALIGNMENT_RIGHT, barre.size.x - 16, 16, 4, Color(0, 0, 0, 0.8))
 		draw_string(police, barre.position + Vector2(8, 18), "%d / %d" % [maxf(0, pv), pv_max],
 				HORIZONTAL_ALIGNMENT_LEFT if k == 0 else HORIZONTAL_ALIGNMENT_RIGHT, barre.size.x - 16, 16, Color.WHITE)
 		# bouclier et poison
@@ -2153,17 +2184,24 @@ class VuePlateau extends Control:
 		if brulure > 0:
 			RenduCarte.icone(self, Vector2(x, barre.position.y + 12), "brulure", 9)
 			draw_string(police, Vector2(x + 12, barre.position.y + 18), str(roundi(brulure)), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
-		# nom au-dessus de la barre
+		# nom dans la barre, du côté opposé aux PV
 		var nom := "Toi" if k == 0 else ("Monstres" if ecran.duel_pve else "Adversaire")
-		draw_string(police, Vector2(barre.position.x, barre.position.y - 8), nom,
-				HORIZONTAL_ALIGNMENT_LEFT if k == 0 else HORIZONTAL_ALIGNMENT_RIGHT, barre.size.x, 18, Color(0.95, 0.9, 0.8))
+		var al := HORIZONTAL_ALIGNMENT_RIGHT if k == 0 else HORIZONTAL_ALIGNMENT_LEFT
+		draw_string_outline(police, barre.position + Vector2(8, 18), nom, al, barre.size.x - 16, 17, 4, Color(0, 0, 0, 0.8))
+		draw_string(police, barre.position + Vector2(8, 18), nom, al, barre.size.x - 16, 17, Color(0.98, 0.94, 0.85))
 		# portrait
 		var tex: Texture2D = _image_portrait(k)
 		draw_rect(portrait.grow(3), Color(0.08, 0.05, 0.03))
 		if tex != null:
 			var cote: float = tex.get_width()
 			draw_texture_rect_region(tex, portrait, Rect2(0, 0, cote, minf(cote, tex.get_height())))
-		draw_rect(portrait.grow(3), Color(0.55, 0.42, 0.25), false, 3.0)
+		var cadre_p: Texture2D = Donnees.texture("ui/cadre_portrait.png")
+		if cadre_p != null:   # cadre illustré (bois et coins de fer) : son ouverture épouse le portrait
+			var kp := (portrait.size.x + 6.0) / PORTRAIT_TROU.size.x
+			draw_texture_rect(cadre_p, Rect2(portrait.position - Vector2(3, 3) - PORTRAIT_TROU.position * kp,
+				Vector2(cadre_p.get_width(), cadre_p.get_height()) * kp), false)
+		else:
+			draw_rect(portrait.grow(3), Color(0.55, 0.42, 0.25), false, 3.0)
 
 	func _image_portrait(k: int) -> Texture2D:
 		if k == 0:
