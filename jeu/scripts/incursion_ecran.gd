@@ -52,6 +52,7 @@ var vise_neuf := false
 var bouton_combat: Button
 var bulle: PanelContainer          # détail d'une carte touchée (à tout moment)
 var bulle_temps := 0.0
+var voile_detail: ColorRect       # fond grisé derrière le détail d'une carte
 
 # --- Combat B (prototype) : file d'initiative entre les plateaux --------------------------------
 const ECART_B := 200.0           # écart entre les plateaux quand la file est affichée
@@ -150,6 +151,18 @@ func _ready() -> void:
 	bouton_combat.theme_type_variation = "BoutonAction"
 	bouton_combat.pressed.connect(func(): Sons.jouer("clic", -6.0, 0.03); _lancer(inc.phase == "preparation_pve"))
 	add_child(bouton_combat)
+	voile_detail = ColorRect.new()
+	voile_detail.color = Color(0.02, 0.02, 0.02, 0.68)
+	voile_detail.set_anchors_preset(Control.PRESET_FULL_RECT)
+	voile_detail.visible = false
+	voile_detail.gui_input.connect(func(ev: InputEvent):
+		if (ev is InputEventMouseButton or ev is InputEventScreenTouch) and ev.pressed:
+			bulle.visible = false
+			voile_detail.visible = false
+			if duel == null:
+				selection = {}
+				rafraichir())
+	add_child(voile_detail)
 	bulle = PanelContainer.new()
 	bulle.add_theme_stylebox_override("panel", Donnees.style_panneau(10))
 	bulle.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -280,6 +293,7 @@ func _process(delta: float) -> void:
 		appui["t"] += delta
 		if appui["t"] >= DELAI_PRISE:
 			_prendre()
+	voile_detail.visible = bulle.visible
 	if bulle.visible:
 		bulle_temps -= delta
 		if bulle_temps <= 0.0:
@@ -1181,35 +1195,33 @@ func montrer_detail(role: String, c: Vector2i) -> void:
 	h.add_theme_constant_override("separation", 14)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var g := GrandeCarte.new(d, int(carte["niveau"]), valeurs)
-	g.custom_minimum_size = Vector2(170, 210)
-	h.add_child(g)
+	var hg := minf(get_viewport_rect().size.y * 0.74, 520.0)   # grande, pour profiter de l'illustration
+	g.custom_minimum_size = Vector2(hg * 0.81, hg)
+	var marge_g := MarginContainer.new()   # le cadre illustré de la carte déborde un peu de sa case
+	for cote in ["left", "top", "right", "bottom"]:
+		marge_g.add_theme_constant_override("margin_" + cote, 14)
+	marge_g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marge_g.add_child(g)
+	h.add_child(marge_g)
 	var l := Label.new()
 	var tb := Cartes.texte_bonus(carte)
 	l.text = "%s — niveau %d\n%s\n%s\n\n%s%s" % [d["nom"], carte["niveau"], Cartes.texte_types(d), Cartes.texte_familles(d),
 		Cartes.resume(d, int(carte["niveau"])), ("\n\nBonus acquis : " + tb) if tb != "" else ""]
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(260, 0)
-	l.add_theme_font_size_override("font_size", 15)
+	l.custom_minimum_size = Vector2(320, 0)
+	l.add_theme_font_size_override("font_size", 19)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(l)
 	bulle.add_child(h)
+	move_child(voile_detail, -1)
 	move_child(bulle, -1)
 	bulle.reset_size()
-	var cadre: Rect2
-	if duel != null:
-		var autre := vue_adverse if camp == 0 else vue_joueur
-		cadre = Rect2(autre.position, autre.size)
-	elif role == "reserve":
-		cadre = Rect2(vue_joueur.position, vue_joueur.size)
-	else:
-		cadre = zone_droite
+	# au centre de l'écran, sur un fond grisé ; toucher n'importe où la referme
 	(func():
 		bulle.reset_size()
-		var pos := cadre.position + (cadre.size - bulle.size) / 2.0
-		if duel == null and role == "joueur":
-			pos.y = cadre.position.y + 10.0   # en haut de la partie droite, au-dessus du bouton de combat
-		bulle.position = pos).call_deferred()
+		bulle.position = (get_viewport_rect().size - bulle.size) / 2.0).call_deferred()
 	bulle.visible = true
-	bulle_temps = 3.5 if duel != null else 6.0
+	bulle_temps = INF
 	if _mode_b() and etat_b == "placement" and role == "joueur" and (duel as DuelMelee).placements[0].has(i):
 		file_sel = i
 		file_action.queue_redraw()
@@ -2085,6 +2097,46 @@ class VuePlateau extends Control:
 	const BARRE_RAINURE := Rect2(132, 74, 760, 64)
 	const PORTRAIT_TROU := Rect2(168, 144, 584, 600)
 
+	## Couleur de la jauge selon la vie : vert, jaune vers la moitié, rouge sous le quart.
+	static func couleur_vie(f: float) -> Color:
+		var vert := Color(0.3, 0.72, 0.22)
+		var jaune := Color(0.9, 0.76, 0.2)
+		var rouge := Color(0.86, 0.22, 0.15)
+		if f >= 0.5:
+			return jaune.lerp(vert, (f - 0.5) / 0.5)
+		return rouge.lerp(jaune, clampf((f - 0.2) / 0.3, 0.0, 1.0))
+
+	## Jauge de vie en relief : dégradé vertical, reflet sur le dessus, ombre contre la rainure, graduations
+	## (tous les 10 PV, plus marquées tous les 50 ; tous les 25/100 pour les grosses réserves) ; elle palpite
+	## quand il reste moins d'un quart de la vie.
+	func _jauge(barre: Rect2, plein: Rect2, f: float, pv_max: float) -> void:
+		var c := couleur_vie(f)
+		if f < 0.25 and f > 0.0:
+			c = c.lightened(0.1 * (0.5 + 0.5 * sin(Time.get_ticks_msec() / 160.0)))
+		var h := plein.size.y
+		var bandes := 8
+		for j in bandes:   # du haut (clair) vers le bas (sombre)
+			var t := float(j) / (bandes - 1)
+			var cj := c.lightened(0.28 * (1.0 - t / 0.45)) if t < 0.45 else c.darkened(0.45 * (t - 0.45) / 0.55)
+			draw_rect(Rect2(plein.position + Vector2(0, h * j / bandes), Vector2(plein.size.x, h / bandes + 0.5)), cj)
+		if plein.size.x > 4.0:   # reflet brillant, un peu en retrait des bouts
+			draw_rect(Rect2(plein.position + Vector2(2, h * 0.12), Vector2(plein.size.x - 4, h * 0.14)), Color(1, 1, 1, 0.28))
+		# graduations, sur toute la rainure (pleine ou vide)
+		var pas := 10.0 if pv_max <= 200.0 else 25.0
+		var fort := 50.0 if pv_max <= 200.0 else 100.0
+		var v := pas
+		while v < pv_max - 0.5:
+			var x := barre.position.x + barre.size.x * v / pv_max
+			if _camp() == 1:
+				x = barre.end.x - barre.size.x * v / pv_max
+			var marque := is_zero_approx(fmod(v, fort))
+			var hm := h if marque else h * 0.45
+			draw_line(Vector2(x, barre.end.y - hm), Vector2(x, barre.end.y), Color(0, 0, 0, 0.5 if marque else 0.32), 2.0 if marque else 1.0)
+			v += pas
+		# ombre intérieure contre le bois de la rainure
+		draw_rect(Rect2(barre.position, Vector2(barre.size.x, 3)), Color(0, 0, 0, 0.45))
+		draw_rect(Rect2(barre.position + Vector2(0, h - 2), Vector2(barre.size.x, 2)), Color(0, 0, 0, 0.35))
+
 	## Image étirée en largeur : les deux bouts (`bout` pixels de l'image) gardent leurs proportions.
 	func _trois_morceaux(tex: Texture2D, r: Rect2, bout: float) -> void:
 		var k := r.size.y / tex.get_height()
@@ -2143,10 +2195,9 @@ class VuePlateau extends Control:
 		var plein := Rect2(barre.position, Vector2(barre.size.x * f, barre.size.y))
 		if k == 1:
 			plein = Rect2(Vector2(barre.end.x - barre.size.x * f, barre.position.y), Vector2(barre.size.x * f, barre.size.y))
-		draw_rect(plein, Color(0.3, 0.72, 0.22))
+		_jauge(barre, plein, f, pv_max)
 		if flash_barre > 0.0:
 			draw_rect(barre.grow(2), Color(1, 1, 1, 0.55 * flash_barre))
-		draw_rect(Rect2(plein.position, Vector2(plein.size.x, 6)), Color(0.5, 0.88, 0.38))
 		if bouclier > 0:
 			var bl := minf(barre.size.x, barre.size.x * bouclier / pv_max)
 			var rb := Rect2(barre.position, Vector2(bl, 7)) if k == 0 \
