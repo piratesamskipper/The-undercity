@@ -1047,9 +1047,10 @@ func _trois_plaques() -> void:
 	panneau.add_child(bloc)
 	var titre := 24.0   # nom du choix sous chaque plaque
 	var ecart := 116.0  # entre les deux plaques du bas, la place du bouton
-	var d := floorf(minf((w - ecart) / 2.05, (h - titre - 44.0) / 1.85))
-	var y_bas := d * 0.85
-	var haut := clampf((h - (y_bas + d + titre + 44.0)) / 2.0, 0.0, 40.0)   # un peu d'air sous la consigne
+	# le rebord illustré déborde un peu du carré de chaque choix, et le nom passe dessous
+	var d := floorf(minf((w - ecart) / 2.05, (h - 70.0) / 2.02))
+	var y_bas := d * 0.9
+	var haut := clampf((h - (y_bas + d * 1.12 + 70.0)) / 2.0, 0.0, 40.0)   # un peu d'air sous la consigne
 	y_bas += haut
 	var places := [Vector2((w - d) / 2.0, haut), Vector2(w / 2.0 - ecart / 2.0 - d, y_bas), Vector2(w / 2.0 + ecart / 2.0, y_bas)]
 	for i in mini(inc.options.size(), 3):
@@ -1060,7 +1061,7 @@ func _trois_plaques() -> void:
 		o.position = places[i]
 		o.size = Vector2(d, d + titre)
 		bloc.add_child(o)
-	bloc.y_detail = y_bas + d + titre + 6.0
+	bloc.y_detail = y_bas + d * 1.12 + 30.0
 	var b := Button.new()
 	var cote := 96.0
 	b.text = "Ouvrir" if vise_choix >= 0 else "?"
@@ -2772,12 +2773,24 @@ class OptionCarte extends Control:
 
 	## Trou ouvert selon la zone (puits des égouts, tombe des catacombes, caverne de l'Underdark), la
 	## récompense au fond ; l'ombre du bord mange les coins de la carte. Désigné, la récompense monte.
+	## Rebords illustrés (images/cadre/trou_<nom>.png) : taille de l'image, centre et rayon du trou dedans.
+	const TROUS := [
+		{"image": "cadre/trou_puits.png", "centre": Vector2(239.0, 257.1), "rayon": 157.0},
+		{"image": "cadre/trou_tombe.png", "centre": Vector2(259.4, 248.1), "rayon": 167.8},
+		{"image": "cadre/trou_caverne.png", "centre": Vector2(254.7, 254.9), "rayon": 156.0},
+	]
+
 	func _dessiner_plaque(police: Font) -> void:
 		var d := size.x
 		var c := Vector2(d / 2.0, d / 2.0)
+		var z: int = ecran.inc.zone()
+		var trou: Dictionary = TROUS[z - 1]
+		var tex: Texture2D = Donnees.texture(trou["image"])
+		if tex != null:
+			_dessiner_trou_illustre(police, c, d * 0.38, z, trou, tex)
+			return
 		var rayon := d * 0.43
 		var t := Time.get_ticks_msec() / 1000.0
-		var z: int = ecran.inc.zone()
 		var contour := _contour(c, rayon, z)
 		var bord := _contour(c, rayon * 1.075, z)
 		var pierre: Color = [Color(0.3, 0.28, 0.25), Color(0.36, 0.34, 0.3), Color(0.22, 0.2, 0.24)][z - 1]
@@ -2832,6 +2845,39 @@ class OptionCarte extends Control:
 			tt -= 1
 		draw_string_outline(police, Vector2(0, d + 16), titre, HORIZONTAL_ALIGNMENT_CENTER, size.x, tt, 4, Color(0, 0, 0, 0.8))
 		draw_string(police, Vector2(0, d + 16), titre, HORIZONTAL_ALIGNMENT_CENTER, size.x, tt, Color(0.95, 0.82, 0.45))
+		queue_redraw()
+
+	## Trou au rebord illustré : fond noir, récompense, ombre intérieure, puis le rebord par-dessus.
+	func _dessiner_trou_illustre(police: Font, c: Vector2, rayon: float, z: int, trou: Dictionary, tex: Texture2D) -> void:
+		var d := size.x
+		var t := Time.get_ticks_msec() / 1000.0
+		var k := rayon / float(trou["rayon"])
+		var r_img := Rect2(c - (trou["centre"] as Vector2) * k, tex.get_size() * k)
+		draw_texture_rect(tex, Rect2(r_img.position + Vector2(4, 8), r_img.size), false, Color(0, 0, 0, 0.5))   # ombre portée
+		draw_colored_polygon(_contour(c, rayon * 1.12, z), Color(0.03, 0.03, 0.03))
+		if z == 1:   # reflet d'eau au fond du puits
+			draw_arc(c + Vector2(0, rayon * 0.35), rayon * (0.45 + 0.04 * sin(t * 2.0)), PI * 1.1, PI * 1.9, 20, Color(0.4, 0.6, 0.6, 0.25), 2.0)
+		var cote := rayon * (2.1 if z == 2 else 1.75) * (1.0 + 0.08 * ouverture)
+		var zone := Rect2(c - Vector2(cote, cote) / 2.0 + Vector2(0, -4.0 * ouverture), Vector2(cote, cote))
+		var td := _recompense(zone, police)
+		var n := 10
+		for j in n:
+			var f := float(j) / n
+			var a := (0.92 - 0.3 * ouverture) * pow(1.0 - f, 1.7)
+			draw_polyline(_contour(c, rayon * (1.12 - 0.42 * f), z), Color(0, 0, 0, a), rayon * 0.42 / n + 1.5, true)
+		draw_texture_rect(tex, r_img, false)
+		if ouverture > 0.02:   # choix désigné : liseré doré qui palpite autour
+			var a := ouverture * (0.55 + 0.25 * sin(Time.get_ticks_msec() / 180.0))
+			for j in 3:
+				draw_polyline(_contour(c, rayon * 1.58 + 3 + j * 4, z), Color(1, 0.8, 0.35, a / (j + 1.5)), 4.0, true)
+		var titre: String = td[0]
+		detail_txt = titre + " — " + String(td[1]).replace("\n", " · ")
+		var tt := 20
+		while tt > 13 and police.get_string_size(titre, HORIZONTAL_ALIGNMENT_LEFT, -1, tt).x > size.x:
+			tt -= 1
+		var y_t := c.y + rayon * 1.55 + 14
+		draw_string_outline(police, Vector2(0, y_t), titre, HORIZONTAL_ALIGNMENT_CENTER, size.x, tt, 4, Color(0, 0, 0, 0.8))
+		draw_string(police, Vector2(0, y_t), titre, HORIZONTAL_ALIGNMENT_CENTER, size.x, tt, Color(0.95, 0.82, 0.45))
 		queue_redraw()
 
 	## Contour fermé du trou : cercle (puits), rectangle aux coins arrondis (tombe), cercle bosselé (caverne).
