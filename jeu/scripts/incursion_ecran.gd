@@ -1046,10 +1046,13 @@ func _trois_plaques() -> void:
 	bloc.custom_minimum_size = Vector2(w, h)
 	panneau.add_child(bloc)
 	var titre := 24.0   # nom du choix sous chaque plaque
-	var ecart := 116.0  # entre les deux plaques du bas, la place du bouton
-	# le rebord illustré déborde un peu du carré de chaque choix, et le nom passe dessous
-	var d := floorf(minf((w - ecart) / 2.05, (h - 70.0) / 2.02))
-	var y_bas := d * 0.9
+	var bw := 140.0     # bouton Ouvrir, entre les deux trous du bas
+	var bh := 54.0
+	# le rebord illustré déborde d'environ 9 % de chaque côté du carré du choix : les deux trous du bas
+	# s'écartent assez pour que le bouton passe entre eux sans qu'aucun rebord ne morde sur un autre
+	var d := floorf(minf((w - bw - 10.0) / 2.36, (h - 70.0) / 2.04))
+	var ecart := bw + 10.0 + d * 0.18
+	var y_bas := maxf(d * 0.9, d * 0.59 + bh / 2.0 + 44.0)   # le bouton passe sous le nom du trou du haut
 	var haut := clampf((h - (y_bas + d * 1.12 + 70.0)) / 2.0, 0.0, 40.0)   # un peu d'air sous la consigne
 	y_bas += haut
 	var places := [Vector2((w - d) / 2.0, haut), Vector2(w / 2.0 - ecart / 2.0 - d, y_bas), Vector2(w / 2.0 + ecart / 2.0, y_bas)]
@@ -1063,18 +1066,13 @@ func _trois_plaques() -> void:
 		bloc.add_child(o)
 	bloc.y_detail = y_bas + d * 1.12 + 30.0
 	var b := Button.new()
-	var cote := 96.0
-	b.text = "Ouvrir" if vise_choix >= 0 else "?"
+	b.theme_type_variation = "BoutonAction"   # la dalle de pierre du bouton d'action
+	b.text = "Ouvrir" if vise_choix >= 0 else "Choisis"
 	b.disabled = vise_choix < 0
-	b.add_theme_font_size_override("font_size", 22 if vise_choix >= 0 else 36)
-	for etat in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var st := _style_bouton(Color(0.16, 0.13, 0.1, 0.95) if vise_choix < 0 else Color(0.42, 0.28, 0.1),
-			Color(0.45, 0.4, 0.33) if vise_choix < 0 else Color(1, 0.82, 0.4))
-		st.set_corner_radius_all(int(cote / 2.0))
-		st.set_content_margin_all(4)
-		b.add_theme_stylebox_override(etat, st)
-	b.position = Vector2(w / 2.0 - cote / 2.0, haut + d + 30.0)
-	b.size = Vector2(cote, cote)
+	b.add_theme_font_size_override("font_size", 24)
+	b.position = Vector2(w / 2.0 - bw / 2.0, y_bas + d / 2.0 - bh / 2.0)
+	b.size = Vector2(bw, bh)
+	b.pressed.connect(func(): Sons.jouer("clic", -6.0, 0.03))
 	b.pressed.connect(_confirmer_vise)
 	bloc.add_child(b)
 
