@@ -137,12 +137,7 @@ func _ready() -> void:
 	add_child(onglet)
 
 	banniere = PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.05, 0.04, 0.92)
-	style.border_color = Color(0.6, 0.48, 0.3)
-	style.set_border_width_all(3)
-	style.set_content_margin_all(18)
-	banniere.add_theme_stylebox_override("panel", style)
+	banniere.add_theme_stylebox_override("panel", Donnees.style_panneau(18))
 	add_child(banniere)
 
 	effets = CoucheEffets.new()
@@ -156,15 +151,7 @@ func _ready() -> void:
 	bouton_combat.pressed.connect(func(): Sons.jouer("clic", -6.0, 0.03); _lancer(inc.phase == "preparation_pve"))
 	add_child(bouton_combat)
 	bulle = PanelContainer.new()
-	var st_bulle := StyleBoxFlat.new()
-	st_bulle.bg_color = Color(0.06, 0.05, 0.04, 0.95)
-	st_bulle.border_color = Color(0.75, 0.6, 0.35)
-	st_bulle.set_border_width_all(2)
-	st_bulle.set_corner_radius_all(8)
-	st_bulle.set_content_margin_all(12)
-	st_bulle.shadow_color = Color(0, 0, 0, 0.6)
-	st_bulle.shadow_size = 12
-	bulle.add_theme_stylebox_override("panel", st_bulle)
+	bulle.add_theme_stylebox_override("panel", Donnees.style_panneau(10))
 	bulle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bulle.visible = false
 	add_child(bulle)
@@ -945,7 +932,7 @@ func _motifs_realises() -> int:
 		var id: String = m["id"]
 		var d: Dictionary = defs[id]
 		var cadre := PanelContainer.new()
-		cadre.add_theme_stylebox_override("panel", _style_bouton(Color(0.1, 0.12, 0.2, 0.92), Color(0.6, 0.85, 1.0)))
+		cadre.add_theme_stylebox_override("panel", Donnees.style_panneau(12))
 		var boite := VBoxContainer.new()
 		cadre.add_child(boite)
 		var t := _texte("✦ Motif réalisé : %s" % d["nom"], Color(0.75, 0.92, 1.0), boite)

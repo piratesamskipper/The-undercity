@@ -216,6 +216,31 @@ func theme_tactile() -> Theme:
 	return t
 
 
+## Panneau commun (bulle de détail, bannière de fin de combat, grimoire) : cadre de poutres aux coins de fer
+## autour d'un cuir sombre (images/ui/panneau.png, tiré du cadre de portrait), coins fixes, poutres et cuir étirés.
+## Sans l'image, un panneau sombre à liseré doré.
+func style_panneau(marge := 14.0) -> StyleBox:
+	var tex: Texture2D = texture("ui/panneau.png")
+	if tex == null:
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.06, 0.05, 0.04, 0.94)
+		st.border_color = Color(0.7, 0.55, 0.32)
+		st.set_border_width_all(2)
+		st.set_corner_radius_all(6)
+		st.set_content_margin_all(marge)
+		return st
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.texture_margin_left = 25
+	sb.texture_margin_right = 25
+	sb.texture_margin_top = 22
+	sb.texture_margin_bottom = 25
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sb.set_content_margin_all(marge + 12.0)
+	return sb
+
+
 ## Skin des boutons : image et largeur des bouts (en pixels de l'image) qui ne s'étirent pas.
 const BOUTONS_PIERRE := {
 	"Button": ["res://images/ui/bouton_pierre.png", 110.0],
