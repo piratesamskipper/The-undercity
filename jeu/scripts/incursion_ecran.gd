@@ -886,17 +886,18 @@ func _remplir_panneau() -> void:
 			_trois_plaques()
 		"monstres":
 			_titre("Étage %d — des monstres barrent le passage" % inc.etage)
-			_texte("Choisis ton adversaire : plus il est redoutable, plus la récompense est grosse.")
+			_texte("Choisis ton adversaire : plus il est redoutable, plus la récompense est grosse. Touche un groupe pour le voir de près.")
 			var ligne := HBoxContainer.new()
 			ligne.add_theme_constant_override("separation", 10)
 			var larg := (zone_droite.size.x - 16 - 20) / 3.0
 			for i in inc.monstres.size():
 				var k := i
 				var g: Dictionary = inc.monstres[i]
-				ligne.add_child(OptionCarte.new(self, {"type": "groupe", "groupe": g},
-					func(): inc.choisir_monstre(k); rafraichir(), Vector2(larg, minf(zone_droite.size.y - 190, larg * 1.9)), k))
+				var om := OptionCarte.new(self, {"type": "groupe", "groupe": g},
+					func(): inc.choisir_monstre(k); rafraichir(), Vector2(larg, minf(zone_droite.size.y - 130, larg * 1.9)), k)
+				om.en_grand = true
+				ligne.add_child(om)
 			panneau.add_child(ligne)
-			_confirmation("⚔  Affronter ce groupe", inc.monstres)
 		"preparation_pve", "preparation_jcj":
 			var pve: bool = inc.phase == "preparation_pve"
 			_titre("Préparation — " + ("combat contre : %s (%s)" % [inc.groupe.get("nom", "monstres"),
@@ -916,10 +917,11 @@ func _remplir_panneau() -> void:
 			var larg := (zone_droite.size.x - 20 - 20) / 3.0
 			for i in inc.choix_niveau.size():
 				var k := i
-				ligne.add_child(OptionCarte.new(self, inc.choix_niveau[i], func(): inc.choisir_niveau(k); rafraichir(),
-					Vector2(larg, minf(zone_droite.size.y - 200, larg * 1.75)), k))
+				var on := OptionCarte.new(self, inc.choix_niveau[i], func(): inc.choisir_niveau(k); rafraichir(),
+					Vector2(larg, minf(zone_droite.size.y - 140, larg * 1.75)), k)
+				on.en_grand = true
+				ligne.add_child(on)
 			panneau.add_child(ligne)
-			_confirmation("Prendre cette récompense", inc.choix_niveau)
 			_texte_talents()
 		"palier":
 			_titre("Étage %d franchi" % inc.etage)
@@ -1016,25 +1018,6 @@ func _grimoire() -> void:
 		ligne.add_child(col)
 	panneau.add_child(ligne)
 	_bouton(panneau, "Fermer le grimoire", func(): grimoire_ouvert = false; rafraichir(), 0, 48)
-
-
-## Bouton de confirmation sous une rangée de choix : grisé tant que rien n'est désigné.
-func _confirmation(texte: String, liste: Array) -> void:
-	var b := _bouton(panneau, texte if vise_choix >= 0 and vise_choix < liste.size()
-		else "Touche un choix pour le regarder de plus près", _confirmer_vise, 0, 60)
-	b.disabled = vise_choix < 0
-	b.add_theme_font_size_override("font_size", 22)
-	if vise_choix >= 0:
-		b.theme_type_variation = "BoutonAction"
-
-
-func _confirmer_vise() -> void:
-	for l in panneau.get_children():
-		if l is HBoxContainer or l is TroisPlaques:
-			for o in l.get_children():
-				if o is OptionCarte and o.indice == vise_choix:
-					o.confirmer()
-					return
 
 
 ## Trois trous en triangle (un en haut, deux en bas) ; en toucher un ouvre sa récompense en grand (VueChoix).
@@ -2664,6 +2647,8 @@ class OptionCarte extends Control:
 	var ouverture := 0.0   # 0 → 1 quand le choix est désigné (porte qui s'ouvre, carte qui se soulève)
 	var zone_carte := Rect2()   # où la carte est dessinée (pour son envol au recrutement)
 	var grand := false          # vue en grand d'un trou : seule la récompense, sur toute la surface
+	var en_grand := false       # toucher ce choix l'ouvre en grand (VueChoix) au lieu de le désigner
+	var cases_groupe := []      # groupe de monstres : [cases à l'écran, carte] de chaque carte, pour en lire le détail
 
 	func _init(e, o: Dictionary, a: Callable, taille := Vector2(190, 300), k := -1) -> void:
 		ecran = e
@@ -2749,12 +2734,14 @@ class OptionCarte extends Control:
 						maxi = Vector2i(maxi.x if maxi.x > q.x + 1 else q.x + 1, maxi.y if maxi.y > q.y + 1 else q.y + 1)
 				var c_t := minf((zone.size.x - 8) / maxi.x, (zone.size.y - 8) / maxi.y)
 				var o := zone.position + (zone.size - Vector2(maxi) * c_t) / 2.0
+				cases_groupe.clear()
 				for c in g["plateau"]:
 					var d: Dictionary = ecran.defs[c["id"]]
 					var cellules := []
 					for q in Cartes.cases(d, c["ancre"]):
 						cellules.append(Rect2(o + Vector2(q) * c_t + Vector2(1, 1), Vector2.ONE * (c_t - 2)))
 					RenduCarte.dessiner(self, cellules, d, int(c["niveau"]), -1.0, 0.0, false, {}, {}, false)
+					cases_groupe.append([cellules, c])
 				draw_rect(zone, COULEURS_DIFFICULTE[k], false, 3.0)
 				titre = "%s · %s" % [g["nom"], Incursion.DIFFICULTES[k]["nom"]]
 				detail = "%d cartes\nVictoire : +%d butin, +%d XP" % [g["plateau"].size(), g["butin"], g["xp"]]
@@ -3001,7 +2988,7 @@ class OptionCarte extends Control:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			Sons.jouer("clic", -6.0, 0.03)
 			accept_event()
-			if plaque:   # un trou : la récompense monte du fond, en grand, sur fond grisé
+			if plaque or en_grand:   # la récompense vient au premier plan, en grand, sur fond grisé
 				VueChoix.ouvrir(ecran, self)
 			elif indice < 0 or ecran.vise_choix == indice:   # second toucher sur le même choix : on confirme
 				confirmer()
@@ -3692,8 +3679,9 @@ class VueChoix extends Control:
 		var g := source.get_global_transform()
 		var zc: Rect2 = source.zone_carte if source.zone_carte.size.x > 0.0 else Rect2(source.size * 0.2, source.size * 0.6)
 		depart = Rect2(g * zc.position, zc.size * g.get_scale())
-		var hg := minf(ecr.y * 0.66, 470.0)
-		var larg := hg * 0.81 if source.option.get("type", "") in ["carte", "amelioration"] else hg
+		var type: String = source.option.get("type", "")
+		var hg := minf(ecr.y * (0.74 if type == "groupe" else 0.66), 540.0 if type == "groupe" else 470.0)
+		var larg := hg * 0.81 if type in ["carte", "amelioration"] else hg
 		var largeur_txt := 330.0
 		var x0 := (ecr.x - (larg + 30.0 + largeur_txt)) / 2.0
 		cible = Rect2(Vector2(x0, (ecr.y - hg) / 2.0 - 20.0), Vector2(larg, hg))
@@ -3724,7 +3712,7 @@ class VueChoix extends Control:
 		boutons = HBoxContainer.new()
 		boutons.add_theme_constant_override("separation", 18)
 		var prendre := Button.new()
-		prendre.text = "Prendre"
+		prendre.text = "Affronter" if type == "groupe" else "Prendre"
 		prendre.theme_type_variation = "BoutonAction"
 		prendre.custom_minimum_size = Vector2(190, 58)
 		prendre.add_theme_font_size_override("font_size", 24)
@@ -3753,6 +3741,8 @@ class VueChoix extends Control:
 		var morceaux := grande.detail_txt.split("\n", true, 1)
 		titre.text = morceaux[0]
 		texte.text = morceaux[1] if morceaux.size() > 1 else ""
+		if grande.option.get("type", "") == "groupe":
+			texte.text += "\n\nTouche une carte pour la lire."
 		queue_redraw()
 
 	func _process(delta: float) -> void:
@@ -3768,9 +3758,59 @@ class VueChoix extends Control:
 			draw_style_box(Donnees.style_panneau(10), p)
 
 	func _gui_input(ev: InputEvent) -> void:
-		if (ev is InputEventMouseButton or ev is InputEventScreenTouch) and ev.pressed and t >= 1.0:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and t >= 1.0:
 			accept_event()
+			var p: Vector2 = ev.position - grande.position
+			for cg in grande.cases_groupe:   # une carte du groupe touchée : sa fiche, par-dessus
+				for r in cg[0]:
+					if r.has_point(p):
+						_fiche(cg[1])
+						return
+			if Rect2(Vector2.ZERO, grande.size).has_point(p):
+				return
 			_retour()
+
+	## Fiche d'une carte adverse : en grand, avec son texte ; un toucher n'importe où la referme.
+	func _fiche(carte: Dictionary) -> void:
+		Sons.jouer("carte", -8.0)
+		var d: Dictionary = ecran.defs[carte["id"]]
+		var f := ColorRect.new()
+		f.color = Color(0.01, 0.01, 0.01, 0.75)
+		f.set_anchors_preset(Control.PRESET_FULL_RECT)
+		f.size = size
+		f.mouse_filter = Control.MOUSE_FILTER_STOP
+		f.gui_input.connect(func(e: InputEvent):
+			if e is InputEventMouseButton and e.pressed:
+				f.queue_free())
+		add_child(f)
+		var panneau := PanelContainer.new()
+		panneau.add_theme_stylebox_override("panel", Donnees.style_panneau(14))
+		panneau.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 14)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var hg := minf(size.y * 0.74, 520.0)
+		var g := GrandeCarte.new(d, int(carte["niveau"]), Cartes.valeurs(d, carte))
+		g.custom_minimum_size = Vector2(hg * 0.81, hg)
+		var m := MarginContainer.new()
+		for cote in ["left", "top", "right", "bottom"]:
+			m.add_theme_constant_override("margin_" + cote, 14)
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		m.add_child(g)
+		h.add_child(m)
+		var l := Label.new()
+		l.text = "%s — niveau %d\n%s\n%s\n\n%s" % [d["nom"], carte["niveau"], Cartes.texte_types(d), Cartes.texte_familles(d),
+			Cartes.resume(d, int(carte["niveau"]))]
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(320, 0)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l.add_theme_font_size_override("font_size", 19)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(l)
+		panneau.add_child(h)
+		f.add_child(panneau)
+		panneau.reset_size()
+		panneau.position = (size - panneau.get_combined_minimum_size()) / 2.0
 
 	func _retour() -> void:
 		Sons.jouer("clic", -8.0, 0.03)
