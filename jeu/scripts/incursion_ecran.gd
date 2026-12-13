@@ -882,7 +882,7 @@ func _remplir_panneau() -> void:
 			_titre("Étage %d — %s · %s passage" % [inc.etage, inc.nom_zone(), "premier" if inc.porte == 1 else "second"])
 			if inc.porte == 2 and inc.dernier != "":
 				_texte(inc.dernier, Color(0.95, 0.8, 0.3))
-			_texte(["Trois puits", "Trois tombes ouvertes", "Trois cavernes"][inc.zone() - 1] + " : touche-en un pour voir de plus près ce qui t'attend au fond, puis Ouvrir.")
+			_texte(["Trois puits", "Trois tombes ouvertes", "Trois cavernes"][inc.zone() - 1] + " : touche-en un pour voir de plus près ce qui t'attend au fond.")
 			_trois_plaques()
 		"monstres":
 			_titre("Étage %d — des monstres barrent le passage" % inc.etage)
@@ -1037,8 +1037,7 @@ func _confirmer_vise() -> void:
 					return
 
 
-## Trois plaques d'égout en triangle (une en haut, deux en bas), le bouton Ouvrir au centre ; sous le
-## triangle, le détail de la plaque désignée.
+## Trois trous en triangle (un en haut, deux en bas) ; en toucher un ouvre sa récompense en grand (VueChoix).
 func _trois_plaques() -> void:
 	var w := zone_droite.size.x - 16
 	var h := maxf(330.0, get_viewport_rect().size.y - zone_droite.position.y - 150.0)
@@ -1047,13 +1046,11 @@ func _trois_plaques() -> void:
 	bloc.custom_minimum_size = Vector2(w, h)
 	panneau.add_child(bloc)
 	var titre := 24.0   # nom du choix sous chaque plaque
-	var bw := 140.0     # bouton Ouvrir, entre les deux trous du bas
-	var bh := 54.0
 	# le rebord illustré déborde d'environ 9 % de chaque côté du carré du choix : les deux trous du bas
-	# s'écartent assez pour que le bouton passe entre eux sans qu'aucun rebord ne morde sur un autre
-	var d := floorf(minf((w - bw - 10.0) / 2.36, (h - 70.0) / 2.04))
-	var ecart := bw + 10.0 + d * 0.18
-	var y_bas := maxf(d * 0.9, d * 0.59 + bh / 2.0 + 44.0)   # le bouton passe sous le nom du trou du haut
+	# s'écartent assez pour que le nom du trou du haut passe entre eux et qu'aucun rebord ne morde sur un autre
+	var d := floorf(minf((w - 110.0) / 2.36, (h - 70.0) / 2.0))
+	var ecart := 110.0 + d * 0.18
+	var y_bas := d * 0.86
 	var haut := clampf((h - (y_bas + d * 1.12 + 70.0)) / 2.0, 0.0, 40.0)   # un peu d'air sous la consigne
 	y_bas += haut
 	var places := [Vector2((w - d) / 2.0, haut), Vector2(w / 2.0 - ecart / 2.0 - d, y_bas), Vector2(w / 2.0 + ecart / 2.0, y_bas)]
@@ -1066,16 +1063,6 @@ func _trois_plaques() -> void:
 		o.size = Vector2(d, d + titre)
 		bloc.add_child(o)
 	bloc.y_detail = y_bas + d * 1.12 + 30.0
-	var b := Button.new()
-	b.theme_type_variation = "BoutonAction"   # la dalle de pierre du bouton d'action
-	b.text = "Ouvrir" if vise_choix >= 0 else "Choisis"
-	b.disabled = vise_choix < 0
-	b.add_theme_font_size_override("font_size", 24)
-	b.position = Vector2(w / 2.0 - bw / 2.0, y_bas + d / 2.0 - bh / 2.0)
-	b.size = Vector2(bw, bh)
-	b.pressed.connect(func(): Sons.jouer("clic", -6.0, 0.03))
-	b.pressed.connect(_confirmer_vise)
-	bloc.add_child(b)
 
 
 func _style_bouton(fond: Color, bord: Color) -> StyleBoxFlat:
@@ -2654,7 +2641,7 @@ class TroisPlaques extends Control:
 	## Sous le triangle : ce que cache la plaque désignée, ou la consigne.
 	func _draw() -> void:
 		var police := ThemeDB.fallback_font
-		var texte := "Touche un choix pour le voir de plus près."
+		var texte := "Touche un trou pour voir ce qui t'attend au fond."
 		var couleur := Color(0.8, 0.78, 0.72)
 		for o in get_children():
 			if o is OptionCarte and o.indice == ecran.vise_choix and o.detail_txt != "":
@@ -2676,6 +2663,7 @@ class OptionCarte extends Control:
 	var indice := -1
 	var ouverture := 0.0   # 0 → 1 quand le choix est désigné (porte qui s'ouvre, carte qui se soulève)
 	var zone_carte := Rect2()   # où la carte est dessinée (pour son envol au recrutement)
+	var grand := false          # vue en grand d'un trou : seule la récompense, sur toute la surface
 
 	func _init(e, o: Dictionary, a: Callable, taille := Vector2(190, 300), k := -1) -> void:
 		ecran = e
@@ -2718,6 +2706,10 @@ class OptionCarte extends Control:
 	func _draw() -> void:
 		var police := ThemeDB.fallback_font
 		var r := Rect2(Vector2.ZERO, size)
+		if grand:
+			var td := _recompense(r, police)
+			detail_txt = String(td[0]) + "\n" + String(td[1])
+			return
 		if plaque:
 			_dessiner_plaque(police)
 			return
@@ -2812,16 +2804,19 @@ class OptionCarte extends Control:
 				detail = t["texte"]
 			"effectif":
 				draw_rect(zone, Color(0.2, 0.12, 0.1))
+				var ke := maxf(1.0, zone.size.x / 170.0)   # plus grand dans la vue en grand
 				for i in 5:
-					draw_circle(zone.get_center() + Vector2(-48 + i * 24, 10 + (i % 2) * 14), 14, Color(0.55, 0.35, 0.28))
-					draw_circle(zone.get_center() + Vector2(-48 + i * 24, -8 + (i % 2) * 14), 9, Color(0.65, 0.45, 0.35))
+					draw_circle(zone.get_center() + Vector2(-48 + i * 24, 10 + (i % 2) * 14) * ke, 14 * ke, Color(0.55, 0.35, 0.28))
+					draw_circle(zone.get_center() + Vector2(-48 + i * 24, -8 + (i % 2) * 14) * ke, 9 * ke, Color(0.65, 0.45, 0.35))
 				titre = "Survivants"
 				detail = "+1 effectif"
 			"butin":
 				draw_rect(zone, Color(0.18, 0.14, 0.08))
+				var kb := maxf(1.0, zone.size.x / 170.0)   # le tas grossit dans la vue en grand
 				for i in 7:
-					draw_circle(zone.get_center() + Vector2(-36 + (i % 4) * 24, 20 - (i / 4) * 18), 13, Color(0.85, 0.68, 0.25))
-					draw_arc(zone.get_center() + Vector2(-36 + (i % 4) * 24, 20 - (i / 4) * 18), 13, 0, TAU, 16, Color(0.5, 0.38, 0.1), 2)
+					var pc := zone.get_center() + Vector2(-36 + (i % 4) * 24, 20 - (i / 4) * 18) * kb
+					draw_circle(pc, 13 * kb, Color(0.85, 0.68, 0.25))
+					draw_arc(pc, 13 * kb, 0, TAU, 24, Color(0.5, 0.38, 0.1), 2 * kb)
 				titre = "Fouiller"
 				detail = "+%d butin" % option.get("n", 0)
 		return [titre, detail]
@@ -3006,7 +3001,9 @@ class OptionCarte extends Control:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			Sons.jouer("clic", -6.0, 0.03)
 			accept_event()
-			if indice < 0 or ecran.vise_choix == indice:   # second toucher sur le même choix : on confirme
+			if plaque:   # un trou : la récompense monte du fond, en grand, sur fond grisé
+				VueChoix.ouvrir(ecran, self)
+			elif indice < 0 or ecran.vise_choix == indice:   # second toucher sur le même choix : on confirme
 				confirmer()
 			else:
 				ecran.vise_choix = indice
@@ -3663,3 +3660,131 @@ class Plongee extends Control:
 				draw_string_outline(police, Vector2(0, y), ligne, HORIZONTAL_ALIGNMENT_CENTER, ecr.x, 52, 10, Color(0, 0, 0, at))
 				draw_string(police, Vector2(0, y), ligne, HORIZONTAL_ALIGNMENT_CENTER, ecr.x, 52, Color(0.95, 0.85, 0.6, at))
 				y += 64
+
+
+## Vue en grand d'un trou touché : sa récompense monte du fond jusqu'au centre de l'écran, le reste se grise.
+## « Prendre » valide le choix (une carte s'envole alors vers le plateau), « Retour » ou un toucher sur le
+## fond grisé la fait redescendre dans son trou.
+class VueChoix extends Control:
+	const DUREE := 0.35
+	var ecran
+	var source: OptionCarte
+	var grande: OptionCarte
+	var titre: Label
+	var texte: Label
+	var boutons: HBoxContainer
+	var t := 0.0
+	var sens := 1.0
+	var depart := Rect2()
+	var cible := Rect2()
+
+	static func ouvrir(e, o: OptionCarte) -> void:
+		var v := VueChoix.new()
+		v.ecran = e
+		v.source = o
+		v.set_anchors_preset(Control.PRESET_FULL_RECT)
+		v.mouse_filter = Control.MOUSE_FILTER_STOP
+		e.add_child(v)
+		v._construire()
+
+	func _construire() -> void:
+		var ecr := get_viewport_rect().size
+		var g := source.get_global_transform()
+		var zc: Rect2 = source.zone_carte if source.zone_carte.size.x > 0.0 else Rect2(source.size * 0.2, source.size * 0.6)
+		depart = Rect2(g * zc.position, zc.size * g.get_scale())
+		var hg := minf(ecr.y * 0.66, 470.0)
+		var larg := hg * 0.81 if source.option.get("type", "") in ["carte", "amelioration"] else hg
+		var largeur_txt := 330.0
+		var x0 := (ecr.x - (larg + 30.0 + largeur_txt)) / 2.0
+		cible = Rect2(Vector2(x0, (ecr.y - hg) / 2.0 - 20.0), Vector2(larg, hg))
+		grande = OptionCarte.new(ecran, source.option, source.action, cible.size, -1)
+		grande.grand = true
+		grande.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grande.scale = Vector2.ONE
+		grande.modulate = Color.WHITE
+		add_child(grande)
+		titre = Label.new()
+		titre.position = Vector2(cible.end.x + 30.0, cible.position.y + 20.0)
+		titre.size = Vector2(largeur_txt, 40.0)
+		titre.add_theme_font_size_override("font_size", 32)
+		titre.add_theme_color_override("font_color", Color(0.98, 0.82, 0.42))
+		titre.add_theme_constant_override("outline_size", 6)
+		titre.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		add_child(titre)
+		texte = Label.new()
+		texte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		texte.position = Vector2(cible.end.x + 30.0, cible.position.y + 70.0)
+		texte.size = Vector2(largeur_txt, hg - 90.0)
+		texte.add_theme_font_size_override("font_size", 21)
+		texte.add_theme_color_override("font_color", Color(0.95, 0.9, 0.8))
+		texte.add_theme_constant_override("outline_size", 5)
+		texte.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+		texte.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(texte)
+		boutons = HBoxContainer.new()
+		boutons.add_theme_constant_override("separation", 18)
+		var prendre := Button.new()
+		prendre.text = "Prendre"
+		prendre.theme_type_variation = "BoutonAction"
+		prendre.custom_minimum_size = Vector2(190, 58)
+		prendre.add_theme_font_size_override("font_size", 24)
+		prendre.pressed.connect(_prendre)
+		var retour := Button.new()
+		retour.text = "Retour"
+		retour.custom_minimum_size = Vector2(150, 58)
+		retour.add_theme_font_size_override("font_size", 22)
+		retour.pressed.connect(_retour)
+		boutons.add_child(retour)
+		boutons.add_child(prendre)
+		boutons.position = Vector2(cible.end.x + 30.0, cible.end.y - 58.0)
+		add_child(boutons)
+		_placer(0.0)
+
+	func _placer(u: float) -> void:
+		var e := 1.0 - pow(1.0 - u, 3.0)
+		grande.position = depart.position.lerp(cible.position, e)
+		grande.size = depart.size.lerp(cible.size, e)
+		grande.pivot_offset = Vector2.ZERO
+		grande.scale = Vector2.ONE
+		var a := clampf(u * 1.6 - 0.5, 0.0, 1.0)
+		texte.modulate.a = a
+		titre.modulate.a = a
+		boutons.modulate.a = a
+		var morceaux := grande.detail_txt.split("\n", true, 1)
+		titre.text = morceaux[0]
+		texte.text = morceaux[1] if morceaux.size() > 1 else ""
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		t = clampf(t + sens * delta / DUREE, 0.0, 1.0)
+		_placer(t)
+		if sens < 0.0 and t <= 0.0:
+			queue_free()
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.02, 0.02, 0.82 * t))
+		if t > 0.6:   # panneau de cuir sous le texte et les boutons, une fois la carte presque arrivée
+			var p := Rect2(titre.position - Vector2(18, 16), Vector2(texte.size.x + 36, cible.end.y - titre.position.y + 32))
+			draw_style_box(Donnees.style_panneau(10), p)
+
+	func _gui_input(ev: InputEvent) -> void:
+		if (ev is InputEventMouseButton or ev is InputEventScreenTouch) and ev.pressed and t >= 1.0:
+			accept_event()
+			_retour()
+
+	func _retour() -> void:
+		Sons.jouer("clic", -8.0, 0.03)
+		sens = -1.0
+		boutons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _prendre() -> void:
+		Sons.jouer("clic", -6.0, 0.03)
+		ecran.vise_choix = -1
+		var o: Dictionary = source.option
+		var depuis := Rect2(grande.global_position, grande.size)
+		var action: Callable = source.action
+		queue_free()
+		if o.get("type", "") == "carte" and ecran.has_method("lancer_recrue"):
+			ecran.lancer_recrue(o, depuis, action)
+		else:
+			action.call()
