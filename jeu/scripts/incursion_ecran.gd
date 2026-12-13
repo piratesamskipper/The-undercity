@@ -2702,9 +2702,14 @@ class OptionCarte extends Control:
 			var a := ouverture * (0.55 + 0.25 * sin(Time.get_ticks_msec() / 180.0))
 			for k in 3:
 				draw_rect(r.grow(3 + k * 4), Color(1, 0.8, 0.35, a / (k + 1.5)), false, 4.0)
-		draw_rect(r, Color(0.1, 0.09, 0.08, 0.92))
-		draw_rect(r, Color(0.6, 0.5, 0.35).lerp(Color(1, 0.85, 0.45), ouverture), false, 2.0 + 2.0 * ouverture)
+		var groupe: bool = option.get("type", "") == "groupe"
 		var zone := Rect2(Vector2(8, 8), Vector2(size.x - 16, size.y * 0.62))
+		if groupe:   # le cadre illustré de la rencontre remplace le rectangle ; le texte dessous sur un voile sombre
+			zone = Rect2(Vector2.ZERO, Vector2(size.x, minf(size.x * 1.15, size.y - 70.0)))
+			draw_rect(Rect2(0, zone.end.y + 2, size.x, size.y - zone.end.y - 2), Color(0.05, 0.04, 0.04, 0.75))
+		else:
+			draw_rect(r, Color(0.1, 0.09, 0.08, 0.92))
+			draw_rect(r, Color(0.6, 0.5, 0.35).lerp(Color(1, 0.85, 0.45), ouverture), false, 2.0 + 2.0 * ouverture)
 		if porte:
 			zone = _dessiner_porte()
 		var td := _recompense(zone, police)
@@ -2719,6 +2724,26 @@ class OptionCarte extends Control:
 		draw_multiline_string(police, Vector2(10, zone.end.y + 52), detail, HORIZONTAL_ALIGNMENT_CENTER, size.x - 20, 14, -1,
 				Color(0.85, 0.85, 0.8))
 
+	## Cadres des groupes de monstres par difficulté : image, marge des coins, retrait de l'ouverture (px de l'image).
+	const CADRES_RENCONTRE := [["ui/rencontre_facile.png", 80.0, 72.0],
+		["ui/rencontre_normal.png", 100.0, 90.0], ["ui/rencontre_redoutable.png", 135.0, 124.0]]
+
+	## Cadre étiré en 9 morceaux : les coins gardent leurs proportions, son ouverture tombe sur `ouv`.
+	func _neuf_morceaux(tex: Texture2D, plein: Rect2, ouv: Rect2, marge: float, retrait: float) -> void:
+		var e := (ouv.position.x - plein.position.x) / retrait
+		var m := marge * e
+		var ts := Vector2(tex.get_size())
+		var xs := [0.0, marge, ts.x - marge, ts.x]
+		var ys := [0.0, marge, ts.y - marge, ts.y]
+		var xd := [plein.position.x, plein.position.x + m, plein.end.x - m, plein.end.x]
+		var yd := [plein.position.y, plein.position.y + m, plein.end.y - m, plein.end.y]
+		for j in 3:
+			for i in 3:
+				if i == 1 and j == 1:
+					continue
+				draw_texture_rect_region(tex, Rect2(xd[i], yd[j], xd[i + 1] - xd[i], yd[j + 1] - yd[j]),
+					Rect2(xs[i], ys[j], xs[i + 1] - xs[i], ys[j + 1] - ys[j]))
+
 	## Dessine la récompense dans `zone` ; renvoie [titre, détail].
 	func _recompense(zone: Rect2, police: Font) -> Array:
 		var titre := ""
@@ -2727,7 +2752,12 @@ class OptionCarte extends Control:
 			"groupe":
 				var g: Dictionary = option["groupe"]
 				var k := int(g["difficulte"])
-				draw_rect(zone, Color(0.08, 0.07, 0.07))
+				var cadre: Array = CADRES_RENCONTRE[k]
+				var tex_c: Texture2D = Donnees.texture(cadre[0])
+				var plein := zone
+				if tex_c != null:   # le cadre illustré occupe le pourtour de la zone, le plateau va dans l'ouverture
+					zone = zone.grow(-minf(zone.size.x, zone.size.y) * 0.13)
+				draw_rect(zone.grow(2), Color(0.06, 0.05, 0.05))
 				var maxi := Vector2i.ONE
 				for c in g["plateau"]:
 					for q in Cartes.cases(ecran.defs[c["id"]], c["ancre"]):
@@ -2742,7 +2772,11 @@ class OptionCarte extends Control:
 						cellules.append(Rect2(o + Vector2(q) * c_t + Vector2(1, 1), Vector2.ONE * (c_t - 2)))
 					RenduCarte.dessiner(self, cellules, d, int(c["niveau"]), -1.0, 0.0, false, {}, {}, false)
 					cases_groupe.append([cellules, c])
-				draw_rect(zone, COULEURS_DIFFICULTE[k], false, 3.0)
+				if tex_c != null:
+					draw_rect(zone.grow(1), Color(COULEURS_DIFFICULTE[k], 0.55), false, 2.0)   # liseré discret de la difficulté
+					_neuf_morceaux(tex_c, plein, zone, cadre[1], cadre[2])
+				else:
+					draw_rect(zone, COULEURS_DIFFICULTE[k], false, 3.0)
 				titre = "%s · %s" % [g["nom"], Incursion.DIFFICULTES[k]["nom"]]
 				detail = "%d cartes\nVictoire : +%d butin, +%d XP" % [g["plateau"].size(), g["butin"], g["xp"]]
 			"carte":
