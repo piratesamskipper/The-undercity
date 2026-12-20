@@ -1,642 +1,644 @@
 [
  {
-  "id": "esclaves",
-  "nom": "Esclaves en masse",
+  "action": {
+   "degats": 13
+  },
   "faction": "HR",
-  "types": [
-   "troupe"
-  ],
   "familles": [
    "vermine"
   ],
   "forme": "2h",
+  "id": "esclaves",
+  "image": "rats/02.png",
+  "nom": "Esclaves en masse",
   "rang": 1,
-  "action": {
-   "degats": 13
-  },
   "regles": [
    {
-    "genre": "passif",
-    "effet": "principale",
-    "valeur": 2,
     "cible": "soi",
+    "effet": "principale",
     "filtre": "",
+    "genre": "passif",
     "par": "toutes",
-    "par_filtre": "meme_famille"
+    "par_filtre": "meme_famille",
+    "valeur": 2
    }
   ],
-  "image": "rats/02.png",
-  "robustesse": "robuste"
- },
- {
-  "id": "surineur",
-  "nom": "Surineur",
-  "faction": "HR",
+  "robustesse": "robuste",
   "types": [
    "troupe"
-  ],
+  ]
+ },
+ {
+  "action": {
+   "degats": 10
+  },
+  "faction": "HR",
   "familles": [
    "assassin"
   ],
   "forme": "1",
+  "id": "surineur",
+  "image": "rats/05.png",
+  "nom": "Surineur",
   "rang": 1,
-  "action": {
-   "degats": 10
-  },
   "regles": [
    {
+    "cible": "soi",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "",
     "genre": "declencheur",
     "quand": "agit",
     "source": "toutes",
     "source_filtre": "meme_famille",
-    "effet": "principale",
-    "valeur": 1,
-    "cible": "soi",
-    "filtre": "",
-    "duree": "combat"
+    "valeur": 1
    }
   ],
-  "image": "rats/05.png",
-  "robustesse": "fragile"
- },
- {
-  "id": "fronde",
-  "nom": "Frondeurs",
-  "faction": "HR",
+  "robustesse": "fragile",
   "types": [
    "troupe"
-  ],
+  ]
+ },
+ {
+  "action": {
+   "degats": 14
+  },
+  "faction": "HR",
   "familles": [
    "vermine"
   ],
   "forme": "1",
+  "id": "fronde",
+  "image": "rats/25.png",
+  "nom": "Frondeurs",
+  "portee": "distance",
   "rang": 1,
-  "action": {
-   "degats": 14
-  },
   "regles": [],
-  "image": "rats/25.png"
+  "types": [
+   "troupe"
+  ]
  },
  {
-  "id": "detritus",
-  "nom": "Bouclier de détritus",
+  "action": {
+   "bouclier": 12
+  },
   "faction": "HR",
-  "types": [
-   "equipement"
-  ],
   "familles": [
    "ingenieurs"
   ],
   "forme": "1",
-  "rang": 1,
-  "action": {
-   "bouclier": 12
-  },
-  "regles": [],
+  "id": "detritus",
   "image": "rats/87.png",
-  "robustesse": "robuste"
+  "nom": "Bouclier de détritus",
+  "rang": 1,
+  "regles": [],
+  "robustesse": "robuste",
+  "types": [
+   "equipement"
+  ]
  },
  {
-  "id": "nuee",
-  "nom": "Nuée pestilente",
-  "faction": "HR",
-  "types": [
-   "sort"
-  ],
-  "familles": [
-   "vermine"
-  ],
-  "forme": "1",
-  "rang": 1,
   "action": {
    "poison": 3
   },
-  "regles": [],
-  "image": "rats/44.png"
- },
- {
-  "id": "matrone",
-  "nom": "Matrone",
   "faction": "HR",
-  "types": [
-   "troupe"
-  ],
   "familles": [
    "vermine"
   ],
   "forme": "1",
-  "rang": 2,
+  "id": "nuee",
+  "image": "rats/44.png",
+  "nom": "Nuée pestilente",
+  "rang": 1,
+  "regles": [],
+  "types": [
+   "sort"
+  ]
+ },
+ {
   "action": {},
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "1",
+  "id": "matrone",
+  "image": "rats/41.png",
+  "nom": "Matrone",
+  "rang": 2,
   "regles": [
    {
+    "cible": "adjacentes",
+    "duree": "combat",
+    "effet": "hate",
+    "filtre": "",
     "genre": "declencheur",
     "quand": "agit",
     "source": "soi",
-    "effet": "hate",
-    "valeur": 7,
-    "cible": "adjacentes",
-    "filtre": "",
-    "duree": "combat"
+    "valeur": 7
    }
   ],
-  "image": "rats/41.png"
+  "types": [
+   "troupe"
+  ]
  },
  {
-  "id": "mutagene",
-  "nom": "Fiole de mutagène",
+  "action": {},
   "faction": "HR",
-  "types": [
-   "materiel"
-  ],
   "familles": [
    "mutation"
   ],
   "forme": "1",
+  "id": "mutagene",
+  "image": "rats/13.png",
+  "nom": "Fiole de mutagène",
+  "passive": true,
   "rang": 2,
-  "action": {},
   "regles": [
    {
-    "genre": "passif",
-    "effet": "degats",
-    "valeur": 4,
     "cible": "adjacentes",
-    "filtre": ""
+    "effet": "degats",
+    "filtre": "",
+    "genre": "passif",
+    "valeur": 4
    }
   ],
-  "image": "rats/13.png",
-  "passive": true
- },
- {
-  "id": "rongeur_biais",
-  "nom": "Totem du rongeur",
-  "faction": "HR",
   "types": [
    "materiel"
-  ],
+  ]
+ },
+ {
+  "action": {},
+  "faction": "HR",
   "familles": [
    "vermine"
   ],
   "forme": "1",
+  "id": "rongeur_biais",
+  "image": "rats/49.png",
+  "nom": "Totem du rongeur",
+  "passive": true,
   "rang": 2,
-  "action": {},
   "regles": [
    {
-    "genre": "passif",
-    "effet": "degats",
-    "valeur": 5,
     "cible": "diagonales",
-    "filtre": ""
+    "effet": "degats",
+    "filtre": "",
+    "genre": "passif",
+    "valeur": 5
    }
   ],
-  "image": "rats/49.png",
-  "passive": true
+  "types": [
+   "materiel"
+  ]
  },
  {
-  "id": "charogne",
-  "nom": "Festin de charogne",
+  "action": {
+   "soin": 10
+  },
   "faction": "HR",
-  "types": [
-   "tactique"
-  ],
   "familles": [
    "vermine",
    "mutation"
   ],
   "forme": "2v",
+  "id": "charogne",
+  "image": "rats/30.png",
+  "nom": "Festin de charogne",
   "rang": 2,
-  "action": {
-   "soin": 10
-  },
   "regles": [
    {
-    "genre": "passif",
-    "effet": "principale",
-    "valeur": 3,
     "cible": "soi",
+    "effet": "principale",
     "filtre": "",
+    "genre": "passif",
     "par": "toutes",
-    "par_filtre": "meme_famille"
+    "par_filtre": "meme_famille",
+    "valeur": 3
    }
   ],
-  "image": "rats/30.png"
+  "types": [
+   "tactique"
+  ]
  },
  {
-  "id": "rat_mute",
-  "nom": "Rat muté",
-  "faction": "HR",
-  "types": [
-   "troupe"
-  ],
-  "familles": [
-   "mutation",
-   "vermine"
-  ],
-  "forme": "L1",
-  "rang": 3,
   "action": {
    "degats": 23
   },
+  "faction": "HR",
+  "familles": [
+   "vermine",
+   "mutation"
+  ],
+  "forme": "L1",
+  "id": "rat_mute",
+  "image": "rats/03.png",
+  "nom": "Rat muté",
+  "rang": 1,
   "regles": [
    {
+    "cible": "soi",
+    "duree": "incursion",
+    "effet": "principale",
+    "filtre": "",
     "genre": "declencheur",
     "quand": "recrue",
     "source_filtre": "meme_famille",
-    "effet": "principale",
-    "valeur": 3,
-    "cible": "soi",
-    "filtre": "",
-    "duree": "incursion"
+    "valeur": 3
    }
   ],
-  "image": "rats/03.png"
+  "types": [
+   "troupe"
+  ]
  },
  {
-  "id": "gaz",
-  "nom": "Gaz des profondeurs",
+  "action": {
+   "poison": 4
+  },
   "faction": "HR",
-  "types": [
-   "materiel"
-  ],
   "familles": [
    "ingenieurs"
   ],
   "forme": "3h",
+  "id": "gaz",
+  "image": "rats/97.png",
+  "nom": "Gaz des profondeurs",
   "rang": 3,
-  "action": {
-   "poison": 4
-  },
   "regles": [],
-  "image": "rats/97.png"
+  "types": [
+   "materiel"
+  ]
  },
  {
-  "id": "engraisseur",
-  "nom": "Engraisseur",
+  "action": {
+   "degats": 8
+  },
   "faction": "HR",
-  "types": [
-   "troupe"
-  ],
   "familles": [
    "vermine",
    "mutation"
   ],
   "forme": "1",
+  "id": "engraisseur",
+  "image": "rats/71.png",
+  "nom": "Engraisseur",
   "rang": 2,
-  "action": {
-   "degats": 8
-  },
   "regles": [
    {
+    "cible": "soi",
+    "duree": "incursion",
+    "effet": "principale",
+    "filtre": "",
     "genre": "declencheur",
     "quand": "recrue",
     "source_filtre": "meme_famille",
-    "effet": "principale",
-    "valeur": 2,
-    "cible": "soi",
-    "filtre": "",
-    "duree": "incursion"
+    "valeur": 2
    }
   ],
-  "image": "rats/71.png"
+  "types": [
+   "troupe"
+  ]
  },
  {
-  "id": "sifflet",
-  "nom": "Sifflet du maître-meute",
+  "action": {},
   "faction": "HR",
-  "types": [
-   "materiel"
-  ],
   "familles": [
    "vermine"
   ],
   "forme": "1",
+  "id": "sifflet",
+  "image": "rats/18.png",
+  "nom": "Sifflet du maître-meute",
   "rang": 2,
-  "action": {},
   "regles": [
    {
+    "cible": "toutes",
+    "duree": "combat",
+    "effet": "hate",
+    "filtre": "meme_famille",
     "genre": "declencheur",
     "quand": "agit",
     "source": "soi",
-    "effet": "hate",
-    "valeur": 5,
-    "cible": "toutes",
-    "filtre": "meme_famille",
-    "duree": "combat"
+    "valeur": 5
    }
   ],
-  "image": "rats/18.png"
+  "types": [
+   "materiel"
+  ]
  },
  {
-  "id": "bleusaille",
-  "nom": "Bleusaille",
+  "action": {
+   "degats": 10
+  },
   "faction": "G",
-  "types": [
-   "troupe"
-  ],
   "familles": [
    "entrainement"
   ],
   "forme": "1",
+  "id": "bleusaille",
+  "image": "garde/02.png",
+  "nom": "Bleusaille",
   "rang": 1,
-  "action": {
-   "degats": 10
-  },
   "regles": [
    {
-    "genre": "passif",
-    "effet": "principale",
-    "valeur": 2,
     "cible": "soi",
+    "effet": "principale",
     "filtre": "",
+    "genre": "passif",
     "par": "toutes",
-    "par_filtre": "meme_famille"
+    "par_filtre": "meme_famille",
+    "valeur": 2
    }
   ],
-  "image": "garde/02.png"
- },
- {
-  "id": "arbalete",
-  "nom": "Arbalétriers",
-  "faction": "G",
   "types": [
    "troupe"
-  ],
+  ]
+ },
+ {
+  "action": {
+   "degats": 16
+  },
+  "faction": "G",
   "familles": [
    "formation"
   ],
   "forme": "2v",
+  "id": "arbalete",
+  "image": "garde/13.png",
+  "nom": "Arbalétriers",
+  "portee": "distance",
   "rang": 1,
-  "action": {
-   "degats": 16
-  },
   "regles": [],
-  "image": "garde/13.png"
+  "types": [
+   "troupe"
+  ]
  },
  {
-  "id": "pavois",
-  "nom": "Pavois",
+  "action": {
+   "bouclier": 16
+  },
   "faction": "G",
-  "types": [
-   "equipement"
-  ],
   "familles": [
    "formation"
   ],
   "forme": "2h",
-  "rang": 1,
-  "action": {
-   "bouclier": 16
-  },
-  "regles": [],
+  "id": "pavois",
   "image": "garde/14.png",
-  "robustesse": "rempart"
+  "nom": "Pavois",
+  "rang": 1,
+  "regles": [],
+  "robustesse": "rempart",
+  "types": [
+   "equipement"
+  ]
  },
  {
-  "id": "poix",
-  "nom": "Poix bouillante",
+  "action": {
+   "poison": 2
+  },
   "faction": "G",
-  "types": [
-   "materiel"
-  ],
   "familles": [
    "formation"
   ],
   "forme": "1",
+  "id": "poix",
+  "image": "garde/16.png",
+  "nom": "Poix bouillante",
   "rang": 1,
-  "action": {
-   "poison": 2
-  },
   "regles": [
    {
+    "cible": "soi",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "",
     "genre": "declencheur",
     "quand": "agit",
     "source": "toutes",
     "source_filtre": "meme_famille",
-    "effet": "principale",
-    "valeur": 1,
-    "cible": "soi",
-    "filtre": "",
-    "duree": "combat"
+    "valeur": 1
    }
   ],
-  "image": "garde/16.png"
+  "types": [
+   "materiel"
+  ]
  },
  {
-  "id": "chirurgien",
-  "nom": "Chirurgien de la Garde",
-  "faction": "G",
-  "types": [
-   "troupe"
-  ],
-  "familles": [
-   "loyaute"
-  ],
-  "forme": "1",
-  "rang": 2,
   "action": {
    "soin": 10
   },
-  "regles": [],
-  "image": "garde/26.png"
- },
- {
-  "id": "banniere",
-  "nom": "Bannière",
   "faction": "G",
-  "types": [
-   "tactique"
-  ],
   "familles": [
    "loyaute"
   ],
   "forme": "1",
+  "id": "chirurgien",
+  "image": "garde/26.png",
+  "nom": "Chirurgien de la Garde",
   "rang": 2,
-  "action": {},
-  "regles": [
-   {
-    "genre": "passif",
-    "effet": "degats",
-    "valeur": 4,
-    "cible": "adjacentes",
-    "filtre": ""
-   }
-  ],
-  "image": "garde/37.png",
-  "passive": true
+  "regles": [],
+  "types": [
+   "troupe"
+  ]
  },
  {
-  "id": "tambour",
-  "nom": "Tambour",
+  "action": {},
   "faction": "G",
+  "familles": [
+   "loyaute"
+  ],
+  "forme": "1",
+  "id": "banniere",
+  "image": "garde/37.png",
+  "nom": "Bannière",
+  "passive": true,
+  "rang": 2,
+  "regles": [
+   {
+    "cible": "adjacentes",
+    "effet": "degats",
+    "filtre": "",
+    "genre": "passif",
+    "valeur": 4
+   }
+  ],
   "types": [
    "tactique"
-  ],
+  ]
+ },
+ {
+  "action": {},
+  "faction": "G",
   "familles": [
    "formation"
   ],
   "forme": "1",
+  "id": "tambour",
+  "image": "garde/45.png",
+  "nom": "Tambour",
   "rang": 2,
-  "action": {},
   "regles": [
    {
+    "cible": "adjacentes",
+    "duree": "combat",
+    "effet": "hate",
+    "filtre": "",
     "genre": "declencheur",
     "quand": "agit",
     "source": "soi",
-    "effet": "hate",
-    "valeur": 7,
-    "cible": "adjacentes",
-    "filtre": "",
-    "duree": "combat"
+    "valeur": 7
    }
   ],
-  "image": "garde/45.png"
+  "types": [
+   "tactique"
+  ]
  },
  {
-  "id": "piege",
-  "nom": "Chausse-trappes",
+  "action": {
+   "ralentir": 2
+  },
   "faction": "G",
-  "types": [
-   "materiel"
-  ],
   "familles": [
    "entrainement"
   ],
   "forme": "1",
+  "id": "piege",
+  "image": "garde/42.png",
+  "nom": "Chausse-trappes",
   "rang": 2,
-  "action": {
-   "ralentir": 2
-  },
   "regles": [],
-  "image": "garde/42.png"
+  "types": [
+   "materiel"
+  ]
  },
  {
-  "id": "veterans",
-  "nom": "Vétérans",
+  "action": {
+   "degats": 21
+  },
   "faction": "G",
-  "types": [
-   "troupe"
-  ],
   "familles": [
    "entrainement"
   ],
   "forme": "L2",
+  "id": "veterans",
+  "image": "garde/48.png",
+  "nom": "Vétérans",
   "rang": 3,
-  "action": {
-   "degats": 21
-  },
   "regles": [
    {
+    "cible": "soi",
+    "duree": "incursion",
+    "effet": "principale",
+    "filtre": "",
     "genre": "declencheur",
     "quand": "recrue",
     "source_filtre": "meme_famille",
-    "effet": "principale",
-    "valeur": 3,
-    "cible": "soi",
-    "filtre": "",
-    "duree": "incursion"
+    "valeur": 3
    }
   ],
-  "image": "garde/48.png"
+  "types": [
+   "troupe"
+  ]
  },
  {
-  "id": "herse",
-  "nom": "Herse",
+  "action": {
+   "bouclier": 25
+  },
   "faction": "G",
-  "types": [
-   "materiel"
-  ],
   "familles": [
    "formation"
   ],
   "forme": "3v",
+  "id": "herse",
+  "image": "garde/38.png",
+  "nom": "Herse",
   "rang": 3,
-  "action": {
-   "bouclier": 25
-  },
   "regles": [
    {
-    "genre": "passif",
-    "effet": "principale",
-    "valeur": 4,
     "cible": "soi",
+    "effet": "principale",
     "filtre": "",
+    "genre": "passif",
     "par": "toutes",
-    "par_filtre": "meme_famille"
+    "par_filtre": "meme_famille",
+    "valeur": 4
    }
   ],
-  "image": "garde/38.png",
-  "robustesse": "rempart"
+  "robustesse": "rempart",
+  "types": [
+   "materiel"
+  ]
  },
  {
-  "id": "tireurs_elite",
-  "nom": "Tireurs d'élite",
+  "action": {
+   "degats": 10
+  },
   "faction": "G",
-  "types": [
-   "troupe"
-  ],
   "familles": [
    "entrainement"
   ],
   "forme": "1",
+  "id": "tireurs_elite",
+  "image": "garde/08.png",
+  "nom": "Tireurs d'élite",
+  "portee": "distance",
   "rang": 2,
-  "action": {
-   "degats": 10
-  },
   "regles": [
    {
+    "cible": "soi",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "",
     "genre": "declencheur",
     "quand": "agit",
     "source": "toutes",
     "source_filtre": "meme_famille",
-    "effet": "principale",
-    "valeur": 2,
-    "cible": "soi",
-    "filtre": "",
-    "duree": "combat"
+    "valeur": 2
    }
   ],
-  "image": "garde/08.png",
-  "robustesse": "fragile"
- },
- {
-  "id": "sergent",
-  "nom": "Sergent instructeur",
-  "faction": "G",
+  "robustesse": "fragile",
   "types": [
    "troupe"
-  ],
+  ]
+ },
+ {
+  "action": {},
+  "faction": "G",
   "familles": [
    "entrainement",
    "formation"
   ],
   "forme": "1",
+  "id": "sergent",
+  "image": "garde/20.png",
+  "nom": "Sergent instructeur",
   "rang": 2,
-  "action": {},
   "regles": [
    {
+    "cible": "toutes",
+    "duree": "combat",
+    "effet": "hate",
+    "filtre": "meme_famille",
     "genre": "declencheur",
     "quand": "agit",
     "source": "soi",
-    "effet": "hate",
-    "valeur": 5,
-    "cible": "toutes",
-    "filtre": "meme_famille",
-    "duree": "combat"
+    "valeur": 5
    }
   ],
-  "image": "garde/20.png"
- },
- {
-  "id": "roi_des_rats",
-  "nom": "Le Roi des rats",
-  "faction": "HR",
   "types": [
    "troupe"
-  ],
+  ]
+ },
+ {
+  "action": {
+   "degats": 18
+  },
+  "faction": "HR",
   "familles": [
    "vermine"
   ],
   "forme": "O4",
-  "rang": 3,
+  "id": "roi_des_rats",
+  "image": "rats/52.png",
   "legendaire": true,
   "motif": [
    [
@@ -660,46 +662,47 @@
     "vermine"
    ]
   ],
-  "action": {
-   "degats": 18
-  },
+  "nom": "Le Roi des rats",
+  "rang": 3,
   "regles": [
    {
-    "genre": "passif",
-    "effet": "principale",
-    "valeur": 2,
     "cible": "soi",
+    "effet": "principale",
     "filtre": "",
+    "genre": "passif",
     "par": "toutes",
-    "par_filtre": "meme_famille"
+    "par_filtre": "meme_famille",
+    "valeur": 2
    },
    {
+    "cible": "toutes",
+    "duree": "combat",
+    "effet": "degats",
+    "filtre": "meme_famille",
     "genre": "declencheur",
     "quand": "agit",
     "source": "soi",
-    "effet": "degats",
-    "valeur": 2,
-    "cible": "toutes",
-    "filtre": "meme_famille",
-    "duree": "combat"
+    "valeur": 2
    }
   ],
-  "image": "rats/52.png",
-  "robustesse": "robuste"
- },
- {
-  "id": "abomination",
-  "nom": "L'Abomination",
-  "faction": "HR",
+  "robustesse": "robuste",
   "types": [
    "troupe"
-  ],
+  ]
+ },
+ {
+  "action": {
+   "degats": 20,
+   "poison": 3
+  },
+  "faction": "HR",
   "familles": [
    "mutation",
    "vermine"
   ],
   "forme": "T4",
-  "rang": 3,
+  "id": "abomination",
+  "image": "rats/63.png",
   "legendaire": true,
   "motif": [
    [
@@ -723,22 +726,213 @@
     "mutation"
    ]
   ],
-  "action": {
-   "degats": 20,
-   "poison": 3
-  },
+  "nom": "L'Abomination",
+  "rang": 3,
   "regles": [
    {
+    "cible": "soi",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "",
     "genre": "declencheur",
     "quand": "agit",
     "source": "soi",
-    "effet": "principale",
-    "valeur": 4,
-    "cible": "soi",
-    "filtre": "",
-    "duree": "combat"
+    "valeur": 4
    }
   ],
-  "image": "rats/63.png"
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {},
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "1",
+  "id": "brise_os",
+  "image": "rats/brise_os.png",
+  "nom": "Brise-os",
+  "passive": true,
+  "rang": 2,
+  "regles": [
+   {
+    "cible": "droite",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "",
+    "genre": "declencheur",
+    "quand": "agit",
+    "source": "colonne",
+    "source_filtre": "troupe",
+    "valeur": 5
+   },
+   {
+    "cible": "adjacentes",
+    "effet": "degats",
+    "filtre": "troupe",
+    "genre": "passif",
+    "valeur": 5
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "equipement"
+  ]
+ },
+ {
+  "action": {
+   "degats": 55
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "O4",
+  "id": "egenon",
+  "image": "rats/egenon.png",
+  "legendaire": true,
+  "motif": [
+   [
+    1,
+    1,
+    "carte:brise_os"
+   ],
+   [
+    0,
+    1,
+    "carte:maitre_de_rang_d_egenon"
+   ],
+   [
+    0,
+    0,
+    "carte:maitre_de_rang_d_egenon"
+   ],
+   [
+    1,
+    0,
+    "carte:maitre_de_rang_d_egenon"
+   ]
+  ],
+  "nom": "Egenon, maître de guerre du clan",
+  "portee": "melee",
+  "regles": [
+   {
+    "cible": "soi",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "",
+    "genre": "declencheur",
+    "quand": "agit",
+    "source": "soi",
+    "valeur": 10
+   },
+   {
+    "cible": "adjacentes",
+    "effet": "principale",
+    "filtre": "",
+    "genre": "passif",
+    "valeur": 10
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [],
+  "rang": 3
+ },
+ {
+  "action": {
+   "degats": 4
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine",
+   "ingenieurs"
+  ],
+  "forme": "2v",
+  "id": "esclaves_manutentionnaires",
+  "image": "",
+  "nom": "Esclaves manutentionnaires",
+  "rang": 1,
+  "regles": [],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 7
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "1",
+  "id": "jeunes_rats",
+  "image": "rats/jeunes_rats.png",
+  "nom": "Enfant de Nagorath'ia",
+  "rang": 1,
+  "regles": [
+   {
+    "cible": "soi",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "",
+    "genre": "declencheur",
+    "quand": "ordre",
+    "valeur": 9
+   }
+  ],
+  "robustesse": "fragile",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 25
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "L1",
+  "id": "maitre_de_rang_d_egenon",
+  "image": "rats/maitre_de_rang_d_egenon.png",
+  "nom": "Maître de rang d'Egenon",
+  "rang": 3,
+  "regles": [
+   {
+    "cible": "adjacentes",
+    "effet": "principale",
+    "filtre": "vermine",
+    "genre": "passif",
+    "par": "voisines",
+    "par_filtre": "vermine",
+    "valeur": 5
+   }
+  ],
+  "robustesse": "robuste",
+  "types": []
+ },
+ {
+  "action": {
+   "degats": 3,
+   "peste": 1
+  },
+  "cible": "adverse_prochaine",
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "1",
+  "id": "nuee_grouillante",
+  "image": "",
+  "nom": "Nuée Grouillante",
+  "rang": 1,
+  "regles": [],
+  "types": [
+   "troupe"
+  ]
  }
 ]

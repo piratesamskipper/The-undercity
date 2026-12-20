@@ -101,7 +101,7 @@ func mort_subite() -> bool:
 func _cartes_disponibles(camp: String) -> Array:
 	var res := []
 	for id in defs:
-		if defs[id]["faction"] == camp and int(defs[id]["rang"]) <= zone() and not Cartes.legendaire(defs[id]):
+		if defs[id]["faction"] == camp and int(defs[id].get("rang", 1)) <= zone() and not Cartes.legendaire(defs[id]):
 			res.append(id)
 	return res
 

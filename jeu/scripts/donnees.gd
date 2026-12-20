@@ -8,6 +8,10 @@ const FICHIER_CARTES := "user://cartes.json"
 const FICHIER_ARMEES := "user://armees.json"
 const FICHIER_PARTIE := "user://partie.json"
 const FICHIER_CARTES_JCJ := "user://cartes_jcj.json"
+## Version des cartes livrées avec le jeu (res://donnees/cartes.json, importées de la Forge). Quand elle
+## dépasse celle notée sur le téléphone, les cartes enregistrées par l'éditeur sont remplacées.
+const VERSION_CARTES := 2
+const FICHIER_VERSION_CARTES := "user://cartes_version.json"
 const SECONDES_PAR_HEURE := 60.0   # prototype : 1 heure de jeu = 1 minute réelle
 const GAIN_VICTOIRE := 1000
 const GAIN_DEFAITE := 300
@@ -104,6 +108,10 @@ func charger() -> void:
 			armees[camp] = ARMEES_DEFAUT[camp].duplicate(true)
 	batiments = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/batiments.json"))
 	var cj = _lire(FICHIER_CARTES_JCJ, null)
+	if int(_lire(FICHIER_VERSION_CARTES, 0)) < VERSION_CARTES:
+		cj = null
+		DirAccess.remove_absolute(FICHIER_CARTES_JCJ)
+		_ecrire(FICHIER_VERSION_CARTES, VERSION_CARTES)
 	cartes_jcj = cj if cj is Array and not cj.is_empty() else cartes_jcj_defaut()
 	_completer_cartes_jcj()
 	var pa = _lire(FICHIER_PARTIE, {})
