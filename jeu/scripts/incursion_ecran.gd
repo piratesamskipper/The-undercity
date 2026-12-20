@@ -512,6 +512,11 @@ func _attaque_carte(k: int, i: int, kc: int, ic: int, texte: String, couleur: Co
 	var a := _centre_carte(kc, ic)
 	_charge(k, i, kc, ic, func():
 		Sons.jouer("coup")
+		var rc := _rect_carte(kc, ic)
+		var cote_i := minf(rc.size.x, rc.size.y) * 0.9
+		# point de contact : le bord de la cible tourné vers l'attaquante
+		var bord := Vector2(rc.position.x if k == 0 else rc.end.x, rc.get_center().y)
+		effets.aura("impact", Rect2(bord - Vector2(cote_i, cote_i) / 2.0, Vector2(cote_i, cote_i)))
 		effets.ajouter(a - Vector2(60, 10), texte, couleur, 34)
 		effets.eclats(a, couleur, 12, 280.0, false)
 		var cible := _vue(kc).noeud(ic)
@@ -2388,8 +2393,22 @@ class CoucheEffets extends Control:
 	var traits: Array = []         # projectiles : {de, a, t, d, c, fin}
 	var grains: Array = []         # étincelles : {p, v, t, d, c, r}
 	var auras: Array = []          # effets posés sur une carte : {g, r, t, d, c}
-	const DUREES_AURA := {"bouclier": 0.85, "soin": 0.85, "poison": 0.75, "brulure": 0.75, "emet": 0.45,
-		"tic_poison": 0.45, "tic_brulure": 0.45}
+	const DUREES_AURA := {"bouclier": 0.85, "soin": 0.9, "poison": 0.75, "brulure": 0.8, "emet": 0.45,
+		"tic_poison": 0.45, "tic_brulure": 0.45, "impact": 0.28}
+	var lumiere: Control   # calque en mode additif : les effets illustrés (fond noir = transparent)
+
+	func _ready() -> void:
+		lumiere = Control.new()
+		lumiere.set_anchors_preset(Control.PRESET_FULL_RECT)
+		lumiere.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lumiere.show_behind_parent = true   # les chiffres restent par-dessus la lumière
+		var mat := CanvasItemMaterial.new()
+		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		lumiere.material = mat
+		lumiere.draw.connect(func():
+			for au in auras:
+				_lumiere_aura(au))
+		add_child(lumiere)
 
 	## Effet bien visible sur une carte (rectangle à l'écran) : bouclier, soin, poison, brûlure…
 	func aura(genre: String, r: Rect2, couleur := Color.WHITE) -> void:
@@ -2430,6 +2449,8 @@ class CoucheEffets extends Control:
 		for au in auras:
 			au["t"] += delta
 		auras = auras.filter(func(au): return au["t"] < au["d"])
+		if lumiere != null:
+			lumiere.queue_redraw()
 		for it in items:
 			it["t"] += delta
 		items = items.filter(func(it): return it["t"] < it["d"])
@@ -2502,54 +2523,13 @@ class CoucheEffets extends Control:
 		var fin := clampf((1.0 - f) / 0.35, 0.0, 1.0)   # s'efface sur la fin
 		match au["g"]:
 			"bouclier":
-				# grand écu bleu qui s'abat sur la carte, onde de choc, voile bleu
-				var arrive := clampf(f / 0.22, 0.0, 1.0)
-				var e := cote * 0.78 * (1.6 - 0.6 * (1.0 - pow(1.0 - arrive, 3.0)))
-				draw_rect(r, Color(0.45, 0.7, 1, 0.35 * fin))
-				var pts := _ecu(c, e)
-				draw_colored_polygon(pts, Color(0.35, 0.6, 1, 0.45 * fin))
-				pts.append(pts[0])
-				draw_polyline(pts, Color(0.85, 0.95, 1, fin), 5.0)
-				draw_polyline(_ecu(c, e * 0.78) + PackedVector2Array([_ecu(c, e * 0.78)[0]]), Color(0.7, 0.88, 1, 0.7 * fin), 2.0)
-				if arrive >= 1.0:
-					var o := (f - 0.22) / 0.78
-					draw_arc(c, cote * (0.4 + o * 0.9), 0, TAU, 40, Color(0.7, 0.9, 1, 0.8 * (1.0 - o)), 6.0 * (1.0 - o) + 1.0)
+				draw_rect(r, Color(0.45, 0.7, 1, 0.3 * fin))
 			"soin":
-				# colonne de lumière verte et croix qui montent
-				draw_rect(r, Color(0.55, 1, 0.6, 0.3 * fin))
-				var lc := r.size.x * 0.5 * (0.4 + 0.6 * minf(1.0, f * 4.0))
-				draw_rect(Rect2(c.x - lc / 2.0, r.position.y - 30.0, lc, r.size.y + 30.0), Color(0.85, 1, 0.8, 0.25 * fin))
-				for b in 6:
-					var u := fmod(f * 1.3 + b / 6.0, 1.0)
-					var p := Vector2(r.position.x + r.size.x * (0.15 + 0.7 * fmod(b * 0.37 + au["s"], 1.0)),
-						r.end.y - u * (r.size.y + 30.0))
-					var tc := 5.0 + 4.0 * sin(u * PI)
-					var col := Color(0.6, 1, 0.55, sin(u * PI) * fin)
-					draw_line(p - Vector2(tc, 0), p + Vector2(tc, 0), col, 4.0)
-					draw_line(p - Vector2(0, tc), p + Vector2(0, tc), col, 4.0)
+				draw_rect(r, Color(0.55, 1, 0.6, 0.25 * fin))
 			"poison":
-				# éclaboussure verte : gouttes qui jaillissent, nuage toxique qui gonfle
-				draw_rect(r, Color(0.35, 0.75, 0.1, 0.4 * fin))
-				for b in 4:
-					var pc := c + Vector2.from_angle(b * TAU / 4.0 + au["s"]) * cote * 0.18
-					draw_circle(pc, cote * (0.15 + 0.25 * f), Color(0.45, 0.8, 0.15, 0.35 * fin))
-				for b in 12:
-					var dir := Vector2.from_angle(b * TAU / 12.0 + au["s"])
-					var p := c + dir * cote * (0.1 + 0.7 * f) + Vector2(0, 120.0 * f * f)
-					draw_circle(p, 6.0 * (1.0 - f * 0.5), Color(0.6, 0.95, 0.2, fin))
+				draw_rect(r, Color(0.35, 0.75, 0.1, 0.35 * fin))
 			"brulure":
-				# gerbe de flammes qui monte de la carte
-				draw_rect(r, Color(1, 0.45, 0.1, 0.35 * fin))
-				var n := 7
-				for b in n:
-					var x := r.position.x + r.size.x * (b + 0.5) / n
-					var h := r.size.y * (0.5 + 0.35 * sin(b * 2.3 + au["s"])) * sin(minf(1.0, f * 1.6) * PI * 0.5 + 0.0) * fin
-					var l := r.size.x / n * 0.7
-					var base := r.end.y
-					var bout := Vector2(x + sin(f * 20.0 + b) * 6.0, base - h)
-					draw_colored_polygon(PackedVector2Array([Vector2(x - l, base), bout, Vector2(x + l, base)]), Color(1, 0.35, 0.05, 0.8 * fin))
-					draw_colored_polygon(PackedVector2Array([Vector2(x - l * 0.5, base), Vector2(x, base - h * 0.6), Vector2(x + l * 0.5, base)]),
-						Color(1, 0.85, 0.3, 0.9 * fin))
+				draw_rect(r, Color(1, 0.45, 0.1, 0.3 * fin))
 			"tic_poison", "tic_brulure":
 				var col := Color(0.5, 0.85, 0.15) if au["g"] == "tic_poison" else Color(1, 0.5, 0.1)
 				draw_rect(r, Color(col, 0.45 * (1.0 - f)))
@@ -2559,25 +2539,57 @@ class CoucheEffets extends Control:
 				draw_rect(r.grow(2.0 + 10.0 * f), Color(col, 0.85 * (1.0 - f)), false, 4.0)
 				draw_rect(r, Color(col, 0.3 * (1.0 - f)))
 
-	## Contour d'un écu (bouclier héraldique) centré sur `c`, de hauteur `e`.
-	func _ecu(c: Vector2, e: float) -> PackedVector2Array:
-		var l := e * 0.42
-		var pts := PackedVector2Array([c + Vector2(-l, -e * 0.48), c + Vector2(0, -e * 0.42), c + Vector2(l, -e * 0.48),
-			c + Vector2(l, e * 0.05)])
-		for n in range(1, 9):
-			var u := n / 8.0
-			var a := Vector2(l, e * 0.05)
-			var b := Vector2(0, e * 0.52)
-			var k := Vector2(l * 0.9, e * 0.38)
-			pts.append(c + a.lerp(k, u).lerp(k.lerp(b, u), u))
-		for n in range(1, 8):
-			var u := n / 8.0
-			var a := Vector2(0, e * 0.52)
-			var b := Vector2(-l, e * 0.05)
-			var k := Vector2(-l * 0.9, e * 0.38)
-			pts.append(c + a.lerp(k, u).lerp(k.lerp(b, u), u))
-		pts.append(c + Vector2(-l, e * 0.05))
-		return pts
+	## Image d'effet (images/vfx/<nom>.png, fond noir) centrée sur `c`, de côté `cote`, teintée et tournée.
+	func _vfx(nom: String, c: Vector2, taille: Vector2, teinte: Color, angle := 0.0) -> void:
+		var tex: Texture2D = Donnees.texture("vfx/%s.png" % nom)
+		if tex == null:
+			return
+		lumiere.draw_set_transform(c, angle, Vector2.ONE)
+		lumiere.draw_texture_rect(tex, Rect2(-taille / 2.0, taille), false, teinte)
+		lumiere.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	## Partie lumineuse (illustrée) d'un effet posé sur une carte.
+	func _lumiere_aura(au: Dictionary) -> void:
+		var r: Rect2 = au["r"]
+		var f: float = au["t"] / au["d"]
+		var c := r.get_center()
+		var cote := maxf(r.size.x, r.size.y)
+		var fin := clampf((1.0 - f) / 0.35, 0.0, 1.0)
+		var debut := clampf(f / 0.15, 0.0, 1.0)
+		match au["g"]:
+			"bouclier":
+				# l'écu s'abat (de grand à la taille de la carte), puis une onde bleue part de lui
+				var arrive := clampf(f / 0.22, 0.0, 1.0)
+				var e := cote * 1.15 * (1.6 - 0.6 * (1.0 - pow(1.0 - arrive, 3.0)))
+				_vfx("ecu", c, Vector2(e, e), Color(1, 1, 1, fin * (0.6 + 0.4 * arrive)))
+				if arrive >= 1.0:
+					var o := (f - 0.22) / 0.78
+					var t_o := cote * (0.8 + 1.4 * o)
+					_vfx("onde", c, Vector2(t_o, t_o), Color(0.5, 0.75, 1, 1.0 - o))
+			"soin":
+				# rayon de lumière qui descend sur la carte, onde verte au pied
+				var h := r.size.y * 1.9
+				_vfx("soin", Vector2(c.x, r.end.y - h / 2.0 + r.size.y * 0.15), Vector2(h, h), Color(1, 1, 1, fin * debut))
+				var t_o := cote * (0.6 + 1.0 * f)
+				_vfx("onde", c, Vector2(t_o, t_o * 0.6), Color(0.45, 1, 0.5, 0.8 * (1.0 - f)))
+			"poison":
+				# l'éclaboussure jaillit du centre de la carte
+				var e := cote * (0.5 + 1.0 * (1.0 - pow(1.0 - minf(1.0, f / 0.3), 2.0)))
+				_vfx("poison", c, Vector2(e, e), Color(1, 1, 1, fin), au["s"])
+			"brulure":
+				# la gerbe de flammes monte du bas de la carte et vacille
+				var h := r.size.y * 1.5 * (0.4 + 0.6 * minf(1.0, f / 0.25)) * (1.0 + 0.06 * sin(f * 40.0))
+				var l := r.size.x * 1.3
+				_vfx("flammes", Vector2(c.x, r.end.y - h * 0.42), Vector2(l, h), Color(1, 1, 1, fin))
+			"impact":
+				# éclat au point de contact d'une charge
+				var e := cote * (0.9 + 1.4 * f)
+				_vfx("impact", c, Vector2(e, e), Color(1, 0.85, 0.7, 1.0 - f * f), au["s"])
+				_vfx("impact", c, Vector2(e, e) * 0.6, Color(1, 1, 1, (1.0 - f) * 0.8), au["s"] + 0.6)
+			"tic_poison", "tic_brulure":
+				var col := Color(0.5, 0.9, 0.2) if au["g"] == "tic_poison" else Color(1, 0.55, 0.15)
+				var t_o := cote * (0.7 + 0.6 * f)
+				_vfx("onde", c, Vector2(t_o, t_o), Color(col, 0.8 * (1.0 - f)))
 
 
 # =============================================================================
