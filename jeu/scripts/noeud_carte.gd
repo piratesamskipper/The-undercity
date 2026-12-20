@@ -186,6 +186,7 @@ func _etats_visibles(r: Rect2) -> void:
 func _nouveau_mvt() -> Tween:
 	if _tween_mvt != null and _tween_mvt.is_valid():
 		_tween_mvt.kill()
+	en_charge = false
 	_lacher_impact()
 	_tween_mvt = create_tween()
 	return _tween_mvt
@@ -219,6 +220,8 @@ func charger(vers: Vector2, acc: float, impact: Callable) -> void:
 func _nouveau_tween() -> Tween:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
+	# un gonflement qui coupe l'apparition ne doit pas laisser la carte transparente
+	modulate.a = 1.0
 	_tween = create_tween()
 	return _tween
 
