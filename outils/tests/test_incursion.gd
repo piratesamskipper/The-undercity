@@ -21,8 +21,13 @@ func _initialize():
 		while inc.phase != "fin" and garde < 100:
 			garde += 1
 			match inc.phase:
-				"evenement":
-					inc.choisir_option(0)
+				"evenement":   # recrutement : la fusion si elle est proposée, sinon la première recrue
+					var choix: Array = inc.options[0].get("choix", [])
+					var j := 0
+					for q in choix.size():
+						if choix[q].get("fusion", false):
+							j = q
+					inc.choisir_option(0, j)
 				"monstres":
 					inc.choisir_monstre(1)
 				"preparation_pve", "preparation_jcj":

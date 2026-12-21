@@ -45,7 +45,7 @@ func _initialize():
 	for e in 20:
 		inc.etage = 9
 		inc.generer_options()
-		for o in inc.options:
+		for o in inc.options[0]["choix"]:
 			if o.get("type", "") == "carte" and Cartes.legendaire(defs[o["id"]]):
 				echecs.append("légendaire proposée au recrutement")
 	# 7. case qui demande une carte précise : seule cette carte la remplit

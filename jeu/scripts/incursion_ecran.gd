@@ -2960,6 +2960,26 @@ class OptionCarte extends Control:
 					RenduCarte.dessiner(self, [zone], d, n)
 					titre = "Recruter" if n == 1 else "Recruter (niveau %d)" % n
 					detail = "%s\n%s" % [Cartes.texte_types(d), Cartes.resume(d, n)]
+			"recrutement":   # les recrues en éventail, face visible
+				zone_carte = zone
+				var choix: Array = option.get("choix", [])
+				var cw := zone.size.x * 0.5
+				var ch := minf(cw / 0.81, zone.size.y * 0.9)
+				var nb := choix.size()
+				var fusion := false
+				for j in nb:
+					var o: Dictionary = choix[j]
+					fusion = fusion or o.get("fusion", false)
+					var u := (j - (nb - 1) / 2.0)
+					draw_set_transform(zone.get_center() + Vector2(u * cw * 0.42, absf(u) * ch * 0.06), u * 0.2)
+					var d: Dictionary = ecran.defs[o["id"]]
+					var rc := Rect2(-cw / 2.0, -ch / 2.0, cw, ch)
+					draw_rect(rc.grow(3), Color(0, 0, 0, 0.5))
+					RenduCarte.dessiner(self, [rc], d, int(o.get("niveau", 1)) + (1 if o.get("fusion", false) else 0),
+						-1.0, 0.0, false, {}, {}, false)
+				draw_set_transform(Vector2.ZERO)
+				titre = "Recruter"
+				detail = "%d recrues au choix%s" % [nb, "\ndont une fusion" if fusion else ""]
 			"amelioration":
 				var c: Dictionary = ecran.inc.plateau[option["index"]]
 				var d: Dictionary = ecran.defs[c["id"]]
@@ -3864,6 +3884,9 @@ class VueChoix extends Control:
 	var cible := Rect2()
 
 	static func ouvrir(e, o: OptionCarte) -> void:
+		if o.option.get("type", "") == "recrutement":
+			VueRecrutement.ouvrir(e, o)
+			return
 		var v := VueChoix.new()
 		v.ecran = e
 		v.source = o
@@ -4026,3 +4049,169 @@ class VueChoix extends Control:
 			ecran.lancer_recrue(o, depuis, action)
 		else:
 			action.call()
+
+
+## Fenêtre de recrutement : les recrues proposées côte à côte, chacune avec son texte. Toucher une carte la
+## désigne, « Recruter » la prend (elle s'envole vers le plateau) ; « Retour » ou un toucher hors des cartes referme.
+class VueRecrutement extends Control:
+	const DUREE := 0.35
+	var ecran
+	var source: OptionCarte
+	var cartes: Array = []    # OptionCarte en grand, une par recrue
+	var textes: Array = []    # Label sous chaque carte
+	var cibles: Array = []    # Rect2 d'arrivée de chaque carte
+	var choisie := -1
+	var titre: Label
+	var boutons: HBoxContainer
+	var recruter: Button
+	var depart := Rect2()
+	var t := 0.0
+	var sens := 1.0
+
+	static func ouvrir(e, o: OptionCarte) -> void:
+		var v := VueRecrutement.new()
+		v.ecran = e
+		v.source = o
+		v.set_anchors_preset(Control.PRESET_FULL_RECT)
+		v.mouse_filter = Control.MOUSE_FILTER_STOP
+		e.add_child(v)
+		v._construire()
+
+	func _construire() -> void:
+		var ecr := get_viewport_rect().size
+		var g := source.get_global_transform()
+		var zc: Rect2 = source.zone_carte if source.zone_carte.size.x > 0.0 else Rect2(source.size * 0.2, source.size * 0.6)
+		depart = Rect2(g * zc.position, zc.size * g.get_scale())
+		var choix: Array = source.option.get("choix", [])
+		var nb := maxi(1, choix.size())
+		var ecart := 36.0
+		var h := minf(ecr.y * 0.48, 420.0)
+		var w := minf(h * 0.81, (ecr.x - 80.0 - ecart * (nb - 1)) / nb)
+		h = w / 0.81
+		var x0 := (ecr.x - (w * nb + ecart * (nb - 1))) / 2.0
+		var y0 := 100.0
+		titre = Label.new()
+		titre.text = "Recrutement"
+		titre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		titre.position = Vector2(0, 22)
+		titre.size = Vector2(ecr.x, 46)
+		titre.add_theme_font_size_override("font_size", 36)
+		titre.add_theme_color_override("font_color", Color(0.98, 0.82, 0.42))
+		titre.add_theme_constant_override("outline_size", 7)
+		titre.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		titre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(titre)
+		var k: int = source.indice
+		for j in choix.size():
+			var r := Rect2(Vector2(x0 + j * (w + ecart), y0), Vector2(w, h))
+			cibles.append(r)
+			var jj := j
+			var action := func(): ecran.inc.choisir_option(k, jj); ecran.message = ""; ecran.rafraichir()
+			var c := OptionCarte.new(ecran, choix[j], action, r.size, -1)
+			c.grand = true
+			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			c.scale = Vector2.ONE
+			c.modulate = Color.WHITE
+			add_child(c)
+			cartes.append(c)
+			var l := Label.new()
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.position = Vector2(r.position.x - ecart * 0.4, r.end.y + 12.0)
+			l.size = Vector2(w + ecart * 0.8, maxf(60.0, ecr.y - r.end.y - 100.0))
+			l.clip_text = true
+			l.add_theme_font_size_override("font_size", 17)
+			l.add_theme_color_override("font_color", Color(0.95, 0.9, 0.8))
+			l.add_theme_constant_override("outline_size", 5)
+			l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			add_child(l)
+			textes.append(l)
+		boutons = HBoxContainer.new()
+		boutons.add_theme_constant_override("separation", 18)
+		var retour := Button.new()
+		retour.text = "Retour"
+		retour.custom_minimum_size = Vector2(150, 58)
+		retour.add_theme_font_size_override("font_size", 22)
+		retour.pressed.connect(_retour)
+		recruter = Button.new()
+		recruter.text = "Recruter"
+		recruter.theme_type_variation = "BoutonAction"
+		recruter.custom_minimum_size = Vector2(190, 58)
+		recruter.add_theme_font_size_override("font_size", 24)
+		recruter.disabled = true
+		recruter.pressed.connect(_prendre)
+		boutons.add_child(retour)
+		boutons.add_child(recruter)
+		boutons.position = Vector2((ecr.x - 358.0) / 2.0, ecr.y - 76.0)
+		add_child(boutons)
+		_placer(0.0)
+
+	func _placer(u: float) -> void:
+		var e := 1.0 - pow(1.0 - u, 3.0)
+		var a := clampf(u * 1.6 - 0.5, 0.0, 1.0)
+		for j in cartes.size():
+			var c: OptionCarte = cartes[j]
+			var r: Rect2 = cibles[j]
+			if j == choisie:
+				r = r.grow(6.0)
+			c.position = depart.position.lerp(r.position, e) if u < 1.0 else c.position.lerp(r.position, 0.3)
+			c.size = depart.size.lerp(r.size, e) if u < 1.0 else c.size.lerp(r.size, 0.3)
+			c.self_modulate = Color.WHITE if choisie < 0 or choisie == j else Color(0.55, 0.55, 0.55)
+			var l: Label = textes[j]
+			l.modulate.a = a
+			l.text = c.detail_txt
+		titre.modulate.a = a
+		boutons.modulate.a = a
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		t = clampf(t + sens * delta / DUREE, 0.0, 1.0)
+		_placer(t)
+		if sens < 0.0 and t <= 0.0:
+			queue_free()
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.02, 0.02, 0.85 * t))
+		if t > 0.6:
+			for j in textes.size():   # cuir sous le texte de chaque recrue
+				var l: Label = textes[j]
+				draw_style_box(Donnees.style_panneau(8), Rect2(l.position - Vector2(4, 4), l.size + Vector2(8, 4)))
+		if choisie >= 0 and t >= 1.0:   # halo doré autour de la recrue désignée
+			var r: Rect2 = Rect2(cartes[choisie].position, cartes[choisie].size)
+			var al := 0.55 + 0.25 * sin(Time.get_ticks_msec() / 180.0)
+			for k in 3:
+				draw_rect(r.grow(4 + k * 5), Color(1, 0.8, 0.35, al / (k + 1.5)), false, 4.0)
+
+	func _gui_input(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and t >= 1.0:
+			accept_event()
+			for j in cartes.size():
+				if Rect2(cartes[j].position, cartes[j].size).has_point(ev.position) \
+						or Rect2(textes[j].position, textes[j].size).has_point(ev.position):
+					if choisie == j:   # second toucher sur la même recrue : on la prend
+						_prendre()
+					else:
+						Sons.jouer("carte", -8.0)
+						choisie = j
+						recruter.disabled = false
+					return
+			_retour()
+
+	func _retour() -> void:
+		Sons.jouer("clic", -8.0, 0.03)
+		sens = -1.0
+		boutons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _prendre() -> void:
+		if choisie < 0:
+			return
+		Sons.jouer("clic", -6.0, 0.03)
+		ecran.vise_choix = -1
+		var c: OptionCarte = cartes[choisie]
+		var depuis := Rect2(c.global_position, c.size)
+		queue_free()
+		if ecran.has_method("lancer_recrue"):
+			ecran.lancer_recrue(c.option, depuis, c.action)
+		else:
+			c.action.call()

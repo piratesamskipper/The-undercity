@@ -126,24 +126,15 @@ func exemplaire(id: String, niveau: int) -> Dictionary:
 	return {}
 
 
+## Nombre de recrues proposées dans la fenêtre de recrutement.
+const CHOIX_RECRUES := 3
+
+
+## Trois trous entre les combats, toujours les mêmes : Recrutement (une fenêtre à plusieurs recrues),
+## Amélioration d'une carte du plateau, Butin. Sans carte à améliorer, des survivants (ou plus de butin).
 func generer_options() -> void:
 	options.clear()
-	var pool := _cartes_disponibles(faction)
-	pool.shuffle()
-	# un doublon d'une carte possédée (fusion) quand c'est possible
-	var doublons := []
-	for p in possedees():   # une légendaire ne fusionne pas
-		if int(p["carte"]["niveau"]) < NIVEAU_MAX and not Cartes.legendaire(defs[p["carte"]["id"]]):
-			doublons.append(p)
-	if not doublons.is_empty():
-		var c: Dictionary = doublons[rng.randi() % doublons.size()]["carte"]
-		options.append(_option_recrue(c["id"], int(c["niveau"])))
-		pool.erase(c["id"])
-	if pool.is_empty() and options.is_empty():
-		options.append({"type": "butin", "n": 1, "texte": "Fouiller les décombres : +1 butin"})
-	for id in pool.slice(0, 2 - options.size()):
-		var n := 2 if zone() >= 2 and rng.randf() < 0.3 else 1
-		options.append(_option_recrue(id, n))
+	options.append({"type": "recrutement", "choix": _choix_recrues(), "texte": "Recrutement"})
 	var ameliorables := []
 	for i in plateau.size():
 		if int(plateau[i]["niveau"]) < NIVEAU_MAX and not Cartes.legendaire(defs[plateau[i]["id"]]):
@@ -153,16 +144,33 @@ func generer_options() -> void:
 		var c: Dictionary = plateau[i]
 		options.append({"type": "amelioration", "index": i,
 			"texte": "Améliorer : %s (niveau %d → %d)" % [defs[c["id"]]["nom"], c["niveau"], c["niveau"] + 1]})
-	if effectifs < EFFECTIFS_DEPART and rng.randf() < 0.5:
+	elif effectifs < EFFECTIFS_DEPART:
 		options.append({"type": "effectif", "texte": "Recueillir des survivants : +1 effectif"})
 	else:
-		var n := 3 * zone()
-		options.append({"type": "butin", "n": n, "texte": "Fouiller les décombres : +%d butin" % n})
-	# trois portes : la première recrue, puis deux des autres possibilités tirées au hasard
-	if options.size() > 3:
-		var reste := options.slice(1)
-		reste.shuffle()
-		options = [options[0]] + reste.slice(0, 2)
+		options.append({"type": "butin", "n": 2 * zone(), "texte": "Fouiller les décombres : +%d butin" % (2 * zone())})
+	var n := 3 * zone()
+	options.append({"type": "butin", "n": n, "texte": "Fouiller les décombres : +%d butin" % n})
+
+
+## Recrues de la fenêtre de recrutement : un doublon d'une carte possédée (fusion) quand c'est possible,
+## puis des cartes tirées au hasard parmi celles de la zone.
+func _choix_recrues() -> Array:
+	var choix := []
+	var pool := _cartes_disponibles(faction)
+	pool.shuffle()
+	var doublons := []
+	for p in possedees():   # une légendaire ne fusionne pas
+		if int(p["carte"]["niveau"]) < NIVEAU_MAX and not Cartes.legendaire(defs[p["carte"]["id"]]):
+			doublons.append(p)
+	if not doublons.is_empty():
+		var c: Dictionary = doublons[rng.randi() % doublons.size()]["carte"]
+		choix.append(_option_recrue(c["id"], int(c["niveau"])))
+		pool.erase(c["id"])
+	for id in pool.slice(0, CHOIX_RECRUES - choix.size()):
+		var n := 2 if zone() >= 2 and rng.randf() < 0.3 else 1
+		choix.append(_option_recrue(id, n))
+	choix.shuffle()
+	return choix
 
 
 func _option_recrue(id: String, niveau: int) -> Dictionary:
@@ -228,8 +236,11 @@ func _croissance(id: String, recrue: Dictionary) -> void:
 				Cartes.ajouter_bonus(t, effet, gain)
 
 
-func choisir_option(i: int) -> void:
+## `j` : la recrue choisie dans la fenêtre de recrutement (la première si on ne précise pas).
+func choisir_option(i: int, j := 0) -> void:
 	var o: Dictionary = options[i]
+	if o["type"] == "recrutement":
+		o = o["choix"][j] if j < o["choix"].size() else {"type": "rien"}
 	match o["type"]:
 		"carte":
 			if not recruter(o["id"], int(o.get("niveau", 1))):
