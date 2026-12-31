@@ -9,7 +9,7 @@ const ZONES := ["Égouts", "Catacombes", "Underdark"]
 const EFFECTIFS_DEPART := 10
 const PART_SI_ELIMINE := 0.75
 const NIVEAU_MAX := 3
-const DEPART := {"HR": ["esclaves", "surineur", "detritus"], "G": ["bleusaille", "arbalete", "pavois"]}
+const DEPART := {"HR": ["soldat_d_egenon", "pietaille_de_la_meute", "chair_a_canon"], "G": ["bleusaille", "arbalete", "pavois"]}
 
 var defs: Dictionary            # id -> définition de carte
 var faction := "HR"

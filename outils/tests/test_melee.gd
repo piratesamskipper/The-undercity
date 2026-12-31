@@ -14,7 +14,7 @@ func _verifier(ok: bool, quoi: String) -> void:
 
 func _initialize():
 	var defs := {}
-	for d in JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes.json")):
+	for d in JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes.json")) + JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes_retirees.json")):
 		defs[d["id"]] = d
 	# joueur : surineur derrière l'esclave (rangée 0), frondeurs à l'arrière ; adversaire : bleusaille et pavois
 	var moi := [{"id": "esclaves", "niveau": 1, "ancre": Vector2i(1, 0)}, {"id": "surineur", "niveau": 1, "ancre": Vector2i(0, 0)},

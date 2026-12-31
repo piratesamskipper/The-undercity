@@ -5,7 +5,7 @@ extends SceneTree
 
 func _initialize():
 	var defs := {}
-	for d in JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes.json")):
+	for d in JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes.json")) + JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes_retirees.json")):
 		defs[d["id"]] = d
 	var inc := Incursion.new(defs)
 	inc.niveau = 4

@@ -5,7 +5,7 @@ extends SceneTree
 
 func _initialize():
 	var defs := {}
-	for d in JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes.json")):
+	for d in JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes.json")) + JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes_retirees.json")):
 		defs[d["id"]] = d
 	var echecs := []
 	var attendus := {"surineur": 9.0, "pavois": 60.0, "esclaves": 45.0, "fronde": 15.0, "roi_des_rats": 90.0}

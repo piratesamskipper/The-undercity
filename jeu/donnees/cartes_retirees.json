@@ -1,0 +1,339 @@
+[
+ {
+  "action": {
+   "degats": 13
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "2h",
+  "id": "esclaves",
+  "image": "rats/02.png",
+  "nom": "Esclaves en masse",
+  "rang": 1,
+  "regles": [
+   {
+    "cible": "soi",
+    "effet": "principale",
+    "filtre": "",
+    "genre": "passif",
+    "par": "toutes",
+    "par_filtre": "meme_famille",
+    "valeur": 2
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 10
+  },
+  "faction": "HR",
+  "familles": [
+   "assassin"
+  ],
+  "forme": "1",
+  "id": "surineur",
+  "image": "rats/05.png",
+  "nom": "Surineur",
+  "rang": 1,
+  "regles": [
+   {
+    "cible": "soi",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "",
+    "genre": "declencheur",
+    "quand": "agit",
+    "source": "toutes",
+    "source_filtre": "meme_famille",
+    "valeur": 1
+   }
+  ],
+  "robustesse": "fragile",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "bouclier": 12
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "detritus",
+  "image": "rats/87.png",
+  "nom": "Bouclier de détritus",
+  "rang": 1,
+  "regles": [],
+  "robustesse": "robuste",
+  "types": [
+   "equipement"
+  ]
+ },
+ {
+  "action": {
+   "poison": 3
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "1",
+  "id": "nuee",
+  "image": "rats/44.png",
+  "nom": "Nuée pestilente",
+  "rang": 1,
+  "regles": [],
+  "types": [
+   "sort"
+  ]
+ },
+ {
+  "action": {},
+  "faction": "HR",
+  "familles": [
+   "mutation"
+  ],
+  "forme": "1",
+  "id": "mutagene",
+  "image": "rats/13.png",
+  "nom": "Fiole de mutagène",
+  "passive": true,
+  "rang": 2,
+  "regles": [
+   {
+    "cible": "adjacentes",
+    "effet": "degats",
+    "filtre": "",
+    "genre": "passif",
+    "valeur": 4
+   }
+  ],
+  "types": [
+   "materiel"
+  ]
+ },
+ {
+  "action": {},
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "1",
+  "id": "rongeur_biais",
+  "image": "rats/49.png",
+  "nom": "Totem du rongeur",
+  "passive": true,
+  "rang": 2,
+  "regles": [
+   {
+    "cible": "diagonales",
+    "effet": "degats",
+    "filtre": "",
+    "genre": "passif",
+    "valeur": 5
+   }
+  ],
+  "types": [
+   "materiel"
+  ]
+ },
+ {
+  "action": {
+   "soin": 10
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine",
+   "mutation"
+  ],
+  "forme": "2v",
+  "id": "charogne",
+  "image": "rats/30.png",
+  "nom": "Festin de charogne",
+  "rang": 2,
+  "regles": [
+   {
+    "cible": "soi",
+    "effet": "principale",
+    "filtre": "",
+    "genre": "passif",
+    "par": "toutes",
+    "par_filtre": "meme_famille",
+    "valeur": 3
+   }
+  ],
+  "types": [
+   "tactique"
+  ]
+ },
+ {
+  "action": {
+   "poison": 4
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "3h",
+  "id": "gaz",
+  "image": "rats/97.png",
+  "nom": "Gaz des profondeurs",
+  "rang": 3,
+  "regles": [],
+  "types": [
+   "materiel"
+  ]
+ },
+ {
+  "action": {},
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "1",
+  "id": "sifflet",
+  "image": "rats/18.png",
+  "nom": "Sifflet du maître-meute",
+  "rang": 2,
+  "regles": [
+   {
+    "cible": "toutes",
+    "duree": "combat",
+    "effet": "hate",
+    "filtre": "meme_famille",
+    "genre": "declencheur",
+    "quand": "agit",
+    "source": "soi",
+    "valeur": 5
+   }
+  ],
+  "types": [
+   "materiel"
+  ]
+ },
+ {
+  "action": {
+   "degats": 18
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "O4",
+  "id": "roi_des_rats",
+  "image": "rats/52.png",
+  "legendaire": true,
+  "motif": [
+   [
+    0,
+    0,
+    "vermine"
+   ],
+   [
+    1,
+    0,
+    "vermine"
+   ],
+   [
+    0,
+    1,
+    "vermine"
+   ],
+   [
+    1,
+    1,
+    "vermine"
+   ]
+  ],
+  "nom": "Le Roi des rats",
+  "rang": 3,
+  "regles": [
+   {
+    "cible": "soi",
+    "effet": "principale",
+    "filtre": "",
+    "genre": "passif",
+    "par": "toutes",
+    "par_filtre": "meme_famille",
+    "valeur": 2
+   },
+   {
+    "cible": "toutes",
+    "duree": "combat",
+    "effet": "degats",
+    "filtre": "meme_famille",
+    "genre": "declencheur",
+    "quand": "agit",
+    "source": "soi",
+    "valeur": 2
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 20,
+   "poison": 3
+  },
+  "faction": "HR",
+  "familles": [
+   "mutation",
+   "vermine"
+  ],
+  "forme": "T4",
+  "id": "abomination",
+  "image": "rats/63.png",
+  "legendaire": true,
+  "motif": [
+   [
+    0,
+    0,
+    "vermine"
+   ],
+   [
+    1,
+    0,
+    "mutation"
+   ],
+   [
+    2,
+    0,
+    "vermine"
+   ],
+   [
+    1,
+    1,
+    "mutation"
+   ]
+  ],
+  "nom": "L'Abomination",
+  "rang": 3,
+  "regles": [
+   {
+    "cible": "soi",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "",
+    "genre": "declencheur",
+    "quand": "agit",
+    "source": "soi",
+    "valeur": 4
+   }
+  ],
+  "types": [
+   "troupe"
+  ]
+ }
+]

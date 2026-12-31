@@ -7,7 +7,7 @@ extends SceneTree
 
 func _initialize():
 	var defs := {}
-	for d in JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes.json")):
+	for d in JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes.json")) + JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cartes_retirees.json")):
 		defs[d["id"]] = d
 	print("— 1. Le placement compte-t-il ? (même duel, côtés échangés)")
 	for paire in [["hasard", "hasard"], ["malin", "hasard"], ["malin", "pire"]]:
