@@ -62,6 +62,16 @@ func _initialize():
 		echecs.append("une autre Vermine prend la place d'une carte précise")
 	defs.erase("duo")
 	ok = echecs.is_empty()
+	# 7. clan Nagorath : Gal't'hor (Lieutenant, Avant-garde, Piétaille) et Nagorath'ia (carré de quatre cartes précises)
+	inc.legendaires.clear()
+	inc.plateau = [_c("lieutenant_de_la_meute", 0, 0), _c("avant_garde_de_la_meute", 2, 0), _c("pietaille_de_la_meute", 1, 1)]
+	m = inc.motifs_realises()
+	if not m.any(func(x): return x["id"] == "gal_t_hor"):
+		echecs.append("motif de Gal't'hor : %s" % str(m))
+	inc.plateau = [_c("matrone_du_cercle", 0, 0), _c("garde_de_nagorath_ia", 1, 0), _c("totem_de_la_mere_des_rats", 0, 1), _c("jeunes_rats", 1, 1)]
+	m = inc.motifs_realises()
+	if not m.any(func(x): return x["id"] == "nagorath_ia"):
+		echecs.append("motif de Nagorath'ia : %s" % str(m))
 	for e in echecs:
 		print("ÉCHEC : ", e)
 	print("test_legendaires : ", "RÉUSSI" if ok else "ÉCHOUÉ")

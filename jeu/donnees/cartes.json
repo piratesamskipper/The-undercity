@@ -934,5 +934,430 @@
   "types": [
    "troupe"
   ]
+ },
+ {
+  "action": {
+   "degats": 10
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "1",
+  "id": "avant_garde_de_la_meute",
+  "image": "rats/avant_garde_de_la_meute.png",
+  "nom": "Avant-garde de la meute",
+  "portee": "melee",
+  "rang": 1,
+  "regles": [
+   {
+    "cible": "adjacentes",
+    "duree": "combat",
+    "effet": "hate",
+    "filtre": "vermine",
+    "genre": "declencheur",
+    "nombre": "un",
+    "quand": "agit",
+    "source": "soi",
+    "valeur": 4
+   }
+  ],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 14
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "2v",
+  "id": "brutes_d_egenon",
+  "image": "rats/brutes_d_egenon.png",
+  "nom": "Brutes d'Egenon",
+  "portee": "melee",
+  "rang": 2,
+  "regles": [
+   {
+    "cible": "soi",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "",
+    "genre": "declencheur",
+    "quand": "agit",
+    "source": "soi",
+    "valeur": 3
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 4
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "1",
+  "id": "chair_a_canon",
+  "image": "rats/chair_a_canon.png",
+  "nom": "Chair à canon",
+  "portee": "melee",
+  "rang": 1,
+  "regles": [
+   {
+    "cible": "adjacentes",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "vermine",
+    "genre": "declencheur",
+    "quand": "mort",
+    "valeur": 5
+   }
+  ],
+  "robustesse": "rempart",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "ferveur": 1
+  },
+  "cible": "adjacentes",
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "1",
+  "id": "dresseur_de_rats",
+  "image": "rats/dresseur_de_rats.png",
+  "nom": "Dresseur de rats",
+  "portee": "soutien",
+  "rang": 2,
+  "regles": [],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 70
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "T4",
+  "id": "gal_t_hor",
+  "image": "rats/gal_t_hor.png",
+  "legendaire": true,
+  "motif": [
+   [
+    0,
+    0,
+    "carte:lieutenant_de_la_meute"
+   ],
+   [
+    1,
+    0,
+    "carte:lieutenant_de_la_meute"
+   ],
+   [
+    2,
+    0,
+    "carte:avant_garde_de_la_meute"
+   ],
+   [
+    1,
+    1,
+    "carte:pietaille_de_la_meute"
+   ]
+  ],
+  "nom": "Gal't'hor, chef de la meute",
+  "portee": "melee",
+  "rang": 3,
+  "regles": [
+   {
+    "cible": "soi",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "",
+    "genre": "declencheur",
+    "quand": "agit",
+    "source": "toutes",
+    "source_filtre": "vermine",
+    "valeur": 3
+   },
+   {
+    "cible": "toutes",
+    "duree": "combat",
+    "effet": "hate",
+    "filtre": "vermine",
+    "genre": "declencheur",
+    "quand": "agit",
+    "source": "soi",
+    "valeur": 6
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "bouclier": 14
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "1",
+  "id": "garde_de_nagorath_ia",
+  "image": "rats/garde_de_nagorath_ia.png",
+  "nom": "Garde de Nagorath'ia",
+  "portee": "soutien",
+  "rang": 2,
+  "regles": [
+   {
+    "cible": "soi",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "",
+    "genre": "declencheur",
+    "quand": "pv_moitie",
+    "valeur": 10
+   }
+  ],
+  "robustesse": "rempart",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 18
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "2h",
+  "id": "lieutenant_de_la_meute",
+  "image": "rats/lieutenant_de_la_meute.png",
+  "nom": "Lieutenant de la meute",
+  "portee": "melee",
+  "rang": 3,
+  "regles": [
+   {
+    "cible": "ligne_entiere",
+    "effet": "principale",
+    "filtre": "vermine",
+    "genre": "passif",
+    "valeur": 4
+   }
+  ],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "soin": 16
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "1",
+  "id": "matrone_du_cercle",
+  "image": "rats/matrone_du_cercle.png",
+  "nom": "Matrone du cercle",
+  "portee": "soutien",
+  "rang": 3,
+  "regles": [
+   {
+    "cible": "adjacentes",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "vermine",
+    "genre": "declencheur",
+    "quand": "agit",
+    "source": "soi",
+    "valeur": 2
+   }
+  ],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "soin": 60
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "O4",
+  "id": "nagorath_ia",
+  "image": "rats/nagorath_ia.png",
+  "legendaire": true,
+  "motif": [
+   [
+    0,
+    0,
+    "carte:matrone_du_cercle"
+   ],
+   [
+    1,
+    0,
+    "carte:garde_de_nagorath_ia"
+   ],
+   [
+    0,
+    1,
+    "carte:totem_de_la_mere_des_rats"
+   ],
+   [
+    1,
+    1,
+    "carte:jeunes_rats"
+   ]
+  ],
+  "nom": "Nagorath'ia, la mère du clan",
+  "portee": "soutien",
+  "rang": 3,
+  "regles": [
+   {
+    "cible": "toutes",
+    "duree": "incursion",
+    "effet": "principale",
+    "filtre": "vermine",
+    "genre": "declencheur",
+    "quand": "recrue",
+    "source_filtre": "vermine",
+    "valeur": 2
+   },
+   {
+    "cible": "toutes",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "vermine",
+    "genre": "declencheur",
+    "quand": "agit",
+    "source": "soi",
+    "valeur": 6
+   },
+   {
+    "cible": "adjacentes",
+    "effet": "principale",
+    "filtre": "vermine",
+    "genre": "passif",
+    "valeur": 10
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 6
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "1",
+  "id": "pietaille_de_la_meute",
+  "image": "rats/pietaille_de_la_meute.png",
+  "nom": "Piétaille de la meute",
+  "portee": "melee",
+  "rang": 1,
+  "regles": [
+   {
+    "cible": "soi",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "",
+    "genre": "declencheur",
+    "quand": "agit",
+    "source": "toutes",
+    "source_filtre": "vermine",
+    "valeur": 1
+   }
+  ],
+  "robustesse": "fragile",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 9
+  },
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "1",
+  "id": "soldat_d_egenon",
+  "image": "rats/soldat_d_egenon.png",
+  "nom": "Soldat d'Egenon",
+  "portee": "melee",
+  "rang": 1,
+  "regles": [
+   {
+    "cible": "soi",
+    "duree": "combat",
+    "effet": "principale",
+    "filtre": "",
+    "genre": "declencheur",
+    "quand": "premiere_ligne",
+    "valeur": 4
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {},
+  "faction": "HR",
+  "familles": [
+   "vermine"
+  ],
+  "forme": "1",
+  "id": "totem_de_la_mere_des_rats",
+  "image": "rats/totem_de_la_mere_des_rats.png",
+  "nom": "Totem de la Mère des rats",
+  "passive": true,
+  "rang": 1,
+  "regles": [
+   {
+    "cible": "adjacentes",
+    "duree": "incursion",
+    "effet": "principale",
+    "filtre": "",
+    "genre": "declencheur",
+    "quand": "recrue",
+    "source_filtre": "vermine",
+    "valeur": 1
+   }
+  ],
+  "types": [
+   "materiel"
+  ]
  }
 ]
