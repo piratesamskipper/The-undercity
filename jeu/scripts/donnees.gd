@@ -10,7 +10,7 @@ const FICHIER_PARTIE := "user://partie.json"
 const FICHIER_CARTES_JCJ := "user://cartes_jcj.json"
 ## Version des cartes livrées avec le jeu (res://donnees/cartes.json, importées de la Forge). Quand elle
 ## dépasse celle notée sur le téléphone, les cartes enregistrées par l'éditeur sont remplacées.
-const VERSION_CARTES := 2
+const VERSION_CARTES := 3
 const FICHIER_VERSION_CARTES := "user://cartes_version.json"
 const SECONDES_PAR_HEURE := 60.0   # prototype : 1 heure de jeu = 1 minute réelle
 const GAIN_VICTOIRE := 1000

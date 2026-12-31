@@ -225,6 +225,9 @@ func _blesser(camp: int, j: int, v: float, par_bouclier := true, src := Vector2i
 		c["mort"] = true
 		c["agi"] = true   # une carte tuée avant son tour n'agit pas
 		evenements.append({"temps": temps, "type": "mort", "camp": camp, "carte": j})
+		for r in c["regles"]:   # dernières volontés : « quand elle meurt »
+			if r.get("genre", "") == "declencheur" and r.get("quand", "") == "mort":
+				_appliquer_regle(camp, j, r)
 		_positions_changees(camp, j)
 	_totaux()
 

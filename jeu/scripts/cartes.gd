@@ -190,6 +190,8 @@ const CIBLES_ADVERSES := ["adverse_prochaine", "adverse_rapide", "adverses"]
 const QUAND := {
 	"debut": "Début du combat", "agit": "Quand une carte agit", "recrue": "Quand on recrute une carte",
 	"pv_moitie": "Quand mon seigneur passe sous 50 % de PV",
+	"mort": "Quand elle meurt", "premiere_ligne": "Quand elle arrive en première ligne",
+	"voisines": "Quand ses voisines changent", "ordre": "Quand elle reçoit un ordre",
 }
 const DUREES := {"combat": "ce combat", "incursion": "toute l'incursion"}
 
