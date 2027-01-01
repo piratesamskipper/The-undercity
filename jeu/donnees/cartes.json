@@ -158,14 +158,24 @@
   },
   "faction": "G",
   "familles": [
-   "formation"
+   "imperiale"
   ],
   "forme": "2h",
   "id": "pavois",
   "image": "garde/14.png",
   "nom": "Pavois",
   "rang": 1,
-  "regles": [],
+  "regles": [
+   {
+    "genre": "passif",
+    "effet": "bouclier",
+    "valeur": 6,
+    "cible": "soi",
+    "filtre": "",
+    "condition": "rangee_pleine",
+    "condition_filtre": "imperiale"
+   }
+  ],
   "robustesse": "rempart",
   "types": [
    "equipement"
@@ -248,7 +258,7 @@
   "action": {},
   "faction": "G",
   "familles": [
-   "formation"
+   "imperiale"
   ],
   "forme": "1",
   "id": "tambour",
@@ -257,14 +267,14 @@
   "rang": 2,
   "regles": [
    {
-    "cible": "adjacentes",
-    "duree": "combat",
-    "effet": "hate",
-    "filtre": "",
     "genre": "declencheur",
     "quand": "agit",
-    "source": "soi",
-    "valeur": 7
+    "effet": "hate",
+    "valeur": 7,
+    "cible": "adjacentes",
+    "filtre": "",
+    "duree": "combat",
+    "source": "soi"
    }
   ],
   "types": [
@@ -324,7 +334,7 @@
   },
   "faction": "G",
   "familles": [
-   "formation"
+   "imperiale"
   ],
   "forme": "3v",
   "id": "herse",
@@ -333,13 +343,13 @@
   "rang": 3,
   "regles": [
    {
-    "cible": "soi",
-    "effet": "principale",
-    "filtre": "",
     "genre": "passif",
+    "effet": "principale",
+    "valeur": 4,
+    "cible": "soi",
+    "filtre": "",
     "par": "toutes",
-    "par_filtre": "meme_famille",
-    "valeur": 4
+    "par_filtre": "meme_famille"
    }
   ],
   "robustesse": "rempart",
@@ -383,8 +393,7 @@
   "action": {},
   "faction": "G",
   "familles": [
-   "entrainement",
-   "formation"
+   "imperiale"
   ],
   "forme": "1",
   "id": "sergent",
@@ -393,14 +402,14 @@
   "rang": 2,
   "regles": [
    {
-    "cible": "toutes",
-    "duree": "combat",
-    "effet": "hate",
-    "filtre": "meme_famille",
     "genre": "declencheur",
     "quand": "agit",
-    "source": "soi",
-    "valeur": 5
+    "effet": "hate",
+    "valeur": 7,
+    "cible": "toutes",
+    "filtre": "meme_famille",
+    "duree": "combat",
+    "source": "soi"
    }
   ],
   "types": [
@@ -1812,6 +1821,559 @@
     "cible": "toutes",
     "filtre": "equipement",
     "par": "pieces"
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 8
+  },
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "1",
+  "id": "legionnaire_imperial",
+  "image": "garde/legionnaire_imperial.png",
+  "nom": "Légionnaire impérial",
+  "portee": "melee",
+  "rang": 1,
+  "regles": [
+   {
+    "genre": "passif",
+    "effet": "principale",
+    "valeur": 2,
+    "cible": "soi",
+    "filtre": "",
+    "par": "ligne",
+    "par_filtre": "imperiale"
+   }
+  ],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 6
+  },
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "1",
+  "id": "cadets_imperiaux",
+  "image": "garde/cadets_imperiaux.png",
+  "nom": "Cadets impériaux",
+  "portee": "melee",
+  "rang": 1,
+  "regles": [
+   {
+    "genre": "passif",
+    "effet": "principale",
+    "valeur": 3,
+    "cible": "soi",
+    "filtre": "",
+    "par": "adjacentes",
+    "par_filtre": "imperiale"
+   }
+  ],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 7
+  },
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "1",
+  "id": "archers_de_la_tour",
+  "image": "garde/archers_de_la_tour.png",
+  "nom": "Archers de la Tour",
+  "portee": "distance",
+  "rang": 1,
+  "regles": [
+   {
+    "genre": "passif",
+    "effet": "principale",
+    "valeur": 4,
+    "cible": "soi",
+    "filtre": "",
+    "condition": "miroir",
+    "condition_filtre": "imperiale"
+   }
+  ],
+  "robustesse": "fragile",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 11
+  },
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "2v",
+  "id": "hallebardiers",
+  "image": "garde/hallebardiers.png",
+  "nom": "Hallebardiers",
+  "portee": "melee",
+  "rang": 1,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "premiere_ligne",
+    "effet": "principale",
+    "valeur": 6,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat"
+   }
+  ],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 10
+  },
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "1",
+  "id": "centurion",
+  "image": "garde/centurion.png",
+  "nom": "Centurion",
+  "portee": "melee",
+  "rang": 2,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "ordre",
+    "effet": "degats",
+    "valeur": 4,
+    "cible": "ligne",
+    "filtre": "imperiale",
+    "duree": "combat"
+   }
+  ],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "bouclier": 10
+  },
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "1",
+  "id": "garde_du_corps",
+  "image": "garde/garde_du_corps.png",
+  "nom": "Garde du corps",
+  "portee": "soutien",
+  "rang": 2,
+  "regles": [
+   {
+    "genre": "passif",
+    "effet": "principale",
+    "valeur": 4,
+    "cible": "adjacentes",
+    "filtre": "imperiale"
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 8
+  },
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "1",
+  "id": "lames_jumelles",
+  "image": "garde/lames_jumelles.png",
+  "nom": "Lames jumelles",
+  "portee": "melee",
+  "rang": 2,
+  "regles": [
+   {
+    "genre": "passif",
+    "effet": "principale",
+    "valeur": 9,
+    "cible": "soi",
+    "filtre": "",
+    "condition": "miroir",
+    "condition_filtre": "meme_carte"
+   }
+  ],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 12
+  },
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "2h",
+  "id": "cuirassiers",
+  "image": "garde/cuirassiers.png",
+  "nom": "Cuirassiers",
+  "portee": "melee",
+  "rang": 2,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "debut",
+    "effet": "hate",
+    "valeur": 8,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat"
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {},
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "1",
+  "id": "aigle_imperiale",
+  "image": "garde/aigle_imperiale.png",
+  "nom": "Aigle impériale",
+  "passive": true,
+  "rang": 2,
+  "regles": [
+   {
+    "genre": "passif",
+    "effet": "degats",
+    "valeur": 4,
+    "cible": "colonne",
+    "filtre": "imperiale"
+   }
+  ],
+  "types": [
+   "tactique"
+  ]
+ },
+ {
+  "action": {
+   "bouclier": 6
+  },
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "1",
+  "id": "stratege_imperial",
+  "image": "garde/stratege_imperial.png",
+  "nom": "Stratège impérial",
+  "portee": "soutien",
+  "rang": 2,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "effet": "hate",
+    "valeur": 6,
+    "cible": "toutes",
+    "filtre": "imperiale",
+    "duree": "combat",
+    "source": "soi",
+    "condition": "colonne_pleine",
+    "condition_filtre": "imperiale"
+   }
+  ],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 16
+  },
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "3h",
+  "id": "phalange_imperiale",
+  "image": "garde/phalange_imperiale.png",
+  "nom": "Phalange impériale",
+  "portee": "melee",
+  "rang": 3,
+  "regles": [
+   {
+    "genre": "passif",
+    "effet": "principale",
+    "valeur": 6,
+    "cible": "soi",
+    "filtre": "",
+    "condition": "rangee_pleine",
+    "condition_filtre": "imperiale"
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 14
+  },
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "2v",
+  "id": "baliste_imperiale",
+  "image": "garde/baliste_imperiale.png",
+  "nom": "Baliste impériale",
+  "portee": "distance",
+  "rang": 3,
+  "regles": [
+   {
+    "genre": "passif",
+    "effet": "principale",
+    "valeur": 5,
+    "cible": "soi",
+    "filtre": "",
+    "condition": "miroir",
+    "condition_filtre": "imperiale"
+   }
+  ],
+  "types": [
+   "materiel"
+  ]
+ },
+ {
+  "action": {
+   "degats": 13
+  },
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "L1",
+  "id": "pretoriens",
+  "image": "garde/pretoriens.png",
+  "nom": "Prétoriens",
+  "portee": "melee",
+  "rang": 3,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "ordre",
+    "effet": "principale",
+    "valeur": 6,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat"
+   },
+   {
+    "genre": "declencheur",
+    "quand": "ordre",
+    "effet": "hate",
+    "valeur": 6,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat"
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 24
+  },
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "T4",
+  "id": "legat_de_l_empereur",
+  "image": "garde/legat_de_l_empereur.png",
+  "legendaire": true,
+  "motif": [
+   [
+    0,
+    0,
+    "imperiale"
+   ],
+   [
+    1,
+    0,
+    "carte:centurion"
+   ],
+   [
+    2,
+    0,
+    "imperiale"
+   ],
+   [
+    1,
+    1,
+    "imperiale"
+   ]
+  ],
+  "nom": "Le Légat de l'Empereur",
+  "portee": "melee",
+  "rang": 3,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "debut",
+    "effet": "hate",
+    "valeur": 6,
+    "cible": "toutes",
+    "filtre": "imperiale",
+    "duree": "combat"
+   },
+   {
+    "genre": "declencheur",
+    "quand": "ordre",
+    "effet": "degats",
+    "valeur": 8,
+    "cible": "toutes",
+    "filtre": "imperiale",
+    "duree": "combat"
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "bouclier": 40
+  },
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "O4",
+  "id": "mur_d_airain",
+  "image": "garde/mur_d_airain.png",
+  "legendaire": true,
+  "motif": [
+   [
+    0,
+    0,
+    "carte:pavois"
+   ],
+   [
+    1,
+    0,
+    "carte:pavois"
+   ],
+   [
+    0,
+    1,
+    "imperiale"
+   ],
+   [
+    1,
+    1,
+    "carte:garde_du_corps"
+   ]
+  ],
+  "nom": "Le Mur d'airain",
+  "portee": "soutien",
+  "rang": 3,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "effet": "bouclier",
+    "valeur": 20,
+    "cible": "ligne",
+    "filtre": "imperiale",
+    "duree": "combat",
+    "source": "soi"
+   }
+  ],
+  "robustesse": "rempart",
+  "types": [
+   "equipement"
+  ]
+ },
+ {
+  "action": {
+   "degats": 22
+  },
+  "faction": "G",
+  "familles": [
+   "imperiale"
+  ],
+  "forme": "3h",
+  "id": "lames_de_la_couronne",
+  "image": "garde/lames_de_la_couronne.png",
+  "legendaire": true,
+  "motif": [
+   [
+    0,
+    0,
+    "carte:lames_jumelles"
+   ],
+   [
+    1,
+    0,
+    "carte:centurion"
+   ],
+   [
+    2,
+    0,
+    "carte:lames_jumelles"
+   ]
+  ],
+  "nom": "Les Lames de la Couronne",
+  "portee": "melee",
+  "rang": 3,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "effet": "hate",
+    "valeur": 8,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat",
+    "source": "soi"
    }
   ],
   "robustesse": "robuste",

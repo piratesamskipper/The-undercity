@@ -85,6 +85,17 @@ func _initialize():
 	inc.plateau = [_c("chef_ingenieur", 0, 0), _c("reparateur", 1, 0), _c("assistant_mecanicien", 0, 1), _c("detritus", 1, 1)]
 	if not inc.motifs_realises().any(func(x): return x["id"] == "igilira"):
 		echecs.append("motif d'Igilira")
+	# 9. Garde impériale : Légat (T, Centurion au centre), Mur d'airain (Pavois + Garde du corps), Lames de la Couronne
+	var ig := Incursion.new(defs, "G")
+	ig.plateau = [_c("legionnaire_imperial", 0, 0), _c("centurion", 1, 0), _c("cadets_imperiaux", 2, 0), _c("archers_de_la_tour", 1, 1)]
+	if not ig.motifs_realises().any(func(x): return x["id"] == "legat_de_l_empereur"):
+		echecs.append("motif du Légat : %s" % str(ig.motifs_realises()))
+	ig.plateau = [_c("pavois", 0, 0), _c("legionnaire_imperial", 0, 1), _c("garde_du_corps", 1, 1)]
+	if not ig.motifs_realises().any(func(x): return x["id"] == "mur_d_airain"):
+		echecs.append("motif du Mur d'airain : %s" % str(ig.motifs_realises()))
+	ig.plateau = [_c("lames_jumelles", 0, 0), _c("centurion", 1, 0), _c("lames_jumelles", 2, 0)]
+	if not ig.motifs_realises().any(func(x): return x["id"] == "lames_de_la_couronne"):
+		echecs.append("motif des Lames de la Couronne : %s" % str(ig.motifs_realises()))
 	ok = echecs.is_empty()
 	for e in echecs:
 		print("ÉCHEC : ", e)
