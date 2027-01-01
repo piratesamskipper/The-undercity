@@ -566,8 +566,19 @@ static func chiffres(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 		# petit symbole de l'effet, accroché sous la pastille
 		icone(ci, c + Vector2(0, ray * 1.05), cle, maxf(5.0, ray * 0.45))
 		c.y += ray * 2.4 + 6.0
+	# carte qui rapporte des pièces de récupération : leur sigle sous les chiffres
+	if donne_pieces(def):
+		icone(ci, c + Vector2(0, -ray * 0.35), "pieces", maxf(6.0, ray * 0.72))
 	if etat.has("pv_max"):
 		_pastilles_vie(ci, cellules, etat, police, ray)
+	elif Incursion.moteur == "melee":   # hors combat (choix, réserve, plateau) : les PV pleins de la carte
+		var e := {"pv": Cartes.pv(def, niveau), "pv_max": Cartes.pv(def, niveau)}
+		_pastilles_vie(ci, cellules, e, police, ray)
+
+
+## La carte a une règle qui rapporte des pièces de récupération.
+static func donne_pieces(def: Dictionary) -> bool:
+	return Cartes.regles(def).any(func(r): return String(r.get("effet", "")) == "pieces" and float(r.get("valeur", 0)) > 0.0)
 
 
 ## Couleur des PV : vert, puis rouge sous 35 %.

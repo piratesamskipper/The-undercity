@@ -802,11 +802,9 @@ static func resume(def: Dictionary, niveau: int) -> String:
 					morceaux.append("%s %s" % [_nombre(v), NOMS_EFFETS[k]])
 	var lignes := []
 	var rob := String(def.get("robustesse", "normale"))
-	var pv_txt := "%d PV" % int(pv(def, niveau))
+	# les PV sont sur la carte (pastille verte) ; la description ne garde que la robustesse
 	if rob != "normale":
-		pv_txt += " (%s)" % NOMS_ROBUSTESSES.get(rob, rob)
-	if Incursion.moteur == "melee":   # combat B : chaque carte a ses PV
-		lignes.append(pv_txt)
+		lignes.append(String(NOMS_ROBUSTESSES.get(rob, rob)).capitalize())
 	if passive(def):
 		lignes.append("Passive (n'agit pas)")
 	elif morceaux.is_empty():
