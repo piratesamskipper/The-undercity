@@ -162,7 +162,7 @@
   ],
   "forme": "2h",
   "id": "pavois",
-  "image": "garde/14.png",
+  "image": "garde/pavois.png",
   "nom": "Pavois",
   "rang": 1,
   "regles": [
@@ -262,7 +262,7 @@
   ],
   "forme": "1",
   "id": "tambour",
-  "image": "garde/45.png",
+  "image": "garde/tambour.png",
   "nom": "Tambour",
   "rang": 2,
   "regles": [
@@ -397,7 +397,7 @@
   ],
   "forme": "1",
   "id": "sergent",
-  "image": "garde/20.png",
+  "image": "garde/sergent.png",
   "nom": "Sergent instructeur",
   "rang": 2,
   "regles": [
