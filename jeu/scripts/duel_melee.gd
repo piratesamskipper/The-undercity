@@ -349,7 +349,7 @@ func _bouclier_carte(k: int, j: int, v: float, src := -1) -> void:
 	evenements.append({"temps": temps, "type": "bouclier_carte", "camp": k, "carte": src, "cible": j, "valeur": v})
 
 
-## Le bouclier encore donné au camp (talents, valeurs inutilisées) va à la première ligne, en parts égales.
+## Le bouclier encore donné au camp (talents) va à la première ligne, en parts égales.
 func _repartir_bouclier_camp(k: int) -> void:
 	var b: float = camps[k]["bouclier"]
 	camps[k]["bouclier"] = 0.0
@@ -682,8 +682,9 @@ func preparer_manche() -> void:
 	super()
 
 
+## Pas de bouclier pour les valeurs inutilisées (règle du combat par initiative) : seul le bouclier
+## donné au camp (talents) va à la première ligne.
 func debut_resolution() -> void:
-	super()
 	for k in 2:
 		_repartir_bouclier_camp(k)
 
