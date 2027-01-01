@@ -399,7 +399,54 @@ func generer_adversaire(pve: bool, cartes_en_plus := 0, niveau_en_plus := 0.0) -
 		if a != null:
 			var niv := int(moyen) + (1 if rng.randf() < moyen - int(moyen) else 0)
 			p.append({"id": id, "niveau": clampi(niv, 1, NIVEAU_MAX), "ancre": a})
-	return p
+	return placer_au_mieux(p, Cartes.zone_niveau(niveau_adverse()))
+
+
+## Placement de l'adversaire : parmi plusieurs dispositions tirées au hasard (et celle de départ), celle qui
+## laisse agir le plus de cartes, met une première ligne solide et remplit ses conditions de placement
+## (Rang serré, Miroir, bonus par voisine…).
+const PLACEMENT_ESSAIS := 40
+
+
+func placer_au_mieux(p: Array, z: Vector2i) -> Array:
+	if p.size() < 2:
+		return p
+	var meilleur := p
+	var score := valeur_placement(p)
+	for essai in PLACEMENT_ESSAIS:
+		var ordre := p.duplicate(true)
+		for i in range(ordre.size() - 1, 0, -1):   # mélange (avec le tirage de l'incursion)
+			var j := rng.randi() % (i + 1)
+			var t = ordre[i]; ordre[i] = ordre[j]; ordre[j] = t
+		var q := []
+		for c in ordre:
+			var libres := []
+			for y in z.y:
+				for x in z.x:
+					if Cartes.peut_placer(q, defs, c["id"], Vector2i(x, y), -1, z):
+						libres.append(Vector2i(x, y))
+			if libres.is_empty():
+				break
+			q.append({"id": c["id"], "niveau": c["niveau"], "ancre": libres[rng.randi() % libres.size()]})
+		if q.size() != p.size():
+			continue
+		var s := valeur_placement(q)
+		if s > score:
+			score = s
+			meilleur = q
+	return meilleur
+
+
+## Qualité d'une disposition adverse, vue comme le camp de droite d'un combat : cartes qui peuvent agir,
+## première ligne, et valeurs des cartes une fois les effets permanents (et conditions) appliqués.
+func valeur_placement(q: Array) -> float:
+	var d := DuelMelee.new(defs, [], q, [100, 100])
+	var v := d._valeur_disposition(1)
+	for c in d.camps[1]["cartes"]:
+		var pr := Cartes.principale(c["effets"])
+		if pr != "":
+			v += float(c["effets"][pr]) / 15.0
+	return v
 
 
 func nouveau_duel(pve: bool) -> DuelCartes:
