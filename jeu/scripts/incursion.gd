@@ -502,14 +502,28 @@ func fin_combat(duel: DuelCartes, pve: bool) -> void:
 		generer_choix_niveau()
 
 
+## Pièces de récupération restantes revendues en fin de combat gagné (règles « fin_combat » → « butin »).
+func _revente(duel: DuelCartes) -> int:
+	var pieces := float(duel.camps[0].get("pieces", 0.0))
+	var total := 0.0
+	for c in plateau:
+		for r in Cartes.regles(defs[c["id"]]):
+			if r.get("quand", "") == "fin_combat" and r.get("effet", "") == "butin":
+				total += float(r.get("valeur", 0)) * pieces
+	return roundi(total)
+
+
 func _fin_combat(duel: DuelCartes, pve: bool) -> void:
 	if duel is DuelMelee:   # les glissements ne durent que le combat
 		(duel as DuelMelee).remettre_en_place()
 	var base: int = (int(groupe.get("butin", 5 * zone())) if pve else 10 * zone())
 	var quoi := "Combat PvE" if pve else "Combat JCJ"
 	if duel.vainqueur == 0:
-		butin += base
-		dernier = "%s gagné : +%d butin." % [quoi, base]
+		var revente := _revente(duel)
+		butin += base + revente
+		dernier = "%s gagné : +%d butin." % [quoi, base + revente]
+		if revente > 0:
+			dernier += " (dont %d de pièces revendues)" % revente
 	else:
 		var partiel := roundi(base * 0.5 * duel.entame_adverse())
 		butin += partiel

@@ -89,6 +89,8 @@ void fragment() {
 """
 var bouton_ordre: Button
 var ordre_arme := false
+var legendaires_reduites := {}   # id -> true : encart d'invocation réduit à une ligne
+var legendaires_masquees := {}   # id -> true : motif ignoré (pas d'encart, pas de cases qui brillent)
 var grimoire_ouvert := false     # le grimoire des légendaires remplace le texte de préparation          # l'ordre de faction attend qu'on touche une carte (le combat est en pause)
 
 
@@ -226,6 +228,8 @@ func _ready() -> void:
 func nouvelle_incursion() -> void:
 	inc = Incursion.new(defs, "HR")
 	duel = null
+	legendaires_reduites.clear()
+	legendaires_masquees.clear()
 	message = ""
 	selection = {}
 	reserve_ouverte = false
@@ -376,6 +380,12 @@ func _animer_evenements() -> void:
 				_effet_carte(k, i, "+" + Cartes._nombre(e.get("valeur", 0)), Color(1, 0.7, 0.25), 0.0)
 			"charge":
 				_effet_carte(k, i, "charge", Color(1, 0.9, 0.4), 0.0)
+			"pieces":   # pièces de récupération gagnées (+) ou dépensées (−)
+				var gain := float(e.get("valeur", 0)) > 0.0
+				var nb := Cartes._nombre(absf(float(e.get("valeur", 0))))
+				_effet_carte(k, i, ("+%s pièce" if gain else "−%s pièce") % nb + ("" if nb == "1" else "s"),
+					Color(0.95, 0.75, 0.35) if gain else Color(0.75, 0.6, 0.45), 0.0)
+				_vue(k).pieces_flash = 1.0
 			"coup_carte":
 				_attaque_carte(k, i, int(e["cible_camp"]), int(e["cible"]), "-%d" % v, Color(1, 0.35, 0.3), v)
 			"tic_carte":
@@ -999,25 +1009,61 @@ func _remplir_panneau() -> void:
 
 
 ## Motifs de légendaires réalisés sur le plateau : un encart par légendaire, avec son bouton d'invocation.
+## Un encart peut être réduit à une ligne, ou masqué si on ne veut pas de cette légendaire (une ligne discrète
+## permet de les faire revenir). Renvoie le nombre d'encarts affichés en grand.
 func _motifs_realises() -> int:
-	var liste := inc.motifs_realises()
-	for m in liste:
+	var grands := 0
+	var masques := []
+	for m in inc.motifs_realises():
 		var id: String = m["id"]
 		var d: Dictionary = defs[id]
+		if legendaires_masquees.has(id):
+			masques.append(id)
+			continue
 		var cadre := PanelContainer.new()
 		cadre.add_theme_stylebox_override("panel", Donnees.style_panneau(12))
 		var boite := VBoxContainer.new()
 		cadre.add_child(boite)
-		var t := _texte("✦ Motif réalisé : %s" % d["nom"], Color(0.75, 0.92, 1.0), boite)
+		var tete := HBoxContainer.new()
+		tete.add_theme_constant_override("separation", 8)
+		boite.add_child(tete)
+		var t := _texte("✦ Motif réalisé : %s" % d["nom"], Color(0.75, 0.92, 1.0), tete)
 		t.add_theme_font_size_override("font_size", 21)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		Donnees.en_titre(t)
-		_texte("Les %d cartes du motif (entourées sur ton plateau) peuvent se fondre en cette carte légendaire. Elles disparaissent, avec leurs niveaux et leurs bonus." % (m["indices"] as Array).size(),
-			Color(0.85, 0.88, 0.95), boite)
-		_texte(Cartes.resume(d, 1), Color(0.95, 0.85, 0.55), boite)
-		var b := _bouton(boite, "✦  Invoquer %s" % d["nom"], func(): _invoquer(id), 0, 56)
-		b.theme_type_variation = "BoutonAction"
+		var reduit := legendaires_reduites.has(id)
+		_bouton(tete, "Voir" if reduit else "Réduire", func(): _basculer_reduite(id), 110, 44)
+		_bouton(tete, "Masquer", func(): legendaires_masquees[id] = true; legendaires_reduites.erase(id); rafraichir(), 110, 44)
+		if not reduit:
+			grands += 1
+			_texte("Les %d cartes du motif (entourées sur ton plateau) peuvent se fondre en cette carte légendaire. Elles disparaissent, avec leurs niveaux et leurs bonus." % (m["indices"] as Array).size(),
+				Color(0.85, 0.88, 0.95), boite)
+			_texte(Cartes.resume(d, 1), Color(0.95, 0.85, 0.55), boite)
+			var b := _bouton(boite, "✦  Invoquer %s" % d["nom"], func(): _invoquer(id), 0, 56)
+			b.theme_type_variation = "BoutonAction"
 		panneau.add_child(cadre)
-	return liste.size()
+	if not masques.is_empty():
+		var ligne := HBoxContainer.new()
+		ligne.add_theme_constant_override("separation", 8)
+		var l := _texte("%d motif%s de légendaire masqué%s" % [masques.size(), "s" if masques.size() > 1 else "", "s" if masques.size() > 1 else ""],
+			Color(0.6, 0.68, 0.78), ligne)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_bouton(ligne, "Afficher", func(): legendaires_masquees.clear(); rafraichir(), 120, 40)
+		panneau.add_child(ligne)
+	return grands
+
+
+func _basculer_reduite(id: String) -> void:
+	if legendaires_reduites.has(id):
+		legendaires_reduites.erase(id)
+	else:
+		legendaires_reduites[id] = true
+	rafraichir()
+
+
+## Le motif de cette légendaire est-il masqué par le joueur ?
+func legendaire_masquee(id: String) -> bool:
+	return legendaires_masquees.has(id)
 
 
 func _invoquer(id: String) -> void:
@@ -1066,11 +1112,14 @@ func _grimoire() -> void:
 					var nc := String(defs.get(e["carte"], {}).get("nom", e["carte"]))
 					if not nc in precises:
 						precises.append(nc)
+				elif not e["types"].is_empty():
+					var nt := " ou ".join(e["types"].map(func(t): return Cartes.NOMS_TYPES.get(t, t)))
+					compte[nt] = compte.get(nt, 0) + 1
 				else:
 					compte[e["famille"]] = compte.get(e["famille"], 0) + 1
 			var morceaux := precises.duplicate()
 			for f in compte:
-				morceaux.append("%s ×%d" % [Cartes.nom_famille(f), compte[f]])
+				morceaux.append("%s ×%d" % [Cartes.nom_famille(f) if Cartes.FAMILLES.has(f) else f, compte[f]])
 			_texte("Demande : " + ", ".join(morceaux), Color(0.85, 0.85, 0.8), col)
 		ligne.add_child(col)
 	panneau.add_child(ligne)
@@ -1789,6 +1838,7 @@ class VuePlateau extends Control:
 	var pv_fantome := -1.0          # PV affichés en rouge clair, qui rattrapent les vrais PV après un coup
 	var attente_fantome := 0.0
 	var flash_barre := 0.0
+	var pieces_flash := 0.0   # un gain ou une dépense de pièces fait grossir le rouage un instant
 	var calque_chiffres := Node2D.new()   # chiffres des cartes, par-dessus toutes les cartes du plateau
 	var calque_rebord := Node2D.new()     # ombre du rebord du cadre, projetée sur les cartes
 	var calque_entracte := Node2D.new()   # entre les manches : cartes du joueur dorées et numérotées
@@ -1908,6 +1958,8 @@ class VuePlateau extends Control:
 		var t := Time.get_ticks_msec() / 1000.0
 		var a := 0.55 + 0.35 * sin(t * 3.0)
 		for m in ecran.inc.motifs_realises():
+			if ecran.legendaire_masquee(m["id"]):
+				continue
 			for e in Cartes.motif(ecran.defs[m["id"]]):
 				var c: Vector2i = m["ancre"] + e["case"]
 				var r := Rect2(Vector2(c) * c_t + Vector2(2, 2), Vector2.ONE * (c_t - 4))
@@ -1921,6 +1973,7 @@ class VuePlateau extends Control:
 		if secousse > 0.0:
 			secousse = maxf(0.0, secousse - delta)
 		flash_barre = maxf(0.0, flash_barre - delta * 4.0)
+		pieces_flash = maxf(0.0, pieces_flash - delta * 3.0)
 		# barre « fantôme » : reste un instant, puis fond vers les vrais PV
 		var pv := _pv()
 		if pv_fantome < pv:
@@ -2053,6 +2106,19 @@ class VuePlateau extends Control:
 
 	func _camp() -> int:
 		return 1 if role == "adverse" else 0
+
+	## Petit rouage de cuivre (réserve de pièces de récupération).
+	func _rouage(c: Vector2, r: float) -> void:
+		var cuivre := Color(0.78, 0.55, 0.25)
+		for n in 8:
+			var a := TAU * n / 8.0 + Time.get_ticks_msec() / 4000.0
+			var d := Vector2(cos(a), sin(a))
+			var p := d.orthogonal() * r * 0.22
+			draw_colored_polygon(PackedVector2Array([c + d * r * 0.7 - p, c + d * r * 1.25 - p * 0.8,
+				c + d * r * 1.25 + p * 0.8, c + d * r * 0.7 + p]), cuivre.darkened(0.15))
+		draw_circle(c, r, cuivre)
+		draw_arc(c, r, 0, TAU, 24, Color(0.25, 0.15, 0.05), 1.5)
+		draw_circle(c, r * 0.38, Color(0.2, 0.12, 0.05))
 
 	func _cartes() -> Array:
 		if role == "reserve":
@@ -2251,6 +2317,17 @@ class VuePlateau extends Control:
 		if brulure > 0:
 			RenduCarte.icone(self, Vector2(x, barre.position.y + 12), "brulure", 9)
 			draw_string(police, Vector2(x + 12, barre.position.y + 18), str(roundi(brulure)), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+		# pièces de récupération en réserve : un rouage sous la barre, qui grossit un instant à chaque gain ou dépense
+		var pieces := float(ecran.duel.camps[k].get("pieces", 0.0)) if ecran.duel != null else 0.0
+		if pieces > 0.0 or pieces_flash > 0.0:
+			var gx2 := barre.position.x + 18 if k == 0 else barre.end.x - 18
+			var centre := Vector2(gx2, barre.end.y + 20)
+			var rr := 11.0 * (1.0 + 0.35 * pieces_flash)
+			_rouage(centre, rr)
+			var txt := "%d pièce%s" % [roundi(pieces), "s" if roundi(pieces) > 1 else ""]
+			var px := centre.x + rr + 6 if k == 0 else centre.x - rr - 6 - police.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+			draw_string_outline(police, Vector2(px, centre.y + 6), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color(0, 0, 0, 0.85))
+			draw_string(police, Vector2(px, centre.y + 6), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.98, 0.8, 0.4))
 		# nom dans la barre, du côté opposé aux PV
 		var nom := "Toi" if k == 0 else ("Monstres" if ecran.duel_pve else "Adversaire")
 		var al := HORIZONTAL_ALIGNMENT_RIGHT if k == 0 else HORIZONTAL_ALIGNMENT_LEFT
@@ -3725,10 +3802,11 @@ class MotifMini extends Control:
 			var r := Rect2(Vector2(k) * c + Vector2(2, 2), Vector2.ONE * (c - 4))
 			var f: String = e["famille"]
 			var precise := String(e.get("carte", "")) != ""   # une carte précise : case dorée, étoile
-			var fond: Color = Color(0.7, 0.55, 0.2) if precise else COULEURS.get(f, Color.GRAY)
+			var par_type: bool = not e.get("types", []).is_empty()   # des types (Équipement, Matériel…) : case bleu acier
+			var fond: Color = Color(0.7, 0.55, 0.2) if precise else (Color(0.3, 0.42, 0.55) if par_type else COULEURS.get(f, Color.GRAY))
 			draw_rect(r, fond if connu or precise else Color(0.25, 0.3, 0.4))
 			draw_rect(r, Color(0.6, 0.85, 1.0, 0.8), false, 1.5)
-			var lettre := "★" if precise else (Cartes.nom_famille(f).substr(0, 1) if connu else "?")
+			var lettre := "★" if precise else ("É" if par_type else (Cartes.nom_famille(f).substr(0, 1) if connu else "?"))
 			draw_string(police, r.position + Vector2(0, r.size.y * 0.68), lettre, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color.WHITE)
 
 

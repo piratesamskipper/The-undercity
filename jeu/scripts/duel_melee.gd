@@ -195,7 +195,14 @@ func _cible_frappe(k: int, i: int) -> int:
 	return meilleure
 
 
+var _attaquant := Vector2i(-1, -1)   # la carte qui vient de frapper (règles « quand elle est frappée »)
+
+
 func _cibles(k: int, j: int, zone: String, filtre: String) -> Array:
+	if zone == "attaquant":
+		if _attaquant.x < 0 or camps[_attaquant.x]["cartes"][_attaquant.y].get("mort", false):
+			return []
+		return [_attaquant]
 	return super(k, j, zone, filtre).filter(func(t): return t.y < 0 or not camps[t.x]["cartes"][t.y].get("mort", false))
 
 
@@ -226,10 +233,73 @@ func _blesser(camp: int, j: int, v: float, par_bouclier := true, src := Vector2i
 		c["agi"] = true   # une carte tuée avant son tour n'agit pas
 		evenements.append({"temps": temps, "type": "mort", "camp": camp, "carte": j})
 		for r in c["regles"]:   # dernières volontés : « quand elle meurt »
-			if r.get("genre", "") == "declencheur" and r.get("quand", "") == "mort":
+			if r.get("genre", "") == "declencheur" and r.get("quand", "") == "mort" and r.get("source", "soi") == "soi":
 				_appliquer_regle(camp, j, r)
+		_mort_vue(camp, j)
 		_positions_changees(camp, j)
 	_totaux()
+
+
+## Une carte meurt : les règles « quand une carte meurt » des autres cartes vivantes réagissent
+## (source : n'importe quelle carte, une alliée ou une adverse).
+func _mort_vue(camp: int, j: int) -> void:
+	var def_morte: Dictionary = defs[camps[camp]["cartes"][j]["id"]]
+	for kk in 2:
+		for jj in camps[kk]["cartes"].size():
+			var cj: Dictionary = camps[kk]["cartes"][jj]
+			if cj.get("mort", false):
+				continue
+			for r in cj["regles"]:
+				if r.get("genre", "") != "declencheur" or r.get("quand", "") != "mort":
+					continue
+				var src: String = r.get("source", "soi")
+				if src == "soi" or (src == "toutes" and kk != camp) or (src == "adverses" and kk == camp):
+					continue
+				if not Cartes.filtre_ok(def_morte, r.get("source_filtre", ""), defs[cj["id"]]):
+					continue
+				_appliquer_regle(kk, jj, r)
+
+
+## La carte j du camp `camp` vient d'être frappée par `src` : ses règles « quand elle est frappée »
+## (riposte des pièges, pièces ramassées…) réagissent, même si le coup l'a tuée.
+func _frappee(camp: int, j: int, src: Vector2i) -> void:
+	_attaquant = src
+	for r in camps[camp]["cartes"][j]["regles"]:
+		if r.get("genre", "") == "declencheur" and r.get("quand", "") == "frappee":
+			_appliquer_regle(camp, j, r)
+	_attaquant = Vector2i(-1, -1)
+
+
+func _riposte(k: int, j: int, t: Vector2i, v: float) -> void:
+	_blesser(t.x, t.y, v, true, Vector2i(k, j))
+
+
+## Bonus de l'action de la carte i du camp k : dépenses « pour cette action » (payées maintenant) et
+## règles permanentes « par pièce en réserve » des cartes alliées qui la visent.
+func _bonus_action(k: int, i: int) -> Dictionary:
+	var b := {}
+	var carte: Dictionary = camps[k]["cartes"][i]
+	for r in carte["regles"]:
+		if r.get("genre", "") == "declencheur" and r.get("quand", "") == "agit" and r.get("duree", "") == "action" \
+				and r.get("source", "soi") == "soi" and _payer(k, i, r):
+			var effet: String = r.get("effet", "principale")
+			var v := float(r.get("valeur", 0)) * Cartes.multiplicateur_effet(effet, carte["niveau"])
+			b[effet] = float(b.get(effet, 0.0)) + v
+			_log(k, i, "", "elan", v)
+	var pieces: float = camps[k]["pieces"]
+	if pieces > 0.0:
+		for j in camps[k]["cartes"].size():
+			var cj: Dictionary = camps[k]["cartes"][j]
+			if cj.get("mort", false):
+				continue
+			for r in cj["regles"]:
+				if r.get("genre", "passif") != "passif" or r.get("par", "") != "pieces":
+					continue
+				if not Vector2i(k, i) in _cibles(k, j, r.get("cible", "soi"), r.get("filtre", "")):
+					continue
+				var effet: String = r.get("effet", "principale")
+				b[effet] = float(b.get(effet, 0.0)) + float(r.get("valeur", 0)) * Cartes.multiplicateur(cj["niveau"]) * pieces
+	return b
 
 
 ## Soin du camp k : l'alliée la plus blessée (le poison compte pour 5 PV manquants par point).
@@ -321,6 +391,11 @@ func _declencher(k: int, i: int) -> void:
 		return
 	var echelle: float = MANCHE / float(carte["recharge"])
 	var e: Dictionary = carte["effets"].duplicate()
+	var bonus := _bonus_action(k, i)
+	for cle in bonus:
+		var c2: String = Cartes.principale(e) if cle == "principale" else cle
+		if e.has(c2):
+			e[c2] = float(e[c2]) + bonus[cle]
 	for cle in e:
 		e[cle] = float(e[cle]) * echelle
 	var f: float = Cartes.facteur_puissance(carte) * float(carte["force"])
@@ -331,6 +406,7 @@ func _declencher(k: int, i: int) -> void:
 	var cible := -1 if carte["portee"] == "soutien" else _cible_frappe(k, i)
 	if e.has("degats") and cible >= 0:
 		_blesser(1 - k, cible, e["degats"], true, Vector2i(k, i))
+		_frappee(1 - k, cible, Vector2i(k, i))
 		carte["effets"]["degats"] += moi["frenesie"]
 	if e.has("bouclier"):
 		_proteger(k, i, e["bouclier"])

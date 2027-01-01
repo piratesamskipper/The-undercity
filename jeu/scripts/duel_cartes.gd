@@ -41,7 +41,7 @@ func _preparer(plateau: Array, pv: int, talents: Array) -> Dictionary:
 			"flash": 0.0, "familles": Cartes.familles(d), "famille": Cartes.famille(d),
 			"regles": Cartes.regles(d), "niveau": int(c.get("niveau", 1)), "lent": 0.0, "gel": 0.0, "peste": 0.0, "ferveur": 0.0})
 	var camp := {"plateau": plateau, "cartes": cartes, "pv": float(pv), "pv_max": float(pv),
-		"bouclier": 0.0, "poison": 0.0, "brulure": 0.0, "frenesie": 0.0, "moitie": false}
+		"bouclier": 0.0, "poison": 0.0, "brulure": 0.0, "frenesie": 0.0, "moitie": false, "pieces": 0.0}
 	for t in talents:
 		_appliquer_talent(camp, t)
 	return camp
@@ -76,6 +76,8 @@ func _appliquer_passifs() -> void:
 			var cj: Dictionary = camps[k]["cartes"][j]
 			for r in cj["regles"]:
 				if r.get("genre", "passif") != "passif":
+					continue
+				if r.get("effet", "") == "memoire" or r.get("par", "") == "pieces":   # pris en compte au moment voulu
 					continue
 				var n := 1
 				if r.get("par", "") != "":
@@ -141,7 +143,20 @@ func _appliquer_regle(k: int, j: int, r: Dictionary, n := 1, afficher := true) -
 	var cj: Dictionary = camps[k]["cartes"][j]
 	var effet: String = r.get("effet", "")
 	var v: float = float(r.get("valeur", 0)) * Cartes.multiplicateur_effet(effet, cj["niveau"]) * n
+	if int(r.get("cout", 0)) > 0 and not _payer(k, j, r):
+		return
+	if effet == "pieces":   # pièces de récupération : vont à la réserve du camp
+		camps[k]["pieces"] += v
+		evenements.append({"temps": temps, "type": "pieces", "camp": k, "carte": j, "valeur": v})
+		return
 	var cibles := _cibles(k, j, r.get("cible", "soi"), r.get("filtre", ""))
+	if effet == "riposte":   # dégâts directs (pièges) ; la riposte de base profite des renforts d'incursion
+		if int(r.get("cout", 0)) == 0:
+			v += float(Cartes.bonus(camps[k]["plateau"][j]).get("riposte", 0.0))
+		for t in cibles:
+			if t.y >= 0:
+				_riposte(k, j, t, v)
+		return
 	if r.get("nombre", "") == "un" and cibles.size() > 1:
 		cibles = [_plus_proche(cibles)]
 	for t in cibles:
@@ -155,6 +170,40 @@ func _appliquer_regle(k: int, j: int, r: Dictionary, n := 1, afficher := true) -
 				_log(t.x, t.y, "", type, v)
 			if r.get("duree", "combat") == "incursion" and effet in Cartes.EFFETS_VALEUR:
 				Cartes.ajouter_bonus(camps[t.x]["plateau"][t.y], effet, v)
+
+
+## Pièces de récupération : la carte j du camp k dépense le coût de la règle r, si la réserve suffit.
+## Chaque dépense peut aussi renforcer la carte pour toute l'incursion (« memoire » de la règle, et règles
+## permanentes « memoire » des cartes alliées, comme Ilgon).
+func _payer(k: int, j: int, r: Dictionary) -> bool:
+	var cout := float(r.get("cout", 0))
+	if camps[k]["pieces"] < cout:
+		return false
+	camps[k]["pieces"] -= cout
+	evenements.append({"temps": temps, "type": "pieces", "camp": k, "carte": j, "valeur": -cout})
+	var cj: Dictionary = camps[k]["cartes"][j]
+	var m := float(r.get("memoire", 0)) * Cartes.multiplicateur(cj["niveau"])
+	for jj in camps[k]["cartes"].size():
+		var autre: Dictionary = camps[k]["cartes"][jj]
+		if autre.get("mort", false):
+			continue
+		for g in autre["regles"]:
+			if g.get("genre", "passif") == "passif" and g.get("effet", "") == "memoire":
+				m += float(g.get("valeur", 0)) * Cartes.multiplicateur(autre["niveau"])
+	if m > 0.0:
+		var p := Cartes.principale(cj["effets"])
+		if p != "":
+			cj["effets"][p] += m
+			Cartes.ajouter_bonus(camps[k]["plateau"][j], "principale", m)
+		else:   # un piège (sans action) renforce sa riposte
+			Cartes.ajouter_bonus(camps[k]["plateau"][j], "riposte", m)
+		_log(k, j, "", "elan", m)
+	return true
+
+
+## Dégâts directs d'une riposte (les moteurs sans PV de carte l'ignorent).
+func _riposte(_k: int, _j: int, _t: Vector2i, _v: float) -> void:
+	pass
 
 
 ## Effet sur une carte en combat. Renvoie true s'il a eu lieu.
@@ -223,6 +272,8 @@ func _evenement(quand: String, k: int, i: int) -> void:
 				if r.get("genre", "") != "declencheur" or r.get("quand", "") != quand:
 					continue
 				if quand == "agit":
+					if r.get("duree", "") == "action":   # dépense pour l'action même : réglée avant qu'elle agisse
+						continue
 					if not _source_ok(kk, j, r, k, i):
 						continue
 				elif kk != k:

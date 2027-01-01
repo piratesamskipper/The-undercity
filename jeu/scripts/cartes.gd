@@ -143,7 +143,7 @@ static func multiplicateur(niveau: int) -> float:
 
 ## Les durées (ralentir, gel, hâte) montent moins vite : ×1, ×1,5, ×2.
 static func multiplicateur_effet(effet: String, niveau: int) -> float:
-	if effet in EFFETS_DUREE:
+	if effet in EFFETS_DUREE or effet == "pieces":
 		return 1.0 + 0.5 * (niveau - 1)
 	return multiplicateur(niveau)
 
@@ -166,6 +166,8 @@ const NOMS_EFFETS := {
 	"degats": "dégâts", "bouclier": "bouclier", "soin": "soin", "poison": "poison", "brulure": "brûlure",
 	"principale": "valeur principale", "hate": "places d'avance",
 	"ralentir": "places de recul", "gel": "places de recul (gel)", "peste": "manches de peste", "ferveur": "manches de ferveur",
+	"pieces": "pièces de récupération", "riposte": "dégâts de riposte", "butin": "butin par pièce restante",
+	"memoire": "pour toute l'incursion",
 }
 ## Effets qui renforcent une valeur de carte (les autres décalent la carte dans la file).
 const EFFETS_VALEUR := ["degats", "bouclier", "soin", "poison", "brulure", "principale"]
@@ -183,7 +185,7 @@ const ZONES := {
 	"toutes": "toutes mes autres cartes", "adverses": "cartes adverses",
 	"adverse_prochaine": "carte adverse la plus proche d'agir",
 	"adverse_rapide": "carte adverse la plus rapide",
-	"seigneur_adverse": "seigneur adverse", "mon_seigneur": "mon seigneur",
+	"seigneur_adverse": "seigneur adverse", "mon_seigneur": "mon seigneur", "attaquant": "l'attaquant",
 }
 ## Cibles adverses possibles de l'action (Ralentir, Gel, Peste) ; les autres zones (alliées) servent à la Ferveur.
 const CIBLES_ADVERSES := ["adverse_prochaine", "adverse_rapide", "adverses"]
@@ -192,6 +194,7 @@ const QUAND := {
 	"pv_moitie": "Quand mon seigneur passe sous 50 % de PV",
 	"mort": "Quand elle meurt", "premiere_ligne": "Quand elle arrive en première ligne",
 	"voisines": "Quand ses voisines changent", "ordre": "Quand elle reçoit un ordre",
+	"frappee": "Quand elle est frappée", "fin_combat": "En fin de combat gagné",
 }
 const DUREES := {"combat": "ce combat", "incursion": "toute l'incursion"}
 
@@ -309,7 +312,7 @@ const A_ZONES := {
 	"colonne_entiere": "aux cartes sur les mêmes colonnes", "toutes": "à mes autres cartes",
 	"adverses": "aux cartes adverses", "adverse_prochaine": "à la carte adverse la plus proche d'agir",
 	"adverse_rapide": "à la carte adverse la plus rapide",
-	"seigneur_adverse": "au seigneur adverse", "mon_seigneur": "à mon seigneur",
+	"seigneur_adverse": "au seigneur adverse", "mon_seigneur": "à mon seigneur", "attaquant": "à l'attaquant",
 }
 ## Zones en complément d'une carte (« une carte de sa ligne »).
 const DE_ZONES := {
@@ -394,6 +397,12 @@ static func _nombre(v) -> String:
 
 ## Texte d'un effet de règle (valeur déjà calculée).
 static func texte_effet(effet: String, v: float, cible: String, filtre: String) -> String:
+	if effet == "pieces":
+		return "+%s pièce%s de récupération" % [_nombre(v), "s" if v > 1.0 else ""]
+	if effet == "butin":
+		return "chaque pièce restante rapporte %s butin" % _nombre(v)
+	if effet == "riposte":
+		return "%s dégâts %s" % [_nombre(v), A_ZONES.get(cible, cible)]
 	var qui: String = A_ZONES.get(cible, cible)
 	var f := nom_filtre(filtre)
 	if f != "" and cible != "soi":
@@ -416,9 +425,20 @@ static func texte_regle(r: Dictionary, niveau: int) -> String:
 		var une := _une_carte(r.get("cible", "soi"), r.get("filtre", ""))
 		eff = texte_effet(r.get("effet", ""), v, "_", "").trim_suffix(" _") + " à " + une + ", la plus proche d'agir"
 	if r.get("genre", "passif") == "passif":
+		if r.get("effet", "") == "memoire":
+			return "Chaque fois qu'une de mes cartes dépense des pièces : +%s pour toute l'incursion" % _nombre(v)
+		if r.get("par", "") == "pieces":
+			return eff + ", par pièce en réserve"
 		if r.get("par", "") != "":
 			eff += ", par " + _une_carte(r["par"], r.get("par_filtre", "")).trim_prefix("une ")
 		return eff
+	var cout := int(r.get("cout", 0))
+	if cout > 0:
+		eff = "dépense %d pièce%s : %s" % [cout, "s" if cout > 1 else "", eff]
+		if r.get("duree", "") == "action":
+			eff += " sur cette action"
+		if float(r.get("memoire", 0)) > 0.0:
+			eff += " (et +%s pour toute l'incursion)" % _nombre(float(r["memoire"]) * multiplicateur(niveau))
 	var q: String = r.get("quand", "agit")
 	var debut := ""
 	match q:
@@ -427,6 +447,10 @@ static func texte_regle(r: Dictionary, niveau: int) -> String:
 			debut = "Quand elle agit" if src == "soi" else "Quand %s agit" % _une_carte(src, r.get("source_filtre", ""))
 		"recrue":
 			debut = "Quand on recrute %s" % _une_carte("", r.get("source_filtre", ""))
+		"mort":
+			var srcm: String = r.get("source", "soi")
+			debut = "Quand elle meurt" if srcm == "soi" else ("Quand une carte meurt" if srcm == "tout" \
+				else "Quand %s meurt" % _une_carte(srcm, r.get("source_filtre", "")))
 		_:
 			debut = QUAND.get(q, q)
 	var duree := ""
@@ -441,17 +465,27 @@ static func mot_regle(r: Dictionary, def: Dictionary, niveau := 1) -> String:
 	var v := _nombre(float(r.get("valeur", 0)) * multiplicateur_effet(effet, niveau))
 	var e: String = {"degats": "+%s dég.", "bouclier": "+%s boucl.", "soin": "+%s soin", "poison": "+%s poison",
 		"brulure": "+%s brûl.", "principale": "+%s", "hate": "avance %s",
-		"ralentir": "recul %s", "gel": "gel %s", "peste": "peste %s m.", "ferveur": "ferveur %s m."}.get(effet, "%s") % v
+		"ralentir": "recul %s", "gel": "gel %s", "peste": "peste %s m.", "ferveur": "ferveur %s m.",
+		"pieces": "+%s pièce", "riposte": "riposte %s", "butin": "pièce → %s butin", "memoire": "dépense ⇒ +%s"}.get(effet, "%s") % v
 	var c: String = {"soi": "", "gauche": " ←", "droite": " →", "haut": " ↑", "bas": " ↓", "adjacentes": " ✚",
 		"diagonales": " ✕", "voisines": " ✱", "ligne": " ↔", "ligne_entiere": " ↔", "colonne": " ↕",
 		"colonne_entiere": " ↕", "toutes": " alliés", "adverses": " ennemis", "adverse_prochaine": " ennemi",
-		"adverse_rapide": " ennemi", "seigneur_adverse": " ennemi", "mon_seigneur": " seigneur"}.get(r.get("cible", ""), "")
+		"adverse_rapide": " ennemi", "seigneur_adverse": " ennemi", "mon_seigneur": " seigneur",
+		"attaquant": ""}.get(r.get("cible", ""), "")
+	if effet in ["pieces", "butin", "memoire"]:
+		c = ""
 	var f := _filtre_court(r.get("filtre", ""), def)
 	if f != "" and r.get("cible", "soi") != "soi":
 		c += " " + f
 	if r.get("nombre", "") == "un" and r.get("cible", "soi") != "soi":
 		c += " ×1"
+	if int(r.get("cout", 0)) > 0:
+		e = "%d pc : %s" % [int(r["cout"]), e]
 	if r.get("genre", "passif") == "passif":
+		if r.get("effet", "") == "memoire":
+			return e
+		if r.get("par", "") == "pieces":
+			return "%s par pièce" % (e + c)
 		if r.get("par", "") != "":
 			var pf := _filtre_court(r.get("par_filtre", ""), def)
 			return "%s par %s" % [e + c, pf if pf != "" else "carte"]
@@ -467,6 +501,12 @@ static func mot_regle(r: Dictionary, def: Dictionary, niveau := 1) -> String:
 		"agit":
 			q = "agit" if r.get("source", "soi") == "soi" \
 				else ((_filtre_court(r.get("source_filtre", ""), def) + " agit").strip_edges())
+		"mort":
+			q = "meurt" if r.get("source", "soi") == "soi" else "une carte meurt"
+		"frappee":
+			q = "frappée"
+		"fin_combat":
+			q = "victoire"
 	return "%s ⇒ %s" % [q, e + c]
 
 
@@ -493,7 +533,8 @@ static func cases(def: Dictionary, ancre: Vector2i) -> Array:
 # motif. Le motif ("motif" : [[x, y, famille], ...]) couvre exactement la forme de la légendaire ; chaque
 # case doit être occupée par une carte de cette famille (principale ou non), et chaque carte qui touche
 # le motif doit y tenir entièrement. Une case peut aussi demander une carte précise : "carte:<id>"
-# (ex. Brise-os + Maître de rang d'Egenon = Egenon). Les cartes du motif se fondent alors en la légendaire, à leur place.
+# (ex. Brise-os + Maître de rang d'Egenon = Egenon), ou une carte de certains types : "type:equipement|materiel".
+# Les cartes du motif se fondent alors en la légendaire, à leur place.
 
 # --- Robustesse : PV par case selon la carte (15 par case pour une carte « normale ») ----------------
 const PV_CASE := 15.0
@@ -536,7 +577,9 @@ static func motif(def: Dictionary) -> Array:
 	for m in def.get("motif", []):
 		var v := String(m[2])
 		var carte := v.substr(6) if v.begins_with("carte:") else ""
-		res.append({"case": Vector2i(int(m[0]), int(m[1])), "famille": "" if carte != "" else v, "carte": carte})
+		var types_ok: Array = Array(v.substr(5).split("|", false)) if v.begins_with("type:") else []
+		res.append({"case": Vector2i(int(m[0]), int(m[1])), "famille": "" if carte != "" or not types_ok.is_empty() else v,
+			"carte": carte, "types": types_ok})
 	return res
 
 
@@ -581,6 +624,9 @@ static func _motif_ici(plateau: Array, defs: Dictionary, occ: Dictionary, m: Arr
 			return []
 		if String(e["carte"]) != "":
 			if String(plateau[i]["id"]) != String(e["carte"]):
+				return []
+		elif not e["types"].is_empty():   # « type:equipement|materiel » : une carte de l'un de ces types
+			if not types(d).any(func(t): return t in e["types"]):
 				return []
 		elif not String(e["famille"]) in familles(d):
 			return []
