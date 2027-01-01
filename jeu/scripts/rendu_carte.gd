@@ -118,10 +118,20 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 				larg - 10 - 2.0 * m, 11, Color(0.8, 0.9, 1.0))
 		y_mot += 14
 	if assez_grande:
-		for r in Cartes.regles(def).slice(0, 3):
-			ci.draw_string(police, r0.position + Vector2(5 + m, y_mot), Cartes.mot_regle(r, def, niveau), HORIZONTAL_ALIGNMENT_LEFT,
-					larg - 10 - 2.0 * m, 11, Color(0.95, 0.8, 0.3))
-			y_mot += 13
+		# chaque règle passe à la ligne si besoin ; on s'arrête avant la pastille des PV
+		var w_txt := larg - 10 - 2.0 * m
+		var bas := r0.size.y - rayon_pastille(r0) * 1.9
+		for r in Cartes.regles(def):
+			var reste := int((bas - y_mot) / 12.0)
+			if reste < 1:
+				break
+			var tr := Cartes.mot_regle(r, def, niveau)
+			var h := police.get_multiline_string_size(tr, HORIZONTAL_ALIGNMENT_LEFT, w_txt, 11, mini(reste, 3)).y
+			ci.draw_multiline_string_outline(police, r0.position + Vector2(5 + m, y_mot), tr, HORIZONTAL_ALIGNMENT_LEFT,
+					w_txt, 11, mini(reste, 3), 3, Color(0, 0, 0, 0.7))
+			ci.draw_multiline_string(police, r0.position + Vector2(5 + m, y_mot), tr, HORIZONTAL_ALIGNMENT_LEFT,
+					w_txt, 11, mini(reste, 3), Color(0.95, 0.8, 0.3))
+			y_mot += h + 2.0
 	# recharge
 	if progression >= 0.0:
 		var barre := Rect2(r0.position + Vector2(4 + m, r0.size.y - 9 - m), Vector2(larg - 8 - 2.0 * m, 6))

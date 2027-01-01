@@ -305,7 +305,7 @@ class EditeurCartesJCJ extends HBoxContainer:
 		regles.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var lignes := []
 		for r in c["regles"]:
-			lignes.append("• " + Cartes.texte_regle(r, 1))
+			lignes.append("• " + Cartes.texte_regle(r, 1, c))
 		regles.text = "Règles (à modifier dans le tableur, onglet Règles) :\n" + ("\n".join(lignes) if not lignes.is_empty() else "aucune")
 		regles.add_theme_color_override("font_color", Color(0.85, 0.85, 0.8))
 		fiche.add_child(regles)

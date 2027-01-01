@@ -395,140 +395,333 @@ static func _axes(cellules: Array, en_ligne: bool) -> Array:
 	return r
 
 
+# --- Textes des règles, pour le joueur ------------------------------------------------------------
+# Une seule grammaire : moment → condition → effet → qui en profite. « Cette carte » pour la carte
+# elle-même, « vous » et « vos cartes » pour le joueur. Les mots-clés (Hâte, Rang serré, Miroir, Ordre,
+# Pièce…) sont expliqués une seule fois, sous la description (voir glossaire()).
+
+## Qui reçoit l'effet (complément après « pour » ou « à »).
+const POUR_ZONES := {
+	"soi": "cette carte", "adjacentes": "ses voisines", "diagonales": "les cartes en diagonale",
+	"voisines": "ses voisines, diagonales comprises", "gauche": "la carte à sa gauche", "droite": "la carte à sa droite",
+	"haut": "la carte au-dessus", "bas": "la carte en dessous", "ligne": "les cartes de sa rangée",
+	"ligne_entiere": "les cartes sur les mêmes rangées", "colonne": "les cartes de sa colonne",
+	"colonne_entiere": "les cartes sur les mêmes colonnes", "toutes": "vos autres cartes",
+	"adverses": "les cartes adverses", "adverse_prochaine": "la carte adverse qui agira le plus tôt",
+	"adverse_rapide": "la carte adverse la plus rapide", "seigneur_adverse": "le seigneur adverse",
+	"mon_seigneur": "votre seigneur", "attaquant": "l'attaquant",
+}
+## Complément d'une carte comptée (« pour chaque carte de sa rangée »).
+const CHAQUE_ZONES := {
+	"adjacentes": "voisine", "diagonales": "en diagonale", "voisines": "voisine (diagonales comprises)",
+	"ligne": "de sa rangée", "ligne_entiere": "sur les mêmes rangées", "colonne": "de sa colonne",
+	"colonne_entiere": "sur les mêmes colonnes", "toutes": "", "gauche": "à sa gauche", "droite": "à sa droite",
+	"haut": "au-dessus", "bas": "en dessous",
+}
+## Explication des mots-clés, affichée une fois sous la description.
+const GLOSSAIRE := {
+	"Hâte": "la carte avance d'autant de places dans l'ordre d'action de la manche.",
+	"Ralenti": "la carte recule d'autant de places dans l'ordre d'action.",
+	"Gel": "la carte recule d'autant de places dans l'ordre d'action.",
+	"Peste": "les valeurs de la carte sont divisées par deux pendant autant de manches.",
+	"Ferveur": "les valeurs de la carte sont multipliées par 1,5 pendant autant de manches.",
+	"Rang serré": "la règle ne compte que si la rangée (ou la colonne) de la carte est entièrement remplie des cartes demandées, au début du combat.",
+	"Miroir": "la règle ne compte que si la case symétrique (haut ↔ bas) porte la carte demandée, au début du combat.",
+	"Ordre": "trois fois par combat, touchez une carte qui n'a pas encore agi pour la faire agir tout de suite (Garde : toute sa rangée agit, à 75 % ; Hommes-rats : le fouet, elle seule, contre 20 % de ses PV). Les règles « Ordre » jouent quand la carte agit ainsi.",
+	"Pièces": "les pièces de récupération s'accumulent pendant le combat ; certaines cartes les dépensent.",
+	"Riposte": "dégâts infligés aussitôt à la carte qui vient de frapper.",
+}
+
+
 static func _nombre(v) -> String:
 	var f := float(v)
 	return str(roundi(f)) if absf(f - roundf(f)) < 0.05 else ("%.1f" % f).replace(".", ",")
 
 
-## Texte d'un effet de règle (valeur déjà calculée).
-static func texte_effet(effet: String, v: float, cible: String, filtre: String) -> String:
-	if effet == "pieces":
-		return "+%s pièce%s de récupération" % [_nombre(v), "s" if v > 1.0 else ""]
-	if effet == "butin":
-		return "chaque pièce restante rapporte %s butin" % _nombre(v)
-	if effet == "riposte":
-		return "%s dégâts %s" % [_nombre(v), A_ZONES.get(cible, cible)]
-	var qui: String = A_ZONES.get(cible, cible)
-	var f := nom_filtre(filtre)
+static func _s(v: float) -> String:
+	return "s" if v >= 1.5 else ""
+
+
+## Nom du filtre pour le joueur (« meme_famille » devient le nom de la famille de la carte).
+static func _nom_filtre_carte(filtre: String, def: Dictionary) -> String:
+	if filtre == "meme_famille" and famille(def) != "":
+		return nom_famille(famille(def))
+	if filtre == "meme_carte":
+		return "« %s »" % String(def.get("nom", "identique"))
+	return nom_filtre(filtre)
+
+
+## « vos autres cartes Garde impériale », « ses voisines Vermine »…
+static func _qui(cible: String, filtre: String, def: Dictionary) -> String:
+	var q: String = POUR_ZONES.get(cible, cible)
+	var f := _nom_filtre_carte(filtre, def)
 	if f != "" and cible != "soi":
-		qui += " (%s)" % f
-	var quoi: String = NOMS_EFFETS.get(effet, effet)
+		if " cartes " in q + " ":
+			q = q.replace("cartes", "cartes " + f)
+		elif "voisines" in q:
+			q = q.replace("voisines", "voisines " + f)
+		else:
+			q += " " + f
+	return q
+
+
+## Ce que « valeur principale » veut dire pour cette carte : dégâts, bouclier…
+static func _nom_principale(def: Dictionary, pour_soi: bool) -> String:
+	if pour_soi and not def.is_empty():
+		var p := principale(action(def))
+		if p != "":
+			return NOMS_EFFETS[p]
+	return "à leur action" if not pour_soi else "à son action"
+
+
+## « les cartes » → « des cartes », « ses voisines » → « de ses voisines ».
+static func _de(qui: String) -> String:
+	if qui.begins_with("les "):
+		return "des " + qui.substr(4)
+	if qui.begins_with("le "):
+		return "du " + qui.substr(3)
+	return "de " + qui
+
+
+## Nom d'un effet accordé au nombre (« 1 dégât », « 3 dégâts »).
+static func _nom_effet(effet: String, v: float) -> String:
+	var nom: String = NOMS_EFFETS.get(effet, effet)
+	if effet == "degats" and v < 1.5:
+		return "dégât"
+	return nom
+
+
+## Texte d'un effet de règle (valeur déjà calculée).
+static func texte_effet(effet: String, v: float, cible: String, filtre: String, def := {}) -> String:
+	var n := _nombre(v)
+	var qui := _qui(cible, filtre, def)
+	match effet:
+		"pieces":
+			return "vous gagnez %s pièce%s" % [n, _s(v)]
+		"butin":
+			return "chaque pièce qui vous reste rapporte %s butin" % n
+		"riposte":
+			return "Riposte %s à %s" % [n, qui]
+		"hate":
+			return "Hâte %s" % n + ("" if cible == "soi" else " pour " + qui)
+		"ralentir":
+			return "Ralenti %s pour %s" % [n, qui]
+		"gel":
+			return "Gel %s pour %s" % [n, qui]
+		"peste":
+			return "Peste %s manche%s pour %s" % [n, _s(v), qui]
+		"ferveur":
+			return "Ferveur %s manche%s pour %s" % [n, _s(v), qui]
+		"principale":
+			if cible == "soi":
+				var nom := _nom_principale(def, true)
+				return ("+%s " % n) + (nom if not nom.begins_with("à ") else nom)
+			return "+%s à l'action %s" % [n, _de(qui)]
+	var quoi := _nom_effet(effet, v)
 	if cible == "soi":
-		return "+%s %s" % [_nombre(v), "à sa valeur principale" if effet == "principale" else quoi]
-	if effet in ["ralentir", "gel", "peste", "ferveur"]:
-		return "%s %s %s" % [_nombre(v), quoi, qui]
+		return "+%s %s" % [n, quoi]
 	if cible == "seigneur_adverse":
-		return "%s %s %s" % [_nombre(v), quoi, qui]
-	return "+%s %s %s" % [_nombre(v), quoi, qui]
+		return "%s %s au seigneur adverse" % [n, quoi]
+	return "+%s %s pour %s" % [n, quoi, qui]
 
 
-## Phrase d'une règle, valeurs au niveau donné.
-static func texte_regle(r: Dictionary, niveau: int) -> String:
-	var v := float(r.get("valeur", 0)) * multiplicateur_effet(r.get("effet", ""), niveau)
-	var eff := texte_effet(r.get("effet", ""), v, r.get("cible", "soi"), r.get("filtre", ""))
-	if r.get("nombre", "") == "un" and r.get("cible", "soi") != "soi":
-		var une := _une_carte(r.get("cible", "soi"), r.get("filtre", ""))
-		eff = texte_effet(r.get("effet", ""), v, "_", "").trim_suffix(" _") + " à " + une + ", la plus proche d'agir"
-	var cond := ""
-	if r.get("condition", "") != "":
-		cond = "%s — %s" % [CONDITIONS.get(r["condition"], r["condition"]), texte_condition(r)]
-	if r.get("genre", "passif") == "passif":
-		if r.get("effet", "") == "memoire":
-			return "Chaque fois qu'une de mes cartes dépense des pièces : +%s pour toute l'incursion" % _nombre(v)
-		if r.get("par", "") == "pieces":
-			return eff + ", par pièce en réserve"
-		if r.get("par", "") != "":
-			eff += ", par " + _une_carte(r["par"], r.get("par_filtre", "")).trim_prefix("une ")
-		return eff if cond == "" else "%s : %s" % [cond, eff]
-	var cout := int(r.get("cout", 0))
-	if cout > 0:
-		eff = "dépense %d pièce%s : %s" % [cout, "s" if cout > 1 else "", eff]
-		if r.get("duree", "") == "action":
-			eff += " sur cette action"
-		if float(r.get("memoire", 0)) > 0.0:
-			eff += " (et +%s pour toute l'incursion)" % _nombre(float(r["memoire"]) * multiplicateur(niveau))
+## « quand cette carte agit », « au début du combat »…
+static func _moment(r: Dictionary, def: Dictionary) -> String:
 	var q: String = r.get("quand", "agit")
-	var debut := ""
 	match q:
 		"agit":
 			var src: String = r.get("source", "soi")
-			debut = "Quand elle agit" if src == "soi" else "Quand %s agit" % _une_carte(src, r.get("source_filtre", ""))
+			if src == "soi":
+				return "Quand cette carte agit"
+			if src == "toutes":
+				var f := _nom_filtre_carte(r.get("source_filtre", ""), def)
+				return "Quand une de vos autres cartes%s agit" % ((" " + f) if f != "" else "")
+			return "Quand une carte %s agit" % CHAQUE_ZONES.get(src, src)
 		"recrue":
-			debut = "Quand on recrute %s" % _une_carte("", r.get("source_filtre", ""))
+			var fr := _nom_filtre_carte(r.get("source_filtre", ""), def)
+			return "Quand vous recrutez une carte" + ((" " + fr) if fr != "" else "")
 		"mort":
 			var srcm: String = r.get("source", "soi")
-			debut = "Quand elle meurt" if srcm == "soi" else ("Quand une carte meurt" if srcm == "tout" \
-				else "Quand %s meurt" % _une_carte(srcm, r.get("source_filtre", "")))
-		_:
-			debut = QUAND.get(q, q)
+			if srcm == "soi":
+				return "Quand cette carte meurt"
+			if srcm == "tout":
+				return "Quand une carte meurt (alliée ou adverse)"
+			return "Quand une carte %s meurt" % CHAQUE_ZONES.get(srcm, srcm)
+		"debut":
+			return "Au début du combat"
+		"pv_moitie":
+			return "Quand votre seigneur passe sous la moitié de ses PV"
+		"premiere_ligne":
+			return "Quand cette carte arrive en première ligne"
+		"voisines":
+			return "Quand ses voisines changent"
+		"ordre":
+			return "Quand cette carte agit sur un Ordre"
+		"frappee":
+			return "Quand cette carte est frappée"
+		"fin_combat":
+			return "Si vous gagnez le combat"
+	return String(QUAND.get(q, q))
+
+
+## Condition de placement : « Rang serré : si sa rangée est pleine de cartes Garde impériale ».
+static func texte_condition(r: Dictionary, def := {}) -> String:
+	var f := _nom_filtre_carte(r.get("condition_filtre", ""), def)
+	match r.get("condition", ""):
+		"rangee_pleine":
+			return "si sa rangée est pleine de cartes" + ((" " + f) if f != "" else "")
+		"colonne_pleine":
+			return "si sa colonne est pleine de cartes" + ((" " + f) if f != "" else "")
+		"miroir":
+			return "si la case symétrique porte une carte" + ((" " + f) if f != "" else "")
+	return ""
+
+
+static func _mot_condition(r: Dictionary) -> String:
+	return {"rangee_pleine": "Rang serré", "colonne_pleine": "Rang serré", "miroir": "Miroir"}.get(r.get("condition", ""), "")
+
+
+## Phrase d'une règle, valeurs au niveau donné. `def` : la carte qui porte la règle (pour nommer sa valeur).
+static func texte_regle(r: Dictionary, niveau: int, def := {}) -> String:
+	var effet: String = r.get("effet", "")
+	var cible: String = r.get("cible", "soi")
+	var v := float(r.get("valeur", 0)) * multiplicateur_effet(effet, niveau)
+	var eff := texte_effet(effet, v, cible, r.get("filtre", ""), def)
+	if r.get("nombre", "") == "un" and cible != "soi":
+		eff += " (une seule : celle qui agira le plus tôt)"
+	var mot := _mot_condition(r)
+	var cond := texte_condition(r, def)
+	if r.get("genre", "passif") == "passif":
+		if effet == "memoire":
+			return "Chaque fois qu'une de vos cartes dépense des pièces, elle gagne +%s à son action jusqu'à la fin de l'incursion." % _nombre(v)
+		if r.get("par", "") == "pieces":
+			eff += " pour chaque pièce en réserve"
+		elif r.get("par", "") != "":
+			var pf := _nom_filtre_carte(r.get("par_filtre", ""), def)
+			var z: String = CHAQUE_ZONES.get(r["par"], "")
+			var chaque := ("autre de vos cartes" if r["par"] == "toutes" else "carte")
+			if pf != "":
+				chaque += " " + pf
+			if z != "":
+				chaque += " " + z
+			eff += " pour chaque " + chaque
+		eff = eff.substr(0, 1).to_upper() + eff.substr(1)
+		if mot != "":
+			return "%s : %s, %s." % [mot, eff.substr(0, 1).to_lower() + eff.substr(1), cond]
+		return eff + "."
+	var cout := int(r.get("cout", 0))
+	var debut := _moment(r, def)
+	if mot != "":
+		debut = "%s, %s (%s)" % [debut, cond, mot]
+	if cout > 0:
+		debut += ", elle dépense %d pièce%s si vous en avez assez" % [cout, "s" if cout > 1 else ""]
+		if r.get("duree", "") == "action":
+			eff += " pour cette action"
+		if float(r.get("memoire", 0)) > 0.0:
+			eff += ", et +%s à son action jusqu'à la fin de l'incursion" % _nombre(float(r["memoire"]) * multiplicateur(niveau))
 	var duree := ""
-	if q == "recrue" or r.get("duree", "combat") == "incursion":
-		duree = " (pour toute l'incursion)"
-	if cond != "":
-		debut = "%s, %s" % [debut, cond]
-	return "%s : %s%s" % [debut, eff, duree]
+	if r.get("quand", "") == "recrue" or r.get("duree", "combat") == "incursion":
+		duree = ", jusqu'à la fin de l'incursion"
+	return ("%s : %s%s." % [debut, eff, duree]).replace("+1 dégâts", "+1 dégât")
 
 
-## Mot court d'une règle, pour la carte dessinée (ex. « +4 dég. ✚ », « Formation agit ⇒ +1 »).
+## Mots-clés employés par une carte (pour le glossaire sous sa description).
+static func mots_cles(def: Dictionary) -> Array:
+	var res := []
+	var ajoute := func(m): if not m in res: res.append(m)
+	var act := action(def)
+	for k in ["ralentir", "gel", "peste", "ferveur"]:
+		if act.has(k):
+			ajoute.call({"ralentir": "Ralenti", "gel": "Gel", "peste": "Peste", "ferveur": "Ferveur"}[k])
+	for r in regles(def):
+		var e: String = r.get("effet", "")
+		var m: String = {"hate": "Hâte", "ralentir": "Ralenti", "gel": "Gel", "peste": "Peste", "ferveur": "Ferveur",
+			"riposte": "Riposte", "pieces": "Pièces", "butin": "Pièces", "memoire": "Pièces"}.get(e, "")
+		if m != "":
+			ajoute.call(m)
+		if r.get("par", "") == "pieces" or int(r.get("cout", 0)) > 0:
+			ajoute.call("Pièces")
+		if _mot_condition(r) != "":
+			ajoute.call(_mot_condition(r))
+		if r.get("quand", "") == "ordre":
+			ajoute.call("Ordre")
+	return res
+
+
+static func glossaire(def: Dictionary) -> String:
+	var l := []
+	for m in mots_cles(def):
+		l.append("%s : %s" % [m, GLOSSAIRE[m]])
+	return "\n".join(l)
+
+
+## Texte court d'une règle, écrit sur la carte (« Agit : +1 pièce », « Miroir : +4 dégâts »).
 static func mot_regle(r: Dictionary, def: Dictionary, niveau := 1) -> String:
 	var effet: String = r.get("effet", "")
-	var v := _nombre(float(r.get("valeur", 0)) * multiplicateur_effet(effet, niveau))
-	var e: String = {"degats": "+%s dég.", "bouclier": "+%s boucl.", "soin": "+%s soin", "poison": "+%s poison",
-		"brulure": "+%s brûl.", "principale": "+%s", "hate": "avance %s",
-		"ralentir": "recul %s", "gel": "gel %s", "peste": "peste %s m.", "ferveur": "ferveur %s m.",
-		"pieces": "+%s pièce", "riposte": "riposte %s", "butin": "pièce → %s butin", "memoire": "dépense ⇒ +%s"}.get(effet, "%s") % v
-	var c: String = {"soi": "", "gauche": " ←", "droite": " →", "haut": " ↑", "bas": " ↓", "adjacentes": " ✚",
-		"diagonales": " ✕", "voisines": " ✱", "ligne": " ↔", "ligne_entiere": " ↔", "colonne": " ↕",
-		"colonne_entiere": " ↕", "toutes": " alliés", "adverses": " ennemis", "adverse_prochaine": " ennemi",
-		"adverse_rapide": " ennemi", "seigneur_adverse": " ennemi", "mon_seigneur": " seigneur",
-		"attaquant": ""}.get(r.get("cible", ""), "")
-	if effet in ["pieces", "butin", "memoire"]:
+	var cible: String = r.get("cible", "soi")
+	var vf := float(r.get("valeur", 0)) * multiplicateur_effet(effet, niveau)
+	var v := _nombre(vf)
+	var e: String
+	match effet:
+		"principale":
+			e = "+%s" % v + ((" " + _nom_principale(def, true)) if cible == "soi" and not _nom_principale(def, true).begins_with("à ") else "")
+		"degats", "bouclier", "soin", "poison", "brulure":
+			e = "+%s %s" % [v, _nom_effet(effet, vf)]
+		"hate":
+			e = "Hâte %s" % v
+		"ralentir":
+			e = "Ralenti %s" % v
+		"gel":
+			e = "Gel %s" % v
+		"peste":
+			e = "Peste %s" % v
+		"ferveur":
+			e = "Ferveur %s" % v
+		"pieces":
+			e = "+%s pièce%s" % [v, _s(vf)]
+		"riposte":
+			e = "Riposte %s" % v
+		"butin":
+			e = "pièce → %s butin" % v
+		"memoire":
+			return "Dépense de pièces : +%s" % v
+		_:
+			e = v
+	var c: String = {"soi": "", "gauche": "à gauche", "droite": "à droite", "haut": "au-dessus", "bas": "en dessous",
+		"adjacentes": "aux voisines", "diagonales": "en diagonale", "voisines": "aux voisines", "ligne": "à sa rangée",
+		"ligne_entiere": "à sa rangée", "colonne": "à sa colonne", "colonne_entiere": "à sa colonne",
+		"toutes": "à vos cartes", "adverses": "aux ennemis", "adverse_prochaine": "à un ennemi",
+		"adverse_rapide": "à un ennemi", "seigneur_adverse": "au seigneur", "mon_seigneur": "au seigneur",
+		"attaquant": ""}.get(cible, "")
+	if effet in ["pieces", "butin"]:
 		c = ""
-	var f := _filtre_court(r.get("filtre", ""), def)
-	if f != "" and r.get("cible", "soi") != "soi":
-		c += " " + f
-	if r.get("nombre", "") == "un" and r.get("cible", "soi") != "soi":
-		c += " ×1"
+	var f := _nom_filtre_carte(r.get("filtre", ""), def)
+	if cible != "soi" and f != "":
+		var de: String = {"toutes": "", "ligne": " de sa rangée", "ligne_entiere": " de sa rangée",
+			"colonne": " de sa colonne", "colonne_entiere": " de sa colonne", "adjacentes": " voisines",
+			"voisines": " voisines", "diagonales": " en diagonale"}.get(cible, "")
+		c = ("à vos " + f) if cible == "toutes" else ("aux " + f + de) if de != "" or not c.begins_with("à ") else (c + " " + f)
+	var corps := (e + " " + c).strip_edges()
 	if int(r.get("cout", 0)) > 0:
-		e = "%d pc : %s" % [int(r["cout"]), e]
-	var pre: String = {"rangee_pleine": "serré ↔ ", "colonne_pleine": "serré ↕ ", "miroir": "miroir "}.get(r.get("condition", ""), "")
-	if pre != "" and r.get("genre", "passif") == "passif":
-		e = pre + "⇒ " + e
+		corps = "%d pièce%s → %s" % [int(r["cout"]), "s" if int(r["cout"]) > 1 else "", corps]
 	if r.get("genre", "passif") == "passif":
-		if r.get("effet", "") == "memoire":
-			return e
 		if r.get("par", "") == "pieces":
-			return "%s par pièce" % (e + c)
-		if r.get("par", "") != "":
-			var pf := _filtre_court(r.get("par_filtre", ""), def)
-			return "%s par %s" % [e + c, pf if pf != "" else "carte"]
-		return e + c
-	var q := ""
-	match r.get("quand", ""):
-		"debut":
-			q = "départ"
-		"pv_moitie":
-			q = "50 % PV"
-		"recrue":
-			q = ("recrue " + _filtre_court(r.get("source_filtre", ""), def)).strip_edges()
-		"agit":
-			q = "agit" if r.get("source", "soi") == "soi" \
-				else ((_filtre_court(r.get("source_filtre", ""), def) + " agit").strip_edges())
-		"mort":
-			q = "meurt" if r.get("source", "soi") == "soi" else "une carte meurt"
-		"frappee":
-			q = "frappée"
-		"fin_combat":
-			q = "victoire"
-		"ordre":
-			q = "ordre"
-		"premiere_ligne":
-			q = "1re ligne"
-		"voisines":
-			q = "voisines"
-	if pre != "":
-		q = (q + " " + pre).strip_edges()
-	return "%s ⇒ %s" % [q, e + c]
+			corps += " par pièce"
+		elif r.get("par", "") != "":
+			var pf := _nom_filtre_carte(r.get("par_filtre", ""), def)
+			corps += " par " + (pf if pf != "" else "carte") + ((" " + String(CHAQUE_ZONES.get(r["par"], ""))).rstrip(" ") if r["par"] != "toutes" else "")
+		var mot := _mot_condition(r)
+		return ("%s : %s" % [mot, corps]) if mot != "" else corps
+	var q: String = {"debut": "Début", "pv_moitie": "Seigneur à 50 %", "recrue": "Recrue", "agit": "Agit",
+		"mort": "Meurt", "frappee": "Frappée", "fin_combat": "Victoire", "ordre": "Ordre",
+		"premiere_ligne": "En 1re ligne", "voisines": "Voisines changées"}.get(r.get("quand", ""), "")
+	if r.get("quand", "") == "mort" and r.get("source", "soi") != "soi":
+		q = "Une carte meurt"
+	if r.get("quand", "") == "agit" and r.get("source", "soi") != "soi":
+		q = "Une alliée agit"
+	if _mot_condition(r) != "":
+		q += " + " + _mot_condition(r)
+	return ("%s : %s" % [q, corps]).replace("+1 dégâts", "+1 dégât")
 
 
 static func _filtre_court(filtre: String, def: Dictionary) -> String:
@@ -589,19 +782,6 @@ static func condition_ok(plateau: Array, defs: Dictionary, i: int, r: Dictionary
 					return true
 			return false
 	return true
-
-
-static func texte_condition(r: Dictionary) -> String:
-	var f := nom_filtre(r.get("condition_filtre", ""))
-	var de := (" de cartes " + f) if f != "" else ""
-	match r.get("condition", ""):
-		"rangee_pleine":
-			return "si sa rangée est pleine" + de
-		"colonne_pleine":
-			return "si sa colonne est pleine" + de
-		"miroir":
-			return "si sa case symétrique porte une carte" + ((" " + f) if f != "" else "")
-	return ""
 
 
 static func cases(def: Dictionary, ancre: Vector2i) -> Array:
@@ -775,13 +955,6 @@ static func voisines(plateau: Array, defs: Dictionary, i: int, en_biais := false
 	return res
 
 
-static func _objet_action(def: Dictionary, effet: String) -> String:
-	var a: String = A_ZONES.get(cible_action(def, effet), "")
-	if a.begins_with("aux "):
-		return "les " + a.substr(4)
-	return a.substr(2)   # « à la carte… », « à elle-même », « à mes autres cartes »
-
-
 ## Texte des effets d'une carte à un niveau donné : action, puis une ligne par règle.
 static func resume(def: Dictionary, niveau: int) -> String:
 	var act := action(def)
@@ -790,14 +963,8 @@ static func resume(def: Dictionary, niveau: int) -> String:
 		if act.has(k):
 			var v := float(act[k]) * multiplicateur_effet(k, niveau)
 			match k:
-				"ralentir":
-					morceaux.append("fait reculer de %s places %s" % [_nombre(v), _objet_action(def, k)])
-				"gel":
-					morceaux.append("gèle (recul de %s places) %s" % [_nombre(v), _objet_action(def, k)])
-				"peste":
-					morceaux.append("affaiblit %s manches %s (valeurs ×0,5)" % [_nombre(v), _objet_action(def, k)])
-				"ferveur":
-					morceaux.append("galvanise %s manches %s (valeurs ×1,5)" % [_nombre(v), _objet_action(def, k)])
+				"ralentir", "gel", "peste", "ferveur":
+					morceaux.append(texte_effet(k, v, cible_action(def, k), "", def))
 				_:
 					morceaux.append("%s %s" % [_nombre(v), NOMS_EFFETS[k]])
 	var lignes := []
@@ -806,11 +973,15 @@ static func resume(def: Dictionary, niveau: int) -> String:
 	if rob != "normale":
 		lignes.append(String(NOMS_ROBUSTESSES.get(rob, rob)).capitalize())
 	if passive(def):
-		lignes.append("Passive (n'agit pas)")
+		lignes.append("N'agit pas : seules ses règles comptent.")
 	elif morceaux.is_empty():
-		lignes.append("Agit à son tour")
+		lignes.append("Agit à son tour, sans effet propre.")
 	else:
-		lignes.append("À son tour : %s" % ", ".join(morceaux))
+		lignes.append("À son tour : %s." % ", ".join(morceaux))
 	for r in regles(def):
-		lignes.append("• " + texte_regle(r, niveau))
+		lignes.append("• " + texte_regle(r, niveau, def))
+	var g := glossaire(def)
+	if g != "":
+		lignes.append("")
+		lignes.append(g)
 	return "\n".join(lignes)
