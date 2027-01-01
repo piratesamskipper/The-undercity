@@ -108,14 +108,30 @@ static func dessiner(ci: CanvasItem, cellules: Array, def: Dictionary, niveau: i
 	var droite := Rect2(Vector2(mx + trou, r0.position.y + y_nom), Vector2(r0.position.x + larg - c - mx - trou, 18))
 	ci.draw_rect(gauche, Color(0, 0, 0, 0.6))
 	ci.draw_rect(droite, Color(0, 0, 0, 0.6))
-	_nom_coupe(ci, police, String(def.get("nom", "")), gauche.grow_individual(-3, 0, -2, 0),
+	# blasons des familles dans le coin supérieur gauche (en miroir des pastilles de l'action)
+	var sans_blason := []
+	var ray_b := rayon_pastille(r0)
+	var cb := r0.position + Vector2(ray_b * 0.35, ray_b * 0.3)
+	var n_blasons := 0
+	for f in Cartes.familles(def):
+		var tex_b: Texture2D = Donnees.texture("blasons/%s.png" % f)
+		if tex_b == null:
+			sans_blason.append(f)
+			continue
+		var cote := ray_b * 2.25
+		ci.draw_texture_rect(tex_b, Rect2(cb - Vector2(cote, cote) / 2.0 + Vector2(1.5, 2.5), Vector2(cote, cote)), false, Color(0, 0, 0, 0.5))
+		ci.draw_texture_rect(tex_b, Rect2(cb - Vector2(cote, cote) / 2.0, Vector2(cote, cote)), false)
+		cb.y += cote * 0.95
+		n_blasons += 1
+	_nom_coupe(ci, police, String(def.get("nom", "")), gauche.grow_individual(-3.0 - (ray_b * 0.75 if n_blasons > 0 else 0.0), 0, -2, 0),
 		droite.grow_individual(-3, 0, -place + 2.0, 0))
 	var y_mot := 32.0 + y_nom
 	# sur le plateau (details = false) ou les toutes petites cartes, pas de mots-clés : l'illustration d'abord
 	var assez_grande := details and r0.size.y >= 110.0
-	if assez_grande and not Cartes.familles(def).is_empty():
-		ci.draw_string(police, r0.position + Vector2(5 + m, y_mot), Cartes.texte_familles(def), HORIZONTAL_ALIGNMENT_LEFT,
-				larg - 10 - 2.0 * m, 11, Color(0.8, 0.9, 1.0))
+	if assez_grande and not sans_blason.is_empty():   # familles sans blason : leur nom, en attendant
+		var noms := sans_blason.map(func(f): return Cartes.nom_famille(f))
+		ci.draw_string(police, r0.position + Vector2(5 + m + (ray_b * 2.2 if n_blasons > 0 else 0.0), y_mot), " · ".join(noms),
+				HORIZONTAL_ALIGNMENT_LEFT, larg - 10 - 2.0 * m, 11, Color(0.8, 0.9, 1.0))
 		y_mot += 14
 	if assez_grande:
 		# chaque règle passe à la ligne si besoin ; on s'arrête avant la pastille des PV

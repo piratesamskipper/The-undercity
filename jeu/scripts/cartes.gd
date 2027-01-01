@@ -968,6 +968,8 @@ static func resume(def: Dictionary, niveau: int) -> String:
 				_:
 					morceaux.append("%s %s" % [_nombre(v), NOMS_EFFETS[k]])
 	var lignes := []
+	if not familles(def).is_empty():
+		lignes.append("Famille%s : %s" % ["s" if familles(def).size() > 1 else "", texte_familles(def)])
 	var rob := String(def.get("robustesse", "normale"))
 	# les PV sont sur la carte (pastille verte) ; la description ne garde que la robustesse
 	if rob != "normale":
