@@ -8,6 +8,7 @@ const COULEURS_ICONES := {
 	"poison": Color(0.45, 0.6, 0.12), "renfort": Color(0.85, 0.5, 0.15), "hate": Color(0.85, 0.75, 0.2),
 	"ralentir": Color(0.3, 0.7, 0.75), "brulure": Color(0.9, 0.45, 0.1), "gel": Color(0.55, 0.8, 0.95),
 	"peste": Color(0.5, 0.3, 0.6), "ferveur": Color(0.9, 0.7, 0.15),
+	"pieces": Color(0.72, 0.45, 0.2),   # pièces de récupération : rouage d'ivoire sur disque de cuivre
 }
 
 

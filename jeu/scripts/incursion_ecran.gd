@@ -2107,18 +2107,9 @@ class VuePlateau extends Control:
 	func _camp() -> int:
 		return 1 if role == "adverse" else 0
 
-	## Petit rouage de cuivre (réserve de pièces de récupération).
+	## Sigle des pièces de récupération (rouage d'ivoire sur disque de cuivre).
 	func _rouage(c: Vector2, r: float) -> void:
-		var cuivre := Color(0.78, 0.55, 0.25)
-		for n in 8:
-			var a := TAU * n / 8.0 + Time.get_ticks_msec() / 4000.0
-			var d := Vector2(cos(a), sin(a))
-			var p := d.orthogonal() * r * 0.22
-			draw_colored_polygon(PackedVector2Array([c + d * r * 0.7 - p, c + d * r * 1.25 - p * 0.8,
-				c + d * r * 1.25 + p * 0.8, c + d * r * 0.7 + p]), cuivre.darkened(0.15))
-		draw_circle(c, r, cuivre)
-		draw_arc(c, r, 0, TAU, 24, Color(0.25, 0.15, 0.05), 1.5)
-		draw_circle(c, r * 0.38, Color(0.2, 0.12, 0.05))
+		RenduCarte.icone(self, c, "pieces", r * 1.15)
 
 	func _cartes() -> Array:
 		if role == "reserve":
