@@ -61,25 +61,6 @@
  },
  {
   "action": {
-   "bouclier": 12
-  },
-  "faction": "HR",
-  "familles": [
-   "ingenieurs"
-  ],
-  "forme": "1",
-  "id": "detritus",
-  "image": "rats/87.png",
-  "nom": "Bouclier de détritus",
-  "rang": 1,
-  "regles": [],
-  "robustesse": "robuste",
-  "types": [
-   "equipement"
-  ]
- },
- {
-  "action": {
    "poison": 3
   },
   "faction": "HR",

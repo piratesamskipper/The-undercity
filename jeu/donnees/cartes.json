@@ -1022,5 +1022,801 @@
   "types": [
    "materiel"
   ]
+ },
+ {
+  "action": {
+   "bouclier": 10
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "detritus",
+  "image": "rats/87.png",
+  "nom": "Bouclier de détritus",
+  "portee": "soutien",
+  "rang": 1,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "effet": "bouclier",
+    "valeur": 8,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "action",
+    "source": "soi",
+    "cout": 1
+   }
+  ],
+  "robustesse": "rempart",
+  "types": [
+   "equipement"
+  ]
+ },
+ {
+  "action": {
+   "bouclier": 8
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "assistant_mecanicien",
+  "image": "rats/assistant_mecanicien.png",
+  "nom": "Assistant mécanicien",
+  "portee": "soutien",
+  "rang": 1,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "effet": "pieces",
+    "valeur": 1,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat",
+    "source": "soi"
+   }
+  ],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 7
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "refourgueur_de_camelote",
+  "image": "rats/refourgueur_de_camelote.png",
+  "nom": "Refourgueur de camelote",
+  "portee": "distance",
+  "rang": 1,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "debut",
+    "effet": "pieces",
+    "valeur": 2,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat"
+   },
+   {
+    "genre": "declencheur",
+    "quand": "fin_combat",
+    "effet": "butin",
+    "valeur": 1,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat"
+   }
+  ],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "degats": 8
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "ferrailleurs_du_clan",
+  "image": "rats/ferrailleurs_du_clan.png",
+  "nom": "Ferrailleurs du clan",
+  "portee": "melee",
+  "rang": 1,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "mort",
+    "effet": "pieces",
+    "valeur": 1,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat",
+    "source": "tout"
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {},
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "piege_de_bric_et_broc",
+  "image": "rats/piege_de_bric_et_broc.png",
+  "nom": "Piège de bric et broc",
+  "passive": true,
+  "rang": 1,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "frappee",
+    "effet": "riposte",
+    "valeur": 8,
+    "cible": "attaquant",
+    "filtre": "",
+    "duree": "combat"
+   },
+   {
+    "genre": "declencheur",
+    "quand": "frappee",
+    "effet": "riposte",
+    "valeur": 8,
+    "cible": "attaquant",
+    "filtre": "",
+    "duree": "combat",
+    "cout": 1
+   }
+  ],
+  "types": [
+   "materiel"
+  ]
+ },
+ {
+  "action": {
+   "degats": 9
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "chapardeur_du_clan",
+  "image": "rats/chapardeur_du_clan.png",
+  "nom": "Chapardeur du clan",
+  "portee": "distance",
+  "rang": 1,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "debut",
+    "effet": "hate",
+    "valeur": 6,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat"
+   },
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "effet": "pieces",
+    "valeur": 1,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat",
+    "source": "soi"
+   }
+  ],
+  "robustesse": "fragile",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "bouclier": 8
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "mecanicien_du_clan",
+  "image": "rats/mecanicien_du_clan.png",
+  "nom": "Mécanicien du clan",
+  "portee": "soutien",
+  "rang": 2,
+  "regles": [
+   {
+    "genre": "passif",
+    "effet": "principale",
+    "valeur": 6,
+    "cible": "adjacentes",
+    "filtre": "equipement"
+   },
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "effet": "pieces",
+    "valeur": 1,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat",
+    "source": "soi"
+   }
+  ],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "brulure": 5
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "lanceur_de_feu",
+  "image": "rats/lanceur_de_feu.png",
+  "nom": "Lanceur de feu",
+  "portee": "distance",
+  "rang": 2,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "effet": "brulure",
+    "valeur": 4,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "action",
+    "source": "soi",
+    "cout": 1
+   }
+  ],
+  "robustesse": "fragile",
+  "types": [
+   "equipement"
+  ]
+ },
+ {
+  "action": {
+   "degats": 8,
+   "bouclier": 8
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "2h",
+  "id": "cohorte_de_defense",
+  "image": "rats/cohorte_de_defense.png",
+  "nom": "Cohorte de défense",
+  "portee": "melee",
+  "rang": 2,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "frappee",
+    "effet": "pieces",
+    "valeur": 1,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat"
+   }
+  ],
+  "robustesse": "rempart",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "soin": 12
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "reparateur",
+  "image": "rats/reparateur.png",
+  "nom": "Réparateur",
+  "portee": "soutien",
+  "rang": 2,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "effet": "soin",
+    "valeur": 10,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "action",
+    "source": "soi",
+    "cout": 1
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {},
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "piege_a_projectiles",
+  "image": "rats/piege_a_projectiles.png",
+  "nom": "Piège à projectiles",
+  "passive": true,
+  "rang": 2,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "frappee",
+    "effet": "riposte",
+    "valeur": 12,
+    "cible": "attaquant",
+    "filtre": "",
+    "duree": "combat"
+   },
+   {
+    "genre": "declencheur",
+    "quand": "frappee",
+    "effet": "ralentir",
+    "valeur": 2,
+    "cible": "attaquant",
+    "filtre": "",
+    "duree": "combat",
+    "cout": 1,
+    "memoire": 1
+   }
+  ],
+  "types": [
+   "materiel"
+  ]
+ },
+ {
+  "action": {
+   "degats": 10
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "arbalete_rafistolee",
+  "image": "rats/arbalete_rafistolee.png",
+  "nom": "Arbalète rafistolée",
+  "portee": "distance",
+  "rang": 2,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "effet": "principale",
+    "valeur": 8,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "action",
+    "source": "soi",
+    "cout": 1,
+    "memoire": 1
+   }
+  ],
+  "robustesse": "fragile",
+  "types": [
+   "equipement"
+  ]
+ },
+ {
+  "action": {
+   "bouclier": 12
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "innovateur_grandiose",
+  "image": "rats/innovateur_grandiose.png",
+  "nom": "Innovateur grandiose",
+  "portee": "soutien",
+  "rang": 3,
+  "regles": [
+   {
+    "genre": "passif",
+    "effet": "principale",
+    "valeur": 2,
+    "cible": "toutes",
+    "filtre": "equipement",
+    "par": "pieces"
+   }
+  ],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "bouclier": 10
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "chef_ingenieur",
+  "image": "rats/chef_ingenieur.png",
+  "nom": "Chef ingénieur",
+  "portee": "soutien",
+  "rang": 3,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "debut",
+    "effet": "pieces",
+    "valeur": 3,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat"
+   },
+   {
+    "genre": "passif",
+    "effet": "principale",
+    "valeur": 5,
+    "cible": "ligne",
+    "filtre": "equipement"
+   }
+  ],
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {},
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "piege_mortel",
+  "image": "rats/piege_mortel.png",
+  "nom": "Piège mortel",
+  "passive": true,
+  "rang": 3,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "frappee",
+    "effet": "riposte",
+    "valeur": 28,
+    "cible": "attaquant",
+    "filtre": "",
+    "duree": "combat"
+   },
+   {
+    "genre": "declencheur",
+    "quand": "frappee",
+    "effet": "riposte",
+    "valeur": 28,
+    "cible": "attaquant",
+    "filtre": "",
+    "duree": "combat",
+    "cout": 1
+   },
+   {
+    "genre": "declencheur",
+    "quand": "frappee",
+    "effet": "gel",
+    "valeur": 3,
+    "cible": "attaquant",
+    "filtre": "",
+    "duree": "combat",
+    "cout": 1
+   }
+  ],
+  "types": [
+   "materiel"
+  ]
+ },
+ {
+  "action": {
+   "degats": 11,
+   "poison": 2
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "1",
+  "id": "lanceur_de_scie",
+  "image": "rats/lanceur_de_scie.png",
+  "nom": "Lanceur de scie",
+  "portee": "distance",
+  "rang": 3,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "effet": "principale",
+    "valeur": 11,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "action",
+    "source": "soi",
+    "cout": 2,
+    "memoire": 2
+   }
+  ],
+  "types": [
+   "equipement"
+  ]
+ },
+ {
+  "action": {
+   "degats": 16
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "2h",
+  "id": "empaleuse",
+  "image": "rats/empaleuse.png",
+  "nom": "Empaleuse",
+  "portee": "melee",
+  "rang": 3,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "effet": "principale",
+    "valeur": 16,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "action",
+    "source": "soi",
+    "cout": 3,
+    "memoire": 2
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "equipement"
+  ]
+ },
+ {
+  "action": {
+   "bouclier": 18
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "2v",
+  "id": "bouclier_mobile",
+  "image": "rats/bouclier_mobile.png",
+  "nom": "Bouclier mobile",
+  "portee": "soutien",
+  "rang": 3,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "effet": "bouclier",
+    "valeur": 10,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "action",
+    "source": "soi",
+    "cout": 1
+   }
+  ],
+  "robustesse": "rempart",
+  "types": [
+   "equipement"
+  ]
+ },
+ {
+  "action": {
+   "degats": 46
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "3h",
+  "id": "nettoyeuse_de_tunnel",
+  "image": "rats/nettoyeuse_de_tunnel.png",
+  "legendaire": true,
+  "motif": [
+   [
+    0,
+    0,
+    "type:equipement|materiel"
+   ],
+   [
+    1,
+    0,
+    "type:equipement|materiel"
+   ],
+   [
+    2,
+    0,
+    "type:equipement|materiel"
+   ]
+  ],
+  "nom": "Nettoyeuse de tunnel",
+  "portee": "melee",
+  "rang": 3,
+  "regles": [
+   {
+    "genre": "passif",
+    "effet": "principale",
+    "valeur": 2,
+    "cible": "soi",
+    "filtre": "",
+    "par": "pieces"
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "equipement"
+  ]
+ },
+ {
+  "action": {
+   "degats": 28,
+   "bouclier": 28
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "L1",
+  "id": "ilgon",
+  "image": "rats/ilgon.png",
+  "legendaire": true,
+  "motif": [
+   [
+    0,
+    0,
+    "carte:innovateur_grandiose"
+   ],
+   [
+    1,
+    0,
+    "carte:mecanicien_du_clan"
+   ],
+   [
+    0,
+    1,
+    "carte:arbalete_rafistolee"
+   ]
+  ],
+  "nom": "Ilgon, le grand concepteur",
+  "portee": "distance",
+  "rang": 3,
+  "regles": [
+   {
+    "genre": "passif",
+    "effet": "memoire",
+    "valeur": 8,
+    "cible": "soi",
+    "filtre": ""
+   },
+   {
+    "genre": "declencheur",
+    "quand": "debut",
+    "effet": "pieces",
+    "valeur": 3,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat"
+   },
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "effet": "pieces",
+    "valeur": 2,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat",
+    "source": "soi"
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
+ },
+ {
+  "action": {
+   "soin": 60,
+   "bouclier": 15
+  },
+  "faction": "HR",
+  "familles": [
+   "ingenieurs"
+  ],
+  "forme": "O4",
+  "id": "igilira",
+  "image": "rats/igilira.png",
+  "legendaire": true,
+  "motif": [
+   [
+    0,
+    0,
+    "carte:chef_ingenieur"
+   ],
+   [
+    1,
+    0,
+    "carte:reparateur"
+   ],
+   [
+    0,
+    1,
+    "carte:assistant_mecanicien"
+   ],
+   [
+    1,
+    1,
+    "carte:detritus"
+   ]
+  ],
+  "nom": "Igilira, la mère des inventions",
+  "portee": "soutien",
+  "rang": 3,
+  "regles": [
+   {
+    "genre": "declencheur",
+    "quand": "agit",
+    "effet": "pieces",
+    "valeur": 4,
+    "cible": "soi",
+    "filtre": "",
+    "duree": "combat",
+    "source": "soi"
+   },
+   {
+    "genre": "passif",
+    "effet": "principale",
+    "valeur": 2,
+    "cible": "toutes",
+    "filtre": "equipement",
+    "par": "pieces"
+   }
+  ],
+  "robustesse": "robuste",
+  "types": [
+   "troupe"
+  ]
  }
 ]

@@ -61,7 +61,6 @@ func _initialize():
 	if inc.motifs_realises().any(func(x): return x["id"] == "duo"):
 		echecs.append("une autre Vermine prend la place d'une carte précise")
 	defs.erase("duo")
-	ok = echecs.is_empty()
 	# 7. clan Nagorath : Gal't'hor (Lieutenant, Avant-garde, Piétaille) et Nagorath'ia (carré de quatre cartes précises)
 	inc.legendaires.clear()
 	inc.plateau = [_c("lieutenant_de_la_meute", 0, 0), _c("avant_garde_de_la_meute", 2, 0), _c("pietaille_de_la_meute", 1, 1)]
@@ -72,6 +71,21 @@ func _initialize():
 	m = inc.motifs_realises()
 	if not m.any(func(x): return x["id"] == "nagorath_ia"):
 		echecs.append("motif de Nagorath'ia : %s" % str(m))
+	# 8. clan Igiliron : Nettoyeuse (3 Équipements ou Matériels en ligne), Ilgon (coin), Igilira (carré)
+	inc.plateau = [_c("lanceur_de_feu", 0, 0), _c("piege_mortel", 1, 0), _c("arbalete_rafistolee", 2, 0)]
+	m = inc.motifs_realises()
+	if not m.any(func(x): return x["id"] == "nettoyeuse_de_tunnel"):
+		echecs.append("motif de la Nettoyeuse : %s" % str(m))
+	inc.plateau = [_c("lanceur_de_feu", 0, 0), _c("reparateur", 1, 0), _c("arbalete_rafistolee", 2, 0)]
+	if inc.motifs_realises().any(func(x): return x["id"] == "nettoyeuse_de_tunnel"):
+		echecs.append("une Troupe prend la place d'un Équipement dans le motif de la Nettoyeuse")
+	inc.plateau = [_c("innovateur_grandiose", 0, 0), _c("mecanicien_du_clan", 1, 0), _c("arbalete_rafistolee", 0, 1)]
+	if not inc.motifs_realises().any(func(x): return x["id"] == "ilgon"):
+		echecs.append("motif d'Ilgon")
+	inc.plateau = [_c("chef_ingenieur", 0, 0), _c("reparateur", 1, 0), _c("assistant_mecanicien", 0, 1), _c("detritus", 1, 1)]
+	if not inc.motifs_realises().any(func(x): return x["id"] == "igilira"):
+		echecs.append("motif d'Igilira")
+	ok = echecs.is_empty()
 	for e in echecs:
 		print("ÉCHEC : ", e)
 	print("test_legendaires : ", "RÉUSSI" if ok else "ÉCHOUÉ")
