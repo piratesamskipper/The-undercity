@@ -41,10 +41,11 @@ const COULEURS_TYPES := {
 const FAMILLES := {
 	"vermine": "Vermine", "mutation": "Mutation", "ingenieurs": "Ingénieurs", "assassin": "Assassin",
 	"formation": "Formation", "entrainement": "Entraînement", "loyaute": "Loyauté", "magie": "Magie",
+	"imperiale": "Garde impériale",
 }
 const FAMILLES_FACTION := {
 	"HR": ["vermine", "mutation", "ingenieurs", "assassin"],
-	"G": ["formation", "entrainement", "loyaute", "magie"],
+	"G": ["imperiale", "formation", "entrainement", "loyaute", "magie"],
 }
 
 
@@ -287,6 +288,8 @@ static func filtre_ok(cible: Dictionary, filtre: String, porteur: Dictionary) ->
 		return false
 	if filtre == "meme_famille":
 		return famille(porteur) != "" and famille(porteur) in familles(cible)
+	if filtre == "meme_carte":
+		return cible.get("id", "") == porteur.get("id", "_")
 	return filtre in types(cible) or filtre in familles(cible)
 
 
@@ -300,6 +303,8 @@ static func nom_filtre(filtre: String) -> String:
 		return " ou ".join(noms)
 	if filtre == "meme_famille":
 		return "sa famille"
+	if filtre == "meme_carte":
+		return "identique"
 	return NOMS_TYPES.get(filtre, FAMILLES.get(filtre, filtre))
 
 
@@ -424,6 +429,9 @@ static func texte_regle(r: Dictionary, niveau: int) -> String:
 	if r.get("nombre", "") == "un" and r.get("cible", "soi") != "soi":
 		var une := _une_carte(r.get("cible", "soi"), r.get("filtre", ""))
 		eff = texte_effet(r.get("effet", ""), v, "_", "").trim_suffix(" _") + " à " + une + ", la plus proche d'agir"
+	var cond := ""
+	if r.get("condition", "") != "":
+		cond = "%s — %s" % [CONDITIONS.get(r["condition"], r["condition"]), texte_condition(r)]
 	if r.get("genre", "passif") == "passif":
 		if r.get("effet", "") == "memoire":
 			return "Chaque fois qu'une de mes cartes dépense des pièces : +%s pour toute l'incursion" % _nombre(v)
@@ -431,7 +439,7 @@ static func texte_regle(r: Dictionary, niveau: int) -> String:
 			return eff + ", par pièce en réserve"
 		if r.get("par", "") != "":
 			eff += ", par " + _une_carte(r["par"], r.get("par_filtre", "")).trim_prefix("une ")
-		return eff
+		return eff if cond == "" else "%s : %s" % [cond, eff]
 	var cout := int(r.get("cout", 0))
 	if cout > 0:
 		eff = "dépense %d pièce%s : %s" % [cout, "s" if cout > 1 else "", eff]
@@ -456,6 +464,8 @@ static func texte_regle(r: Dictionary, niveau: int) -> String:
 	var duree := ""
 	if q == "recrue" or r.get("duree", "combat") == "incursion":
 		duree = " (pour toute l'incursion)"
+	if cond != "":
+		debut = "%s, %s" % [debut, cond]
 	return "%s : %s%s" % [debut, eff, duree]
 
 
@@ -481,6 +491,9 @@ static func mot_regle(r: Dictionary, def: Dictionary, niveau := 1) -> String:
 		c += " ×1"
 	if int(r.get("cout", 0)) > 0:
 		e = "%d pc : %s" % [int(r["cout"]), e]
+	var pre: String = {"rangee_pleine": "serré ↔ ", "colonne_pleine": "serré ↕ ", "miroir": "miroir "}.get(r.get("condition", ""), "")
+	if pre != "" and r.get("genre", "passif") == "passif":
+		e = pre + "⇒ " + e
 	if r.get("genre", "passif") == "passif":
 		if r.get("effet", "") == "memoire":
 			return e
@@ -507,6 +520,14 @@ static func mot_regle(r: Dictionary, def: Dictionary, niveau := 1) -> String:
 			q = "frappée"
 		"fin_combat":
 			q = "victoire"
+		"ordre":
+			q = "ordre"
+		"premiere_ligne":
+			q = "1re ligne"
+		"voisines":
+			q = "voisines"
+	if pre != "":
+		q = (q + " " + pre).strip_edges()
 	return "%s ⇒ %s" % [q, e + c]
 
 
@@ -519,6 +540,68 @@ static func _filtre_court(filtre: String, def: Dictionary) -> String:
 	if filtre == "meme_famille":
 		return nom_famille(famille(def))
 	return nom_filtre(filtre)
+
+
+# --- Conditions de placement (Garde impériale) --------------------------------------------------
+# Une règle peut porter "condition" (+ "condition_filtre") : elle ne compte que si le placement de départ
+# la remplit. Rang serré : une des rangées (ou colonnes) de la carte est pleine, toutes ses cases ouvertes
+# occupées par des cartes du filtre. Miroir : une case symétrique de la carte (haut ↔ bas, par rapport
+# au milieu des rangées ouvertes) porte une autre carte du filtre.
+# Les cases ouvertes : la plus petite ouverture du plateau qui contient toutes les cartes du camp.
+const CONDITIONS := {"rangee_pleine": "Rang serré (rangée)", "colonne_pleine": "Rang serré (colonne)", "miroir": "Miroir"}
+
+
+static func grille_occupee(plateau: Array, defs: Dictionary) -> Vector2i:
+	var cellules := occupation(plateau, defs).keys()
+	for z in OUVERTURES:
+		if cellules.all(func(c): return dans_grille(c, z)):
+			return z
+	return GRILLE
+
+
+static func condition_ok(plateau: Array, defs: Dictionary, i: int, r: Dictionary) -> bool:
+	var cond: String = r.get("condition", "")
+	if cond == "":
+		return true
+	var filtre: String = r.get("condition_filtre", "")
+	var porteur: Dictionary = defs[plateau[i]["id"]]
+	var occ := occupation(plateau, defs)
+	var z := grille_occupee(plateau, defs)
+	var mes := cases(porteur, plateau[i]["ancre"])
+	var bonne := func(c: Vector2i) -> bool:
+		return occ.has(c) and filtre_ok(defs[plateau[occ[c]]["id"]], filtre, porteur)
+	match cond:
+		"rangee_pleine", "colonne_pleine":
+			var en_rangee := cond == "rangee_pleine"
+			for a in _axes(mes, en_rangee):
+				var pleine := true
+				for b in (z.x if en_rangee else z.y):
+					if not bonne.call(Vector2i(b, a) if en_rangee else Vector2i(a, b)):
+						pleine = false
+						break
+				if pleine:
+					return true
+			return false
+		"miroir":
+			for c in mes:
+				var m := Vector2i(c.x, z.y - 1 - c.y)
+				if occ.has(m) and occ[m] != i and bonne.call(m):
+					return true
+			return false
+	return true
+
+
+static func texte_condition(r: Dictionary) -> String:
+	var f := nom_filtre(r.get("condition_filtre", ""))
+	var de := (" de cartes " + f) if f != "" else ""
+	match r.get("condition", ""):
+		"rangee_pleine":
+			return "si sa rangée est pleine" + de
+		"colonne_pleine":
+			return "si sa colonne est pleine" + de
+		"miroir":
+			return "si sa case symétrique porte une carte" + ((" " + f) if f != "" else "")
+	return ""
 
 
 static func cases(def: Dictionary, ancre: Vector2i) -> Array:

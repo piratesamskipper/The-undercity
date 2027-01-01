@@ -27,6 +27,11 @@ func _init(definitions: Dictionary, plateau_joueur: Array, plateau_adverse: Arra
 	for k in 2:
 		var pv_k: int = int(pv[k]) if pv is Array else int(pv)
 		camps.append(_preparer(plateaux[k], pv_k, talents[k] if k < talents.size() else []))
+	for k in 2:   # conditions de placement : jugées sur le plateau de départ
+		var pl: Array = camps[k]["plateau"]
+		for j in camps[k]["cartes"].size():
+			var cj: Dictionary = camps[k]["cartes"][j]
+			cj["regles"] = cj["regles"].filter(func(r): return Cartes.condition_ok(pl, defs, j, r))
 	_appliquer_passifs()
 	for k in 2:
 		_evenement("debut", k, -1)
