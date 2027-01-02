@@ -1443,7 +1443,7 @@ func _deposer(p: Vector2) -> void:
 	var f := flottante
 	flottante = null
 	if reussi:
-		Sons.jouer("carte", -2.0)
+		Sons.jouer("poser", -2.0)
 		f.queue_free()
 		prise = {}
 	else:
@@ -1543,7 +1543,7 @@ func _avancer_recrue(delta: float) -> void:
 				var tw := n.create_tween()
 				tw.tween_property(n, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 				v.secouer(0.12)
-			Sons.jouer("carte", -2.0)
+			Sons.jouer("poser", -2.0)
 	couche_recrue.queue_redraw()
 	if t >= pose_a + 0.05:
 		recrue = {}

@@ -6,7 +6,8 @@ Un son absent est simplement ignoré.
 | Fichier | Quand |
 |---|---|
 | `clic` | bouton, choix d'un événement |
-| `carte` | toucher / poser / ranger une carte |
+| `carte` | toucher / prendre une carte |
+| `poser` | une carte se pose sur le plateau (dépôt réussi, recrue qui atterrit) |
 | `coup` | une carte (ou une pile) inflige des dégâts |
 | `bouclier` | gain de bouclier |
 | `soin` | soin |
