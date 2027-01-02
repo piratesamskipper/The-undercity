@@ -1367,7 +1367,7 @@ func _prendre() -> void:
 	flottante.vise = centre
 	flottante.flotte = true
 	couche_prise.add_child(flottante)
-	Sons.jouer("carte", -3.0)
+	Sons.jouer("prendre", -3.0)
 	message = ""
 	rafraichir()
 
